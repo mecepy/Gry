@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme-sync="on">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070a11" />
+  <title>MECEPY GRY — Biblioteka Gier Solo</title>
+  <meta name="description" content="MECEPY GRY — kolekcja klasycznych i autorskich gier jednoosobowych w przeglądarce z zapisem postępów, rekordami i motywami." />
+  <meta name="author" content="Mecepy" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body class="mg-intro-ready">
+  <noscript>
+    <div style="position:fixed;inset:0;z-index:9999;background:#070a11;color:#f3f5f9;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif;text-align:center;">
+      <div style="max-width:440px;background:#111827;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:22px;">
+        <h2 style="margin:0 0 10px;font-size:1.1rem;">Włącz JavaScript, aby uruchomić MECEPY GRY</h2>
+        <p style="margin:0;font-size:0.86rem;line-height:1.5;color:#a7b1c4;">Silnik gier, zapis rekordów, dźwięki oraz interaktywna biblioteka wymagają włączonego JavaScript w przeglądarce.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <div class="mg-bg-glow" aria-hidden="true"></div>
+  <div class="mg-bg-grain" aria-hidden="true"></div>
+
+  <!-- GÓRNY PASEK HUD (GLASSMORPHISM + CENTRALNA NAWIGACJA) -->
+  <header class="mg-hud" id="mgHud">
+    <div class="mg-hud-inner">
+      <div class="mg-hud-left">
+        <a href="../" class="mg-icon-btn" title="Wróć na stronę główną MECEPY" aria-label="Wróć na stronę główną">
+          <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </a>
+
+        <div class="mg-brand">
+          <div class="mg-brand-title">
+            <span class="mg-brand-dot" aria-hidden="true"></span>
+            <span>MECEPY GRY</span>
+          </div>
+          <div class="mg-brand-sub" id="hudLibraryStatus">Inicjalizacja silnika...</div>
+        </div>
+      </div>
+
+      <!-- CENTRALNA NAWIGACJA DESKTOP (Z PRZESUWANYM WSKAŹNIKIEM) -->
+      <nav class="mg-top-nav" id="topNav" aria-label="Nawigacja główna">
+        <span class="mg-nav-indicator" id="topNavIndicator" aria-hidden="true"></span>
+
+        <button type="button" class="mg-nav-btn active" data-view="library">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Biblioteka</span>
+          <span class="mg-nav-pill" id="navLibCount">0</span>
+        </button>
+
+        <button type="button" class="mg-nav-btn" data-view="stats">
+          <svg viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span>Statystyki</span>
+          <span class="mg-nav-pill" id="navWinsCount">0</span>
+        </button>
+
+        <button type="button" class="mg-nav-btn" data-view="stage" id="navStageBtn" style="display:none;">
+          <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="navStageLabel">Aktywna gra</span>
+        </button>
+      </nav>
+
+      <!-- PRAWA STREFA HUD -->
+      <div class="mg-hud-right">
+        <button type="button" class="mg-hud-btn is-active" id="btnSoundToggle" aria-pressed="true" title="Włącz lub wyłącz dźwięki gier">
+          <svg class="ico-sound-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <svg class="ico-sound-off" viewBox="0 0 24 24" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <span class="mg-hud-label" id="soundToggleLabel">Dźwięk</span>
+        </button>
+
+        <button type="button" class="mg-hud-btn is-active" id="btnThemeSync" aria-pressed="true" title="Włącz lub wyłącz motyw ze strony głównej (motywy.js)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18 2.5 2.5 0 0 0 2.5-2.5c0-.6-.2-1.1-.6-1.5-.4-.4-.6-.9-.6-1.5a2 2 0 0 1 2-2h2.2A4.5 4.5 0 0 0 21 9c0-3.3-4-6-9-6z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>
+          <span class="mg-hud-label" id="themeSyncLabel">Motyw: WŁ</span>
+        </button>
+
+        <button type="button" class="mg-hud-btn" id="btnHudFavs" title="Pokaż ulubione gry" aria-label="Ulubione gry">
+          <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.7-7.7 1.1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+          <span class="mg-pill-num" id="hudFavCount">0</span>
+        </button>
+
+        <div class="mg-popover-wrap">
+          <button type="button" class="mg-icon-btn" id="btnHudSettings" aria-expanded="false" aria-controls="hudSettingsPopover" title="Ustawienia, kopia zapasowa i diagnostyka silnika">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+
+          <div class="mg-popover" id="hudSettingsPopover" role="region" aria-label="Ustawienia i diagnostyka">
+            <!-- SEKCJA 1: AKTYWNY MOTYW + UKRYTY SELEKTOR MOTYWÓW (5x KLIK LUB "motyw") -->
+            <div class="mg-pop-sec">
+              <div class="mg-pop-head-row">
+                <div class="mg-pop-title" id="popThemeTitle">Aktywny motyw</div>
+                <div class="mg-pop-mini-actions" id="popThemeActions" style="display:none;">
+                  <button type="button" class="mg-pop-mini-btn" id="btnPopThemeAuto" title="Przywróć automatyczny motyw na dziś">Auto</button>
+                  <button type="button" class="mg-pop-mini-btn" id="btnPopThemeRandom" title="Wylosuj dowolny motyw">Losuj</button>
+                </div>
+              </div>
+              <div class="mg-season-chip" id="sidebarThemeChip">
+                <span class="mg-season-dot" aria-hidden="true"></span>
+                <span id="sidebarThemeName">Obsidian Arcade (bazowy)</span>
+              </div>
+              <input type="search" id="popThemeSearch" class="mg-input mg-pop-input" placeholder="Szukaj motywu..." autocomplete="off" style="display:none;" />
+              <div class="mg-pop-theme-list" id="popThemeList" style="display:none;"></div>
+            </div>
+
+            <!-- SEKCJA 2: AUDIO I ANIMACJE -->
+            <div class="mg-pop-sec">
+              <div class="mg-pop-title">Audio i płynność</div>
+              <label class="mg-pop-slider-row" for="prefSoundVol">
+                <span>Głośność efektów</span>
+                <strong id="prefSoundVolVal">65%</strong>
+              </label>
+              <input type="range" id="prefSoundVol" class="mg-range-single" min="0" max="100" step="5" value="65" />
+
+              <label class="mg-toggle-row mg-toggle-compact" for="prefReduceMotion">
+                <div>
+                  <div class="mg-toggle-title">Tryb lekkich animacji</div>
+                  <div class="mg-toggle-sub">Oszczędza baterię i CPU</div>
+                </div>
+                <span class="mg-switch">
+                  <input type="checkbox" id="prefReduceMotion" />
+                  <span class="mg-slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <!-- SEKCJA 3: SYNCHRONIZACJA POSTĘPÓW (PC <-> TELEFON) -->
+            <div class="mg-pop-sec">
+              <div class="mg-pop-title">Synchronizacja (PC / Telefon)</div>
+              <div class="mg-grid-2">
+                <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnExportBackup" title="Pobierz plik .json z rekordami, statystykami i zapisanymi partiami">
+                  <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Eksport</span>
+                </button>
+                <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnImportBackup" title="Wczytaj kopię zapasową .json z innego urządzenia">
+                  <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>Import</span>
+                </button>
+              </div>
+              <input type="file" id="backupFileInput" accept=".json,application/json" style="display:none;" />
+            </div>
+
+            <!-- SEKCJA 4: SILNIK GIER I DIAGNOSTYKA -->
+            <div class="mg-pop-sec">
+              <div class="mg-pop-head-row">
+                <div class="mg-pop-title">Silnik i biblioteka</div>
+                <span class="mg-diag-pill" id="diagQuickBadge">GOTOWY</span>
+              </div>
+              <div class="mg-pop-stats-grid">
+                <div class="mg-pop-stat"><span>Gry w bazie</span><strong id="popStatGames">0</strong></div>
+                <div class="mg-pop-stat"><span>Zapisane</span><strong id="popStatSessions">0</strong></div>
+                <div class="mg-pop-stat"><span>Partie</span><strong id="popStatPlayed">0</strong></div>
+                <div class="mg-pop-stat"><span>Wygrane</span><strong id="popStatWon">0</strong></div>
+              </div>
+              <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnOpenDiagnostics" style="width:100%;">
+                <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+                <span>Diagnostyka silnika i test audio</span>
+              </button>
+              <button type="button" class="mg-btn mg-btn-danger mg-btn-sm" id="btnResetAllStats" style="width:100%;">
+                <span>Wyczyść rekordy i zapisy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- GŁÓWNA PRZESTRZEŃ ROBOCZA -->
+  <div class="mg-shell">
+
+    <!-- DEDYKOWANA STREFA MOTYWU SEZONOWEGO (KOTWICA DLA ../motywy.js) -->
+    <section class="page-header mg-theme-banner" id="seasonBanner" aria-label="Motyw sezonowy">
+      <div class="mg-theme-banner-inner">
+        <span class="mg-theme-kicker">Aktywny motyw strony</span>
+        <h1 class="page-title mg-theme-title">MECEPY GRY</h1>
+        <p class="page-subtitle mg-theme-sub">Biblioteka klasycznych i autorskich gier jednoosobowych</p>
+      </div>
+    </section>
+
+    <main class="mg-main">
+
+      <!-- =================================================================
+           WIDOK 1: BIBLIOTEKA GIER SOLO
+           ================================================================= -->
+      <section class="mg-view active" id="view-library" aria-labelledby="titleLibrary">
+        <div class="mg-view-head mg-anim-in">
+          <div>
+            <h2 class="mg-view-title" id="titleLibrary">Biblioteka gier solo</h2>
+            <p class="mg-view-desc">Wybierz grę jednoosobową z kolekcji, pobijaj własne rekordy i zapisuj rozpoczęte partie w przeglądarce.</p>
+          </div>
+          <div class="mg-btn-row">
+            <button type="button" class="mg-btn mg-btn-accent mg-btn-sm" id="btnRandomGame" title="Skrót: R">
+              <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+              <span>Losuj grę</span>
+            </button>
+            <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnLibOnlyFavs" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.7-7.7 1.1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+              <span>Ulubione</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- STREFA „KONTYNUUJ PARTIĘ” (POKAZUJE SIĘ TYLKO GDY SĄ ZAPISANE GRY W TOKU) -->
+        <section class="mg-box mg-resume-box mg-anim-in" id="mgResumeStrip" style="display:none;--anim-d:35ms;" aria-label="Rozpoczęte partie">
+          <div class="mg-box-head">
+            <span class="mg-box-label" style="color:var(--mg-ok);">Kontynuuj przerwaną partię</span>
+            <span class="mg-muted-sm">Zapisane automatycznie w tej przeglądarce</span>
+          </div>
+          <div class="mg-resume-list" id="mgResumeList"></div>
+        </section>
+
+        <!-- STICKY COMMAND BAR (WYSZUKIWARKA + TRUDNOŚĆ + SORTOWANIE + GĘSTOŚĆ) -->
+        <div class="mg-command-bar mg-anim-in" style="--anim-d: 55ms;">
+          <div class="mg-search-wrap mg-search-hero">
+            <svg class="mg-search-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="libSearch" class="mg-input mg-input-search" placeholder="Szukaj gry po nazwie, gatunku lub tagu..." autocomplete="off" />
+            <span class="mg-search-meta" id="libSearchBadge">0</span>
+            <kbd class="mg-kbd" aria-hidden="true">/</kbd>
+          </div>
+
+          <select id="libDiffFilter" class="mg-select mg-compact-select" aria-label="Poziom trudności">
+            <option value="all">Trudność: Wszystkie</option>
+            <option value="1">1 · Relaks</option>
+            <option value="2">2 · Średni</option>
+            <option value="3">3 · Wyzwanie</option>
+          </select>
+
+          <select id="libSort" class="mg-select mg-sort-select" aria-label="Sortowanie gier">
+            <option value="default" selected>Kolejność domyślna</option>
+            <option value="alpha_asc">Alfabetycznie (A–Z)</option>
+            <option value="alpha_desc">Alfabetycznie (Z–A)</option>
+            <option value="most_played">Najczęściej grane</option>
+            <option value="diff_asc">Trudność: od najłatwiejszych</option>
+            <option value="diff_desc">Trudność: od najtrudniejszych</option>
+          </select>
+
+          <div class="mg-seg mg-density-seg" id="libDensitySeg" role="group" aria-label="Gęstość siatki kart">
+            <button type="button" class="mg-seg-btn active" data-density="standard" title="Widok standardowy">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="mg-seg-btn" data-density="compact" title="Widok kompaktowy">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="3" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="3" width="4.5" height="4.5" rx="1"/><rect x="3" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1"/><rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- POZIOMY PASEK KATEGORII Z LINIAMI KOLORYSTYCZNYMI -->
+        <div class="mg-cat-ribbon mg-anim-in" id="libCatRibbon" style="--anim-d: 95ms;" role="tablist" aria-label="Kategorie gier">
+          <button type="button" class="mg-cat-pill active" data-cat="all" style="--cat-col: var(--mg-accent);">
+            <span class="mg-cat-name">Wszystkie</span>
+            <span class="mg-cat-sub" data-cat-count="all">0 pozycji</span>
+            <span class="mg-cat-line"></span>
+          </button>
+          <button type="button" class="mg-cat-pill" data-cat="karciane" style="--cat-col: #fb7185;">
+            <span class="mg-cat-name">Karciane</span>
+            <span class="mg-cat-sub" data-cat-count="karciane">Pasjanse i talie</span>
+            <span class="mg-cat-line"></span>
+          </button>
+          <button type="button" class="mg-cat-pill" data-cat="logiczne" style="--cat-col: #38bdf8;">
+            <span class="mg-cat-name">Logiczne</span>
+            <span class="mg-cat-sub" data-cat-count="logiczne">Siatki i dedukcja</span>
+            <span class="mg-cat-line"></span>
+          </button>
+          <button type="button" class="mg-cat-pill" data-cat="planszowe" style="--cat-col: #34d399;">
+            <span class="mg-cat-name">Planszowe</span>
+            <span class="mg-cat-sub" data-cat-count="planszowe">Klasyki stołowe</span>
+            <span class="mg-cat-line"></span>
+          </button>
+          <button type="button" class="mg-cat-pill" data-cat="arcade" style="--cat-col: #f97316;">
+            <span class="mg-cat-name">Arcade</span>
+            <span class="mg-cat-sub" data-cat-count="arcade">Zręczność i refleks</span>
+            <span class="mg-cat-line"></span>
+          </button>
+          <button type="button" class="mg-cat-pill" data-cat="liczbowe" style="--cat-col: #a78bfa;">
+            <span class="mg-cat-name">Liczbowe i Słowne</span>
+            <span class="mg-cat-sub" data-cat-count="liczbowe">Łamigłówki</span>
+            <span class="mg-cat-line"></span>
+          </button>
+        </div>
+
+        <!-- AKTYWNE PIGUŁKI FILTRÓW -->
+        <div class="mg-active-pills" id="libActivePills" style="display:none;"></div>
+
+        <div class="mg-results-bar">
+          <span id="libResultsInfo">Biblioteka gotowa na dodanie gier</span>
+          <span class="mg-results-hint">Skróty: <strong>/</strong> szukaj, <strong>R</strong> losuj grę, <strong>P</strong> pauza w grze</span>
+        </div>
+
+        <!-- SIATKA KART GIER + AUTOMATYCZNE OSTATNIE POLE „KOLEJNA GRA W PRZYGOTOWANIU” -->
+        <div class="mg-games-grid" id="libGrid"></div>
+      </section>
+
+      <!-- =================================================================
+           WIDOK 2: STATYSTYKI, REKORDY I ODZNAKI
+           ================================================================= -->
+      <section class="mg-view" id="view-stats" aria-labelledby="titleStats">
+        <div class="mg-view-head">
+          <div>
+            <h2 class="mg-view-title" id="titleStats">Statystyki i rekordy</h2>
+            <p class="mg-view-desc">Twoje osiągnięcia, bilans wygranych, czas spędzony przy grach oraz tabela najlepszych wyników.</p>
+          </div>
+          <div class="mg-btn-row">
+            <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnStatsExport">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Kopia zapasowa (.json)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mg-kpi-grid">
+          <div class="mg-kpi-card">
+            <span class="mg-kpi-label">Rozegrane partie</span>
+            <strong class="mg-kpi-val" id="kpiTotalPlayed">0</strong>
+            <span class="mg-kpi-sub" id="kpiDistinctGames">0 różnych gier</span>
+          </div>
+          <div class="mg-kpi-card">
+            <span class="mg-kpi-label">Wygrane partie</span>
+            <strong class="mg-kpi-val" id="kpiTotalWon" style="color:var(--mg-ok);">0</strong>
+            <span class="mg-kpi-sub" id="kpiWinRate">Skuteczność: 0%</span>
+          </div>
+          <div class="mg-kpi-card">
+            <span class="mg-kpi-label">Łączny czas gry</span>
+            <strong class="mg-kpi-val" id="kpiTotalTime" style="color:var(--mg-accent);">0m</strong>
+            <span class="mg-kpi-sub">Aktywne rozgrywki</span>
+          </div>
+          <div class="mg-kpi-card">
+            <span class="mg-kpi-label">Odznaki</span>
+            <strong class="mg-kpi-val" id="kpiBadgesCount" style="color:#fbbf24;">0 / 6</strong>
+            <span class="mg-kpi-sub">Kamienie milowe</span>
+          </div>
+        </div>
+
+        <div class="mg-box">
+          <div class="mg-box-head">
+            <span class="mg-box-label">Odznaki gracza</span>
+            <span class="mg-muted-sm">Odblokowywane automatycznie podczas gry</span>
+          </div>
+          <div class="mg-badges-grid" id="statsBadgesGrid"></div>
+        </div>
+
+        <div class="mg-box">
+          <div class="mg-box-head">
+            <span class="mg-box-label">Tabela rekordów według gier</span>
+            <span class="mg-muted-sm">Najlepsze wyniki i czasy</span>
+          </div>
+          <div class="mg-records-list" id="statsRecordsList"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           WIDOK 3: UNIWERSALNA SCENA GRY (DLA KAŻDEGO PLIKU gra-*.js)
+           ================================================================= -->
+      <section class="mg-view" id="view-stage" aria-labelledby="stageGameTitle">
+        <div class="mg-stage-bar">
+          <div class="mg-stage-bar-left">
+            <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnStageBack" title="Wróć do biblioteki (postęp zostanie zapisany)">
+              <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              <span>Biblioteka</span>
+            </button>
+            <div class="mg-stage-heading">
+              <h2 class="mg-stage-title" id="stageGameTitle">Nazwa gry</h2>
+              <span class="mg-tag" id="stageGameBadge">Solo</span>
+            </div>
+          </div>
+
+          <div class="mg-stage-metrics" id="stageMetrics">
+            <div class="mg-stage-metric" id="stageMetricScoreWrap">
+              <span>Wynik</span>
+              <strong id="stageScoreVal">0</strong>
+            </div>
+            <div class="mg-stage-metric" id="stageMetricTimeWrap">
+              <span>Czas</span>
+              <strong id="stageTimeVal">00:00</strong>
+            </div>
+            <div class="mg-stage-metric" id="stageMetricMovesWrap">
+              <span>Ruchy</span>
+              <strong id="stageMovesVal">0</strong>
+            </div>
+            <div class="mg-stage-metric" id="stageMetricBestWrap">
+              <span>Rekord</span>
+              <strong id="stageBestVal" style="color:#fbbf24;">—</strong>
+            </div>
+          </div>
+
+          <div class="mg-stage-actions">
+            <button type="button" class="mg-icon-btn" id="btnStageUndo" title="Cofnij ostatni ruch (Ctrl+Z)" aria-label="Cofnij ruch" disabled>
+              <svg viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            </button>
+            <button type="button" class="mg-icon-btn" id="btnStageHint" title="Podpowiedź (H)" aria-label="Podpowiedź" disabled>
+              <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
+            </button>
+            <button type="button" class="mg-icon-btn" id="btnStageRules" title="Zasady i sterowanie" aria-label="Zasady gry">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </button>
+            <button type="button" class="mg-icon-btn" id="btnStagePause" title="Pauza (P)" aria-label="Pauza">
+              <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" class="mg-icon-btn" id="btnStageRestart" title="Rozpocznij od nowa" aria-label="Restart">
+              <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+            <button type="button" class="mg-icon-btn" id="btnStageFullscreen" title="Tryb pełnoekranowy" aria-label="Pełny ekran">
+              <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- DODATKOWY PASEK STEROWANIA GRY (OPCJONALNIE WYPEŁNIANY PRZEZ KONKRETNĄ GRĘ) -->
+        <div class="mg-stage-subbar" id="stageSubbar" style="display:none;"></div>
+
+        <!-- GŁÓWNE POLE GRY + NAKŁADKI SILNIKA -->
+        <div class="mg-stage-viewport" id="stageViewport">
+          <div class="mg-stage-board" id="stageBoard"></div>
+          <canvas class="mg-fx-canvas" id="stageFxCanvas" aria-hidden="true"></canvas>
+
+          <!-- NAKŁADKA ŁADOWANIA PLIKU GRY -->
+          <div class="mg-stage-overlay" id="stageLoadingOverlay">
+            <div class="mg-overlay-card">
+              <div class="mg-spinner" aria-hidden="true"></div>
+              <div class="mg-overlay-title" id="stageLoadingText">Ładowanie modułu gry...</div>
+            </div>
+          </div>
+
+          <!-- NAKŁADKA PAUZY -->
+          <div class="mg-stage-overlay" id="stagePauseOverlay">
+            <div class="mg-overlay-card">
+              <div class="mg-overlay-art" id="stagePauseArt"></div>
+              <h3 class="mg-overlay-title">Gra wstrzymana</h3>
+              <p class="mg-overlay-sub">Stoper został zatrzymany. Możesz wrócić do rozgrywki w dowolnym momencie.</p>
+              <div class="mg-btn-row" style="justify-content:center;">
+                <button type="button" class="mg-btn mg-btn-accent" id="btnOverlayResume">Wznów grę</button>
+                <button type="button" class="mg-btn mg-btn-secondary" id="btnOverlayRestart">Od nowa</button>
+                <button type="button" class="mg-btn mg-btn-secondary" id="btnOverlayExit">Wyjdź do biblioteki</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- NAKŁADKA KONIEC GRY / WYGRANA -->
+          <div class="mg-stage-overlay" id="stageEndOverlay">
+            <div class="mg-overlay-card">
+              <div class="mg-overlay-art" id="stageEndArt"></div>
+              <span class="mg-tag mg-tag-ok" id="stageEndBadge" style="display:none;">NOWY REKORD</span>
+              <h3 class="mg-overlay-title" id="stageEndTitle">Gratulacje!</h3>
+              <p class="mg-overlay-sub" id="stageEndSub">Ukończono rozgrywkę.</p>
+              <div class="mg-end-stats" id="stageEndStats"></div>
+              <div class="mg-btn-row" style="justify-content:center;">
+                <button type="button" class="mg-btn mg-btn-accent" id="btnEndPlayAgain">Zagraj ponownie</button>
+                <button type="button" class="mg-btn mg-btn-secondary" id="btnEndBack">Wróć do biblioteki</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OPCJONALNY KONTROLER DOTYKOWY D-PAD NA TELEFON (AKTYWOWANY PRZEZ GRY ARCADE/GRID) -->
+        <div class="mg-touch-controls" id="stageTouchControls" style="display:none;" aria-label="Sterowanie dotykowe">
+          <div class="mg-dpad">
+            <button type="button" class="mg-dpad-btn mg-dpad-up" data-dpad="up" aria-label="Góra">
+              <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
+            <button type="button" class="mg-dpad-btn mg-dpad-left" data-dpad="left" aria-label="Lewo">
+              <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <button type="button" class="mg-dpad-btn mg-dpad-center" data-dpad="action" aria-label="Akcja">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>
+            </button>
+            <button type="button" class="mg-dpad-btn mg-dpad-right" data-dpad="right" aria-label="Prawo">
+              <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+            <button type="button" class="mg-dpad-btn mg-dpad-down" data-dpad="down" aria-label="Dół">
+              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div class="mg-touch-actions" id="stageTouchActions">
+            <button type="button" class="mg-btn mg-btn-secondary" data-dpad="action">Akcja</button>
+            <button type="button" class="mg-btn mg-btn-secondary" data-dpad="secondary">Tryb</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- DOLNA NAWIGACJA MOBILNA -->
+  <nav class="mg-bottom-nav" id="mgBottomNav" aria-label="Nawigacja mobilna">
+    <button type="button" class="mg-bnav-btn active" data-view="library">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Biblioteka</span>
+    </button>
+    <button type="button" class="mg-bnav-btn" data-view="stats">
+      <svg viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      <span>Statystyki</span>
+    </button>
+    <button type="button" class="mg-bnav-btn" id="bnavActionBtn" data-bnav-action="random">
+      <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+      <span id="bnavActionLabel">Losuj</span>
+    </button>
+  </nav>
+
+  <footer class="mg-footer">
+    <span>MECEPY GRY — autorska platforma gier jednoosobowych. Wszelkie prawa zastrzeżone.</span>
+  </footer>
+
+  <!-- MODAL 1: ZASADY I STEROWANIE GRY -->
+  <div class="mg-modal-backdrop" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="mg-modal-box">
+      <div class="mg-modal-head">
+        <div>
+          <h2 class="mg-modal-title" id="rulesTitle">Zasady gry</h2>
+          <div class="mg-card-badges" id="rulesBadges" style="margin-top:6px;"></div>
+        </div>
+        <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnCloseRulesModal">Zamknij</button>
+      </div>
+      <div class="mg-rules-body" id="rulesBody"></div>
+      <div class="mg-modal-actions">
+        <button type="button" class="mg-btn mg-btn-accent" id="btnRulesPlay" style="display:none;">Uruchom grę</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: RULETKA LOSOWANIA GRY -->
+  <div class="mg-modal-backdrop" id="rouletteModal" role="dialog" aria-modal="true" aria-label="Losowanie gry">
+    <div class="mg-modal-box mg-roulette-box">
+      <div class="mg-roulette-kicker">Losowanie gry z biblioteki</div>
+      <div class="mg-roulette-art" id="rouletteArt"></div>
+      <div class="mg-roulette-name" id="rouletteName">Losowanie...</div>
+      <div class="mg-roulette-meta" id="rouletteMeta"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: DIAGNOSTYKA SILNIKA I TEST AUDIO -->
+  <div class="mg-modal-backdrop" id="diagModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle">
+    <div class="mg-modal-box mg-modal-wide">
+      <div class="mg-modal-head">
+        <div>
+          <h2 class="mg-modal-title" id="diagTitle">Diagnostyka silnika MECEPY GRY</h2>
+          <p class="mg-modal-text">Status załadowanych modułów SDK, rejestr gier oraz szybki test proceduralnego silnika dźwiękowego.</p>
+        </div>
+        <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" id="btnCloseDiagModal">Zamknij</button>
+      </div>
+      <div class="mg-diag-grid" id="diagModulesGrid"></div>
+      <div class="mg-box" style="padding:12px;">
+        <span class="mg-box-label">Test syntezatora dźwięku (Web Audio API)</span>
+        <div class="mg-btn-row" id="diagAudioTests">
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="cardFlip">Karta</button>
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="tile">Plansza</button>
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="combo">Combo</button>
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="flag">Flaga</button>
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="win">Wygrana</button>
+          <button type="button" class="mg-btn mg-btn-secondary mg-btn-sm" data-sfx-test="lose">Porażka</button>
+        </div>
+      </div>
+      <div class="mg-diag-info" id="diagTechInfo"></div>
+    </div>
+  </div>
+
+  <div class="mg-toast-host" id="mgToastHost" aria-live="polite"></div>
+
+  <!-- INTEGRACJA Z MOTYWAMI STRONY GŁÓWNEJ -->
+  <script src="../motywy.js" defer onerror="this.dataset.missing='1'"></script>
+
+  <!-- MODUŁY SILNIKA (PŁASKA STRUKTURA REPOZYTORIUM, BEZ PODFOLDERÓW) -->
+  <script src="art-svg.js?v=1"></script>
+  <script src="sound.js?v=1"></script>
+  <script src="engine.js?v=1"></script>
+  <script src="gry-lista.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
