@@ -1,0 +1,13 @@
+Copyright (c) 2026 Mecepy
+Wszelkie prawa zastrzeżone.
+
+Cały kod źródłowy, układ graficzny, konfiguracje, teksty oraz pozostałe pliki umieszczone w tym repozytorium stanowią własność autora (Mecepy) i podlegają ochronie prawa autorskiego.
+
+ZABRANIA SIĘ:
+1. Kopiowania, powielania, modyfikowania, publikowania oraz rozpowszechniania całości lub części plików i treści z tego repozytorium bez wyraźnej zgody autora.
+2. Wykorzystywania kodu, grafik, nazw, elementów projektu oraz jakichkolwiek innych materiałów w celach komercyjnych, biznesowych, reklamowych, marketingowych lub promocyjnych przez firmy, agencje, instytucje oraz osoby trzecie.
+3. Wykorzystywania zawartości tego repozytorium do budowania własnych produktów, szablonów lub usług.
+
+Publiczna widoczność tego repozytorium w serwisie GitHub wynika wyłącznie z wymagań technicznych hostingu GitHub Pages i nie stanowi udzielenia licencji otwartej ani zgody na korzystanie z zamieszczonych materiałów.
+
+Materiały udostępniane są w stanie „takim, jakim są” (AS IS), bez jakiejkolwiek gwarancji ze strony autora.
