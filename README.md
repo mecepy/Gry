@@ -1,93 +1,130 @@
-# MECEPY GRY — Platforma Gier Solo
+# MECEPY GRY — Konsola Gier Solo (GameEngine v2.0)
 
-Przeglądarkowa konsola jednoosobowych gier logicznych i karcianych stworzona w czystym JavaScript (Vanilla JS), HTML5 i CSS3. Całość działa bez zewnętrznych frameworków, w 100% na grafice wektorowej SVG (zero emoji) i z płaską strukturą plików.
+Autorska przeglądarkowa konsola gier jednoosobowych działająca w pełni po stronie klienta — bez bundlerów, frameworków i zewnętrznych zależności. Projekt korzysta w 100% z grafiki wektorowej SVG, syntezatora dźwięku Web Audio API oraz modułowego silnika **`GameEngine v2.0`**. Działa zarówno na **GitHub Pages**, jak i lokalnie bezpośrednio przez protokół `file://`.
 
-Wersja na żywo: [mecepy.github.io/Gry/](https://mecepy.github.io/Gry/)
+---
 
-## Aktywne gry (3 rozbudowane moduły)
+## Najważniejsze funkcje konsoli
 
-### 1. Pasjans — Kolekcja 6 w 1 + Akademia
+* **Biblioteka kartridży:** dynamiczne ładowanie plików `gra-*.js`, filtrowanie po gatunku, trudności i tagach, sortowanie, widok standardowy/zwarty, lista Ulubionych oraz **Ruletka** losująca kartridż.
+* **Zapis i wznawianie partii:** automatyczny zapis postępu w `localStorage` (`mecepy_gry_data_v1`), pasek wznawiania przerwanych sesji oraz pełny eksport i import kopii zapasowej w formacie `.json`.
+* **System 28 Rang Globalnych (`rangi.js`):** drabinka wzorowana na systemach turniejowych — 9 dywizji po 3 podrangi (`Brąz I–III`, `Srebro I–III`, `Złoto I–III`, `Platyna I–III`, `Szmaragd I–III`, `Diament I–III`, `Mistrz I–III`, `Arcymistrz I–III`, `Obsydian I–III`) oraz ranga finałowa **MECEPY GLOBAL** (`25 000 PR`). Każda z 28 rang posiada indywidualny, wielowarstwowy emblemat SVG. Punkty rangi (`PR`) naliczają się wspólnie ze wszystkich obecnych i przyszłych gier.
+* **System 104 Odznak (`odznaki.js`):** 74 osiągnięcia uniwersalne (działające automatycznie z każdą nowo dodaną grą) oraz 30 dedykowanych dla obecnych kartridży. Podział na **30 odznak jawnych** (z paskami postępu) i **74 tajne osiągnięcia**, które pozostają ukryte do momentu odblokowania, aby nie zaśmiecać widoku.
+* **Syntezator Web Audio API (`sound.js`):** proceduralne efekty dźwiękowe dla kart, plansz, combo, flag, wygranych, awansów i interfejsu z regulacją głośności i testerem w diagnostyce.
+* **Deep Theme Bridge (`../motywy.js`):** automatyczna synchronizacja motywów sezonowych ze stroną główną MECEPY, skrypt `pre-paint` zapobiegający mignięciu motywu oraz ukryty selektor motywów (hasło `motyw` na klawiaturze lub 5-krotne kliknięcie w etykietę motywu w Ustawieniach).
+* **Diagnostyka silnika:** wbudowane okno weryfikujące na żywo status modułów `GameEngine v2.0`, obsługę WebGL, Gamepad API, AudioContext, DPR oraz zarejestrowane gry.
 
-Kompletny zestaw pasjansów z obsługą Drag & Drop, szybkiego klikania, deterministycznych rozdań (Seed / Rozdanie Dnia), 4 motywów sukna oraz Doradcy AI (`H` — tryb Auto-ruch lub Podświetlenie):
+---
 
-* **Akademia Pasjansa (6 lekcji na żywo):** specjalnie zaprojektowane stoły treningowe dla każdego z 6 wariantów, panel mentora tłumaczący każdy ruch, live-inspektor kart po najechaniu oraz opcjonalna ochrona lekcji.
-* **Klondike:** tryb dobierania 1 lub 3 kart, kaskadowe Auto-Ukończenie.
-* **Pająk (Spider):** 1, 2 lub 4 kolory (104 karty, 10 kolumn).
-* **FreeCell:** 52 odkryte karty, 4 wolne komórki, automatyczne *supermoves* i Auto-Ukończenie.
-* **TriPeaks:** 3 szczyty, zawijanie As–Król, serie combo i doradca DFS.
-* **Piramida:** 7 rzędów, parowanie do sumy 13 (Król schodzi jednym kliknięciem).
-* **MECEPY INFINITE (tryb autorski):** nieskończone fale o 5 rotujących formacjach, Złote Karty, rosnący mnożnik combo (do x10) i Dzika Karta `WILD`.
+## Aktywne gry (3 kartridże · 18 trybów)
 
-### 2. Saper — Edycja Taktyczna
+### 1. Pasjans — Kolekcja 6 w 1 (`gra-pasjans*.js`)
+* **Tryby:** Akademia Pasjansa (6 interaktywnych lekcji na żywo z panelem mentora), Klondike (1/3 karty), Pająk / Spider (1/2/4 kolory), FreeCell, TriPeaks, Piramida oraz **MECEPY INFINITE** (nieskończone fale z rosnącym mnożnikiem, Złotymi Kartami i ładowaną Dziką Kartą `WILD`).
+* **Funkcje:** pełna talia wektorowa SVG, Drag & Drop pojedynczych kart i stosów, kliknięcie z automatycznym ruchem, doradca Pomocy AI (`H`), cofanie ruchów (`Ctrl+Z`) oraz Rozdanie Dnia (Seed).
 
-Rozbudowany Saper z bezpiecznym otwarciem, Chordingiem, pomiarem turniejowym `3BV` i `3BV/s`, przełącznikiem mobilnym `Odkryj / Flaga` (`F`) oraz wbudowanym solverem AI (`H`):
+### 2. Saper — Edycja Taktyczna (`gra-saper*.js`)
+* **Tryby:** Akademia Sapera (Podstawy, Wzorce `1-1` / `1-2-1` / `1-2-2-1`, Egzamin), Klasyczny (`9×9`, `16×16`, `30×16` + konfigurator Własny), Czysta Logika (`No-Guess` weryfikowane solverem), Saper Hex (siatka sześciokątna SVG, 6 sąsiadów), Kostka 3D (6 kolorowych ścianek połączonych prawdziwą topologią sześcianu z obracaną mini-kostką CSS 3D) oraz **MECEPY SEKTOR** (4 poziomy trudności, Ogniwa Energii, Wzmocnione Miny `x2` i sklep 12 jednorazowych gadżetów taktycznych).
+* **Funkcje:** bezpieczne pierwsze kliknięcie, Chording, wyliczanie `3BV` i `3BV/s`, solver AI (`H`), a w wersji komputerowej delikatna obwódka podświetlająca sąsiedztwo `3×3` pod kursorem myszy (w Hex 6 sąsiadów, w MECEPY SEKTOR podgląd zasięgu uzbrojonego gadżetu).
 
-* **Tutorial (Akademia Sapera):** 3 interaktywne etapy (*Podstawy*, *Wzorce 1-1 / 1-2-1 / 1-2-2-1*, *Egzamin*) z panelem mentora i inspektorem cyfr na żywo.
-* **Klasyczny (+Własny):** poziomy `9x9`, `16x16`, `30x16` oraz konfigurator własnych wymiarów i liczby min.
-* **Czysta Logika (No-Guess):** plansze weryfikowane przez solver — 100% dedukcji, zero zgadywania 50/50.
-* **Saper Hex:** siatka sześciokątna SVG (6 sąsiadów zamiast 8).
-* **Kostka 3D (Sześcian):** 6 kolorowych ścianek (`3x3`, `4x4`, `5x5`) z prawdziwą topologią 3D (przechodzenie liczb, flag i kaskad przez krawędzie), obracaną mini-kostką CSS 3D i sterowaniem `WASD` / strzałkami.
-* **MECEPY SEKTOR (tryb autorski):** nieskończone sektory na 4 poziomach trudności (*Zwiadowca*, *Taktyk*, *Saper Bojowy*, *Mistrz Sektora*), portfel punktów za czyste tereny, Ogniwa Energii, Wzmocnione Miny (`x2`) oraz **Sklep 12 jednorazowych gadżetów** (*Skaner 3x3*, *Wykrywacz Min*, *Tarcza Reaktywna*, *Saper-Dron*, *Kleszcze*, *Sonar 5x5*, *Kotwica Czasu*, *Overclock x2*, *Bezpieczny Skok*, *Magnes Flag*, *Flara Terenu*, *Ładunek EMP*).
+### 3. 2048 — Edycja Fuzji (`gra-2048*.js`)
+* **Tryby:** Akademia 2048 (3 lekcje: Zasada Narożnika, Łańcuch Węża, Ratunek z ochroną rogu), Klasyczny (`3×3`–`6×6`), Fibonacci (`4×4`, `5×5`), 2048 Hex (6 osi sterowania: `Q/E/A/D/Z/C` oraz swipe pod kątem), Sześcian `3×3×3` (3 warstwy, `WASD`/strzałki + `Q/E`) oraz **MECEPY FUZJA** (kafelki Lód, Gruz, Przeciążenie, Złote `x2`, `WILD`, portfel kredytów i sklep 10 jednorazowych gadżetów).
+* **Funkcje:** płynne animacje przesuwu 2D, 4 palety kolorystyczne kafelków, kontynuacja po 2048 bez limitu (`4096`, `8192`...) oraz heurystyczny doradca AI (`H`).
 
-### 3. 2048 — Edycja Fuzji
+---
 
-Nowoczesna edycja 2048 z płynną animacją przesuwu kafelków, 4 paletami kolorów (*Neon Cyber*, *Bursztyn Klasyk*, *Termowizja*, *Monochrom Taktyczny*), heurystycznym Doradcą AI (`H`), obsługą gestów `swipe`, Seedem i Planszą Dnia:
+## Architektura silnika `GameEngine v2.0` (`engine.js`)
 
-* **Akademia 2048 (3 lekcje na żywo):** interaktywny trening strategii mistrzowskiej (*Zasada Narożnika*, *Łańcuch Węża*, *Ratunek narożnika*) ze wskaźnikiem zdrowia planszy, ochroną rogu i panelem mentora.
-* **Klasyczny:** plansze `3x3`, `4x4`, `5x5` oraz `6x6` z możliwością dalszej gry po osiągnięciu celu (`4096`, `8192` i wyżej).
-* **Fibonacci:** łączenie sąsiednich liczb ciągu Fibonacciego (`1+1=2`, `1+2=3`, `2+3=5`...) na planszach `4x4` i `5x5`.
-* **2048 Hex (6 kierunków):** siatka sześciokątna SVG (`19` lub `37` pól) ze sterowaniem `Q/E/A/D/Z/C`, przyciskami osiowymi i 6-kierunkowym `swipe`.
-* **Sześcian 3x3x3 (3 warstwy):** 27 pól na warstwach *Góra / Środek / Dół* z przesuwem na płaszczyźnie (`WASD` / strzałki) oraz między warstwami (`Q / E`).
-* **MECEPY FUZJA (tryb autorski):** 4 poziomy trudności (*Stabilny*, *Standard*, *Przeciążenie*, *Osobliwość*), kafelki specjalne (*Złote x2*, *Lód*, *Przeciążenie*, *Blok Gruzu*, *WILD*), ekonomia kredytów za multi-fuzje i combo oraz **Sklep 10 jednorazowych gadżetów** (*Młot*, *Zamiana*, *Podwojenie x2*, *Odkurzacz 2/4*, *Sortownik Węża*, *Staza Spawnu*, *Joker WILD*, *Impuls Cieplny*, *Rozdzielacz*, *Cofnięcie 3*).
+Wszystkie podsystemy są dostępne globalnie w `window.GameEngine` oraz przekazywane bezpośrednio w obiekcie `ctx` wewnątrz `mount(ctx, savedData)` każdego kartridża (z automatycznym sprzątaniem przez `ctx.track()` i `ctx.addCleanup()`).
 
-## Funkcje platformy
+| Podsystem | Klucz w `ctx` / `GameEngine` | Główne możliwości |
+| :--- | :--- | :--- |
+| **Matematyka 2D** | `ctx.math` / `Math2D` | `Vec2` (zero-GC z parametrem `out`), `clamp`, `lerp`, `damp`, `smoothstep`, `bezierQuad`, `bezierCubic`, `catmullRom`, normalizacja kątów. |
+| **Animacje** | `ctx.tween` / `Tween` | 22 krzywe easing (Quad, Cubic, Back, Elastic, Bounce), opóźnienia, pętle `yoyo`, łańcuchowanie `.then()` i `sequence()`. |
+| **Zarządzanie pamięcią** | `ctx.pool` / `Pool` | Recykling obiektów (Zero-GC Object Pooling) pod pociski, cząsteczki i przeciwników przy 60–120 FPS. |
+| **Zdarzenia** | `ctx.events`, `ctx.bus` | Lokalna szyna `on / once / off / emit` czyszczona automatycznie przy odmontowaniu gry. |
+| **Karty i Siatki 2D** | `ctx.cards`, `ctx.grid` | Generator talii SVG, walidacje stosów, operacje macierzowe (`map`, `find`, `rotateCW/CCW`, `floodFill`), `bindCellPointer` (LPM/PPM/long-press). |
+| **Randomizacja i ProcGen** | `ctx.rng`, `ctx.procgen` | Deterministyczny PRNG `Xoshiro128**` (zapis/odtwarzanie stanu, `fork`, `dailySeed`, rozkład Gaussa), **7-Bag** (`createBag`), **Loot Table** z Pity Timerem i cooldownem, szumy 2D (**Simplex**, Value, `fbm`, `ridged`, `domainWarp`, **Worley**), generatory: `generateMaze`, `generateCave` (Cellular Automata), `generateDungeon` (Prim MST + drzwi + boss), **`solveWFC`** (Wave Function Collapse 2D), `poissonDisc` oraz **`createChunkStreamer`** z pamięcią LRU. |
+| **Fizyka 2D** | `ctx.physics` / `Physics` | Stały krok `fixedDt` z interpolacją pozycji, `SpatialHash` broadphase, kolizje `AABB`/`Circle`, solver *Sequential Impulse* z tarciem Coulomba, korekcja Baumgarte ze slopem, usypianie ciał, anty-tunelowanie **CCD**, **Greedy Meshing 2D** (`addTilemapColliders`), platformy `oneWay`, triggery (`enter/stay/exit`) oraz **Raycasting 2D**. |
+| **Grafika i Shadery** | `ctx.canvas`, `ctx.camera`, `ctx.particles`, `ctx.lighting`, `ctx.shader` | HiDPI Canvas + `pixelArt` + `createOffscreen` cache; kamera 2D ze śledzeniem, zoomem, granicami i wstrząsami `addTrauma`; cząsteczki Zero-GC (6 kształtów + smugi); kolorowe oświetlenie 2D z cieniami (`Lighting2D`); sprzętowy post-processing **WebGL** (`bloom`, `crt`, `vignette`, `chromatic`, `shockwave`, `glitch`, `pixelate`, własny GLSL + fallback 2D). |
+| **AI i Stany** | `ctx.ai`, `ctx.fsm` | **A\*** na binarnym kopcu `MinHeap` (wagi terenu, brak ścinania narożników, `smoothPath`), **Flow Field** (mapa Dijkstry), `bresenhamLine` / `hasLineOfSight`, 11 zachowań `Steering` (`seek`, `flee`, `arrive`, `pursue`, `evade`, `wander`, `separation`, `alignment`, `cohesion`, `followPath`, `avoidBounds`) oraz maszyna stanów `FSM`. |
+| **Sterowanie i Pętla** | `ctx.input`, `ctx.loop`, `ctx.history` | Ciągły odczyt `createController`, **Input Buffering**, `createCoyoteTimer`, **Gamepad API** z wibracją `rumble`, wirtualny joystick analogowy (`#stageJoystickHost`), pętla czasu z `timeScale` (slow-motion) i **Hitstopem**, stos Undo/Redo. |
+| **Zapis i Scena** | `Storage`, `Stage`, `FX`, `Theme` | Statystyki globalne, wykrywanie czystych wygranych (bez `Hint`/`Undo`), integracja z `rangi.js` i `odznaki.js`, konfetti, wstrząsy DOM i paleta aktywnego motywu. |
 
-* **Zero zależności:** czysty HTML/CSS/JS, natychmiastowe ładowanie na GitHub Pages oraz lokalnie.
-* **100% SVG i brak emoji:** wszystkie ikony, karty, plansze Hex i miniatury są generowane wektorowo.
-* **Auto-zapis i eksport:** automatyczne zapisywanie przerwanych partii, rekordów i statystyk w `localStorage` z możliwością eksportu/importu JSON.
-* **Syntezator dźwięku (Web Audio API):** proceduralne efekty dźwiękowe bez plików MP3/WAV.
-* **Synchronizacja motywów:** pełna zgodność z systemem motywów strony głównej (`../motywy.js` i `../motywy.css`).
-* **Responsywność PC + Mobile:** dedykowany układ narzędzi, obsługa gestów dotykowych, `long-press` oraz opcjonalny ekranowy D-Pad.
+---
 
-## Struktura plików (20 plików, płaska struktura)
+## Struktura repozytorium (22 pliki, układ płaski)
 
-Wszystkie pliki znajdują się bezpośrednio w głównym katalogu repozytorium (bez podfolderów):
+Wszystkie pliki znajdują się bezpośrednio w katalogu `Gry/` (bez zagnieżdżonych podfolderów):
 
-### Rdzeń platformy (9 plików)
+```text
+Gry/
+├── index.html               # Struktura konsoli, pre-paint boot, modale rang/diagnostyki, joystick
+├── style.css                # Style doku, kartridży, 28 rang, 104 odznak, WebGL/joysticka i motywów
+├── art-svg.js               # Biblioteka wektorowa SVG (okładki, pełna talia kart, ikony UI)
+├── sound.js                 # Proceduralny syntezator dźwięku Web Audio API
+├── rangi.js                 # System 28 rang globalnych (CS-style), 28 ikon SVG i kalkulator PR
+├── odznaki.js               # Katalog 104 odznak (30 jawnych + 74 tajnych), ikony SVG i filtry
+├── engine.js                # Uniwersalny silnik GameEngine v2.0 (SDK)
+├── gry-lista.js             # Rejestr kartridży, kategorii i gotowych szablonów kolejnych gier
+├── app.js                   # Kontroler konsoli, loader gra-*.js, ruletka, backup, diagnostyka
+├── README.md                # Dokumentacja projektu
+├── LICENSE                  # Licencja projektu
+├── gra-pasjans-silnik.js    # Pasjans — silnik stołu, UI, style i Akademia (rdzeń)
+├── gra-pasjans-klasyki.js   # Pasjans — logika Klondike, Pająk i FreeCell
+├── gra-pasjans-warianty.js  # Pasjans — logika TriPeaks, Piramida i MECEPY INFINITE
+├── gra-pasjans-akademia.js  # Pasjans — 6 interaktywnych lekcji na żywo
+├── gra-pasjans.js           # Pasjans — główny kontroler modułu (GameEngine.register)
+├── gra-saper-silnik.js      # Saper — silnik UI, style (w tym hover 3x3 PC), sklep i instrukcja
+├── gra-saper-logika.js      # Saper — logika 6 trybów, topologia 3D/Hex, solver i 12 gadżetów
+├── gra-saper.js             # Saper — główny kontroler modułu (GameEngine.register)
+├── gra-2048-silnik.js       # 2048 — silnik UI, 4 palety kolorów, sklep 10 gadżetów i instrukcja
+├── gra-2048-logika.js       # 2048 — logika 6 trybów (2D/Fibonacci/Hex/3x3x3/Fuzja) i solver AI
+└── gra-2048.js              # 2048 — główny kontroler modułu (GameEngine.register)
+```
 
-* `index.html` — szkielet konsoli, HUD, nawigacja mobilna i ładowanie modułów.
-* `style.css` — arkusz stylów konsoli, kartridży, przycisków narzędziowych i motywów.
-* `art-svg.js` — generator wektorowych grafik, kart do gry i miniatur.
-* `sound.js` — proceduralny syntezator efektów dźwiękowych (Web Audio API).
-* `engine.js` — uniwersalny silnik gier (`GameEngine`), timer, historia `Undo`, zapis sesji i efekty Canvas.
-* `gry-lista.js` — rejestr aktywnych gier, kategorii i poziomów trudności.
-* `app.js` — logika biblioteki, wyszukiwarki, filtrów, ruletki i statystyk.
-* `README.md` — dokumentacja projektu.
-* `LICENSE` — licencja repozytorium.
+---
 
-### Moduł Pasjansa (5 plików)
+## Jak dodać nową grę (2 kroki)
 
-* `gra-pasjans.js` — główny kontroler rejestrowany w `GameEngine.register('pasjans', ...)`.
-* `gra-pasjans-silnik.js` — style stołu, ekran wyboru, Drag & Drop, animacje lotu i Fontanna Kart.
-* `gra-pasjans-klasyki.js` — logika i Doradca AI dla Klondike oraz FreeCell.
-* `gra-pasjans-warianty.js` — logika i Doradca AI dla Pająka, TriPeaks, Piramidy i MECEPY INFINITE.
-* `gra-pasjans-akademia.js` — 6 interaktywnych lekcji, panel mentora i live-inspektor kart.
+Nowa gra automatycznie dziedziczy HUD, stoper, pauzę, backup `.json`, system 28 rang oraz wszystkie 74 uniwersalne odznaki.
 
-### Moduł Sapera (3 pliki)
+1. Utwórz plik `gra-<id>.js` w głównym katalogu `Gry/` i zarejestruj moduł:
 
-* `gra-saper.js` — główny kontroler rejestrowany w `GameEngine.register('saper', ...)`.
-* `gra-saper-silnik.js` — style plansz (kwadrat, Hex, Kostka 3D), sklep 12 gadżetów, ekran wyboru i Instrukcja.
-* `gra-saper-logika.js` — topologie 2D/Hex/3D, solver No-Guess, `3BV`, Akademia Sapera i ekonomia MECEPY SEKTOR.
+```javascript
+(function () {
+  'use strict';
 
-### Moduł 2048 (3 pliki)
+  GameEngine.register('moje-id', {
+    mount(ctx, savedData) {
+      ctx.setHudConfig({ showScore: true, showTime: true, showMoves: true, showBest: true });
 
-* `gra-2048.js` — główny kontroler rejestrowany w `GameEngine.register('2048', ...)`.
-* `gra-2048-silnik.js` — style plansz (2D, Hex, 3x3x3), 4 palety kolorów, sklep 10 gadżetów, ekran wyboru i Instrukcja.
-* `gra-2048-logika.js` — geometrie 2D/Hex/3x3x3, zasady Fibonacciego, Akademia 2048, Doradca AI i ekonomia MECEPY FUZJA.
+      const view = ctx.track(ctx.canvas.create(ctx.board, { width: 520, height: 520 }));
+      const input = ctx.track(ctx.input.createController());
+      const loop = ctx.track(ctx.loop.create((dt) => {
+        input.update(dt);
+        // Logika fizyki / AI / rozgrywki
+        input.endFrame();
+      }));
+      loop.start();
+    },
+    undo() {},
+    hint() {},
+    getSaveData() { return null; },
+    unmount() {}
+  });
+})();
+```
 
-## Jak dodać kolejną grę (2 kroki)
+2. Dodaj wpis z pasującym `id` i `plik: 'gra-<id>.js'` do tablicy `window.GRY_LISTA` w pliku `gry-lista.js`.
 
-1. Utwórz plik modułu w głównym katalogu (np. `gra-sudoku.js`) i zarejestruj go w silniku: `GameEngine.register('sudoku', { mount(ctx, savedData) { ... } })`.
-2. Dodaj lub odkomentuj wpis w tablicy `window.GRY_LISTA` w pliku `gry-lista.js`.
+---
 
-© 2026 Mecepy. Wszelkie prawa zastrzeżone.
+## Skróty klawiszowe
+
+* **`/`** lub **`Ctrl + K`** — szybkie wyszukiwanie w bibliotece kartridży.
+* **`R`** — uruchomienie Ruletki losowania gry (w widoku Biblioteki).
+* **`P`** / **`Esc`** — pauza / wznowienie aktywnej partii lub zamknięcie modalu.
+* **`H`** — Pomoc AI w grze (jeśli gra ją obsługuje).
+* **`Ctrl + Z`** — cofnięcie ruchu w grze.
+* **`F`** — przełącznik *Odkryj / Flaga* w Saperze.
+* **`WASD` / Strzałki** — sterowanie planszami 2D, obracanie Kostki 3D w Saperze, przesuw w 2048 (`Q/E` warstwy w Sześcianie `3×3×3`; `Q/E/A/D/Z/C` osie w 2048 Hex).
