@@ -5973,9 +5973,9 @@
 
   const History = Object.freeze({ create: createHistory });
 
-  // === KONIEC ETAPU 5/6 — WKLEJ ETAP 6/6 BEZPOŚREDNIO PONIŻEJ ===
-   // =========================================================================
-  // 21. ZAPIS, REKORDY, SESJE, ODZNAKI (104) I RANGI (28) (GameEngine.Storage)
+// === KONIEC ETAPU 5/6 — WKLEJ ETAP 6/6 BEZPOŚREDNIO PONIŻEJ ===
+  // =========================================================================
+  // 21. ZAPIS, REKORDY, SESJE, ODZNAKI I RANGI (28) (GameEngine.Storage)
   // =========================================================================
   const LEGACY_BADGES = Object.freeze([
     { id: 'first_play', name: 'Pierwszy Krok',          desc: 'Rozegraj swoją pierwszą partię w dowolnej grze.',   check: (s) => s.totalPlayed >= 1 },
@@ -6261,6 +6261,34 @@
     return g;
   }
 
+  function addMatchPR(gameId, prAmount, { timeSec = 0, score = 0, notify = true } = {}) {
+    const cleanPR = Math.max(0, Math.round(Number(prAmount) || 0));
+    if (cleanPR <= 0) {
+      return { addedPR: 0, newBadges: [], rankUp: null, rankInfo: getRankInfo() };
+    }
+
+    const db = loadAll();
+    const s = db.stats;
+    ensureBaselinePR(s);
+    s.matchPR = (s.matchPR || 0) + cleanPR;
+
+    const rApi = ranksApi();
+    if (rApi && typeof rApi.recordPrPayout === 'function') {
+      rApi.recordPrPayout(gameId, cleanPR, timeSec, score);
+    }
+
+    saveAll(true);
+    const progress = syncProgress({ notify, gainedPR: cleanPR });
+    window.dispatchEvent(new CustomEvent('mg:storage-changed'));
+
+    return {
+      addedPR: cleanPR,
+      newBadges: progress.newBadges,
+      rankUp: progress.rankUp,
+      rankInfo: progress.rankInfo
+    };
+  }
+
   function recordFinish(gameId, {
     won = false,
     score = 0,
@@ -6368,10 +6396,13 @@
       if (s.todayWins > s.maxWinsInDay) s.maxWinsInDay = s.todayWins;
     }
 
+    // Anty-exploitowe wyliczenie PR przez czas i zapis do dziennika PR
     const rApi = ranksApi();
-    const matchPRGain = (rApi && typeof rApi.calcMatchPR === 'function')
-      ? rApi.calcMatchPR({
+    const prEval = (rApi && typeof rApi.evaluateMatchPR === 'function')
+      ? rApi.evaluateMatchPR({
+          gameId,
           won,
+          score: cleanScore,
           timeSec: cleanTime,
           moves: cleanMoves,
           difficulty,
@@ -6379,8 +6410,29 @@
           winStreak: s.currentWinStreak,
           isNewRecord
         })
-      : 0;
+      : {
+          pr: (rApi && typeof rApi.calcMatchPR === 'function')
+            ? rApi.calcMatchPR({
+                gameId,
+                won,
+                score: cleanScore,
+                timeSec: cleanTime,
+                moves: cleanMoves,
+                difficulty,
+                cleanWin,
+                winStreak: s.currentWinStreak,
+                isNewRecord
+              })
+            : 0,
+          note: '',
+          capped: false
+        };
+
+    const matchPRGain = Math.max(0, Math.round(Number(prEval.pr) || 0));
     s.matchPR = (s.matchPR || 0) + matchPRGain;
+    if (matchPRGain > 0 && rApi && typeof rApi.recordPrPayout === 'function') {
+      rApi.recordPrPayout(gameId, matchPRGain, cleanTime, cleanScore);
+    }
 
     delete db.sessions[gameId];
     saveAll(true);
@@ -6391,6 +6443,8 @@
     return {
       isNewRecord,
       matchPRGain,
+      prNote: prEval.note || '',
+      prCapped: Boolean(prEval.capped),
       newBadges: progress.newBadges,
       rankUp: progress.rankUp,
       rankInfo: progress.rankInfo,
@@ -6513,6 +6567,10 @@
       unlockedBadges: [],
       lastRankId: 'bronze_1'
     };
+    const rApi = ranksApi();
+    if (rApi && typeof rApi.clearPrLedger === 'function') {
+      rApi.clearPrLedger();
+    }
     saveAll();
   }
 
@@ -6526,6 +6584,7 @@
     getRankInfo,
     syncProgress,
     recordStart,
+    addMatchPR,
     recordFinish,
     recordMetaEvent,
     saveSession,
@@ -6921,6 +6980,10 @@
     }
     if ($('#stageEndSub')) {
       $('#stageEndSub').textContent = opts.subtitle || (won ? 'Świetna rozgrywka — wynik zapisany w statystykach.' : 'Spróbuj jeszcze raz i pobij swój rekord.');
+    }
+
+    if (res.prNote && res.prCapped) {
+      window.dispatchEvent(new CustomEvent('mg:toast', { detail: { msg: res.prNote, type: 'info' } }));
     }
 
     const statsEl = $('#stageEndStats');
