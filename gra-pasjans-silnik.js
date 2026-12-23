@@ -1,9 +1,10 @@
 /* ==========================================================================
-   MECEPY GRY — Pasjans Kolekcja 6 w 1: Wspólny Silnik Stołu i UI
-   Plik: gra-pasjans-silnik.js (Etap 1/5)
-   Moduły: Style stołu (4 sukna), RNG z Seed + Rozdanie Dnia, Statystyki per
-   tryb, Wektorowe miniatury 6 wariantów, Ekran wyboru trybu, Pełna Instrukcja
-   (3 zakładki), Drag & Drop (PC + dotyk), Animacja lotu karty i Fontanna Kart.
+   MECEPY GRY — Pasjans Kolekcja 6 w 1: Wspólny Silnik Stołu, Akademii i UI
+   Plik: gra-pasjans-silnik.js (Etap 2/4 aktualizacji Pasjansa)
+   Moduły: Style stołu (4 sukna) i panelu mentora, RNG z Seed + Rozdanie Dnia,
+   Statystyki per tryb + postęp Akademii, Wektorowe miniatury 6 wariantów,
+   Ekran wyboru trybu z panelem Akademii, Pełna Instrukcja (3 zakładki),
+   Drag & Drop (PC + dotyk), Animacja lotu karty i Fontanna Kart.
    Zero emoji · 100% SVG · Eksport globalny: window.SolitaireCore
    ========================================================================== */
 (function () {
@@ -158,12 +159,14 @@
   }
 
   // =========================================================================
-  // 2. PAMIĘĆ USTAWIEŃ I STATYSTYK PER WARIANT
+  // 2. PAMIĘĆ USTAWIEŃ, STATYSTYK PER WARIANT I POSTĘPU AKADEMII
   // =========================================================================
   function defaultMeta() {
     return {
       felt: 'obsidian',
       hintMode: 'auto', // 'auto' (karta przeskakuje sama) | 'highlight' (tylko podświetla)
+      academyGuard: true,
+      academyDone: [],
       lastVariant: 'klondike',
       lastOptions: {
         klondike: 'draw1',
@@ -187,6 +190,10 @@
       if (raw && typeof raw === 'object') {
         if (FELT_THEMES.some((f) => f.id === raw.felt)) base.felt = raw.felt;
         if (raw.hintMode === 'auto' || raw.hintMode === 'highlight') base.hintMode = raw.hintMode;
+        if (typeof raw.academyGuard === 'boolean') base.academyGuard = raw.academyGuard;
+        if (Array.isArray(raw.academyDone)) {
+          base.academyDone = Array.from(new Set(raw.academyDone.map(String)));
+        }
         if (VARIANT_MAP.has(raw.lastVariant)) base.lastVariant = raw.lastVariant;
         if (raw.lastOptions && typeof raw.lastOptions === 'object') {
           base.lastOptions = Object.assign(base.lastOptions, raw.lastOptions);
@@ -236,8 +243,24 @@
     return st;
   }
 
+  function getCompletedLessons() {
+    return new Set(loadMeta().academyDone || []);
+  }
+
+  function markLessonComplete(lessonId) {
+    if (!lessonId) return false;
+    const m = loadMeta();
+    if (!Array.isArray(m.academyDone)) m.academyDone = [];
+    if (m.academyDone.indexOf(lessonId) < 0) {
+      m.academyDone.push(lessonId);
+      saveMeta();
+      return true;
+    }
+    return false;
+  }
+
   // =========================================================================
-  // 3. STYLE CSS STOŁU KARCIANEGO, EKRANU WYBORU I INSTRUKCJI (WET-INJECT)
+  // 3. STYLE CSS STOŁU KARCIANEGO, AKADEMII, EKRANU WYBORU I INSTRUKCJI
   // =========================================================================
   function injectStyles() {
     if (document.getElementById('mgSolitaireStyles')) return;
@@ -326,7 +349,7 @@
       .sol-felt-dot:hover { transform: scale(1.16); }
       .sol-felt-dot.active { border-color: #ffffff; box-shadow: 0 0 0 2px var(--mg-accent, #f97316); }
 
-      /* === EKRAN WYBORU 6 WARIANTÓW PASJANSA === */
+      /* === EKRAN WYBORU 6 WARIANTÓW + KARTA AKADEMII === */
       .sol-launcher {
         width: 100%;
         display: flex;
@@ -367,6 +390,121 @@
       }
       .sol-resume-info strong { display: block; font-size: 0.9rem; color: #f8fafc; }
       .sol-resume-info span { font-size: 0.76rem; color: #a7f3d0; }
+
+      /* Karta startowa Akademii Pasjansa na ekranie wyboru */
+      .sol-academy-card {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        padding: 14px 16px;
+        border-radius: 15px;
+        background:
+          radial-gradient(ellipse 60% 100% at 90% 15%, rgba(52, 211, 153, 0.16), transparent 65%),
+          linear-gradient(155deg, rgba(16, 44, 38, 0.78) 0%, rgba(11, 17, 30, 0.95) 100%);
+        border: 1px solid rgba(52, 211, 153, 0.42);
+        border-left: 4px solid #34d399;
+      }
+      .sol-academy-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .sol-academy-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: #f8fafc;
+      }
+      .sol-academy-title svg { color: #34d399; flex-shrink: 0; }
+      .sol-academy-sub {
+        margin: 2px 0 0;
+        font-size: 0.76rem;
+        color: #a7f3d0;
+      }
+      .sol-ac-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .sol-ac-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(7, 10, 18, 0.62);
+        color: #cbd5e1;
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .sol-ac-pill:hover { border-color: #34d399; color: #ffffff; }
+      .sol-ac-pill.active {
+        background: rgba(52, 211, 153, 0.22);
+        border-color: #34d399;
+        color: #ffffff;
+      }
+      .sol-ac-pill.is-done {
+        border-color: rgba(52, 211, 153, 0.45);
+      }
+
+      /* Panel mentora pod stołem (Akademia na żywo) */
+      .sol-mentor-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 13px 15px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, rgba(16, 48, 38, 0.88), rgba(11, 18, 32, 0.95));
+        border: 1px solid rgba(52, 211, 153, 0.48);
+        position: relative;
+        z-index: 4;
+      }
+      .sol-mentor-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .sol-mentor-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #6ee7b7;
+      }
+      .sol-mentor-body {
+        font-size: 0.82rem;
+        line-height: 1.5;
+        color: #e2e8f0;
+      }
+      .sol-mentor-inspect {
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: rgba(7, 10, 18, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 0.75rem;
+        color: #bae6fd;
+      }
+      .sol-mentor-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
 
       .sol-variant-grid {
         display: grid;
@@ -495,6 +633,10 @@
       }
       .sol-slot.is-clickable { cursor: pointer; }
       .sol-slot.is-clickable:hover { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.05); }
+      .sol-slot.is-hint-pulse {
+        border-color: #34d399 !important;
+        box-shadow: 0 0 0 3px #34d399, 0 0 22px rgba(52, 211, 153, 0.75) !important;
+      }
       .sol-slot-mark {
         color: rgba(255, 255, 255, 0.24);
         font-family: 'Space Grotesk', sans-serif;
@@ -1024,12 +1166,10 @@
       document.body.appendChild(ghost);
       active.ghost = ghost;
 
-      // Przygaś źródłowe karty na stole
       const uids = new Set(cards.map((c) => c.uid));
       active.srcNodes = Array.from(rootEl.querySelectorAll('.sol-card')).filter((n) => uids.has(n.dataset.uid));
       active.srcNodes.forEach((n) => n.classList.add('is-dragging-src'));
 
-      // Podświetl legalne strefy docelowe
       const allZones = Array.from(rootEl.querySelectorAll('[data-drop-zone]'));
       active.validEls = allZones.filter((el) => {
         if (typeof callbacks.canDrop !== 'function') return false;
@@ -1096,7 +1236,6 @@
         return;
       }
 
-      // Zwykłe kliknięcie bez przeciągnięcia
       if (typeof callbacks.onCardClick === 'function') {
         callbacks.onCardClick(cur.info, e);
       }
@@ -1210,7 +1349,6 @@
 
     function tick() {
       frame++;
-      // Subtelny ślad poprzednich klatek (efekt kaskady z Windowsa)
       ctx.fillStyle = 'rgba(8, 12, 22, 0.14)';
       ctx.fillRect(0, 0, W, H);
 
@@ -1267,11 +1405,13 @@
   }
 
   // =========================================================================
-  // 9. EKRAN WYBORU 6 WARIANTÓW PASJANSA
+  // 9. EKRAN WYBORU 6 WARIANTÓW + KARTA AKADEMII PASJANSA
   // =========================================================================
-  function renderLauncher(container, { savedSession, onStart, onResume, onOpenGuide }) {
+  function renderLauncher(container, { savedSession, onStart, onStartAcademy, onResume, onOpenGuide }) {
     const meta = loadMeta();
     const dailyLabel = getDailyLabel();
+    const academy = window.SolitaireAcademy;
+    const completedSet = getCompletedLessons();
 
     let resumeHtml = '';
     if (savedSession && savedSession.data && VARIANT_MAP.has(savedSession.data.variant)) {
@@ -1284,6 +1424,43 @@
           </div>
           <button type="button" class="mg-btn mg-btn-primary mg-btn-sm" id="btnSolResume">Kontynuuj partię</button>
         </div>
+      `;
+    }
+
+    let academyHtml = '';
+    if (academy && Array.isArray(academy.LESSONS)) {
+      const lessons = academy.LESSONS;
+      const doneCount = lessons.filter((l) => completedSet.has(l.id)).length;
+      const nextLesson = lessons.find((l) => !completedSet.has(l.id)) || lessons[0];
+      const capSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 4 22 9 12 14 2 9" fill="currentColor" fill-opacity="0.2"/><path d="M6 11v5.2c0 1.4 2.7 2.8 6 2.8s6-1.4 6-2.8V11"/></svg>';
+
+      const pillsHtml = lessons.map((l) => {
+        const isDone = completedSet.has(l.id);
+        return `
+          <button type="button" class="sol-ac-pill ${isDone ? 'is-done' : ''}" data-start-lesson="${esc(l.id)}">
+            <span>${esc(l.short)}</span>
+            ${isDone ? '<strong style="color:#34d399;">OK</strong>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      academyHtml = `
+        <section class="sol-academy-card" aria-label="Akademia Pasjansa">
+          <div class="sol-academy-top">
+            <div>
+              <div class="sol-academy-title">
+                ${capSvg}
+                <span>Akademia Pasjansa — interaktywny samouczek na żywo</span>
+                <span class="sol-v-badge" style="--v-acc:#34d399;">${doneCount} / ${lessons.length} lekcji</span>
+              </div>
+              <p class="sol-academy-sub">Naucz się wszystkich 6 wariantów bezpośrednio przy stole: mentor pokazuje każdy ruch, tłumaczy zasady i wyjaśnia role kart po najechaniu.</p>
+            </div>
+            <button type="button" class="mg-btn mg-btn-primary mg-btn-sm" data-start-lesson="${esc(nextLesson.id)}">
+              ${doneCount === 0 ? 'Rozpocznij Akademię' : (doneCount >= lessons.length ? 'Powtórz lekcje' : `Kontynuuj: ${esc(nextLesson.short)}`)}
+            </button>
+          </div>
+          <div class="sol-ac-bar">${pillsHtml}</div>
+        </section>
       `;
     }
 
@@ -1322,9 +1499,9 @@
       <div class="sol-launcher">
         <div class="sol-launcher-head">
           <div>
-            <span class="mg-eyebrow">Kolekcja 6 wariantów · Seed &amp; Pomoc AI</span>
+            <span class="mg-eyebrow">Kolekcja 6 wariantów · Akademia · Seed &amp; Pomoc AI</span>
             <h3 class="sol-launcher-title">Wybierz wersję Pasjansa</h3>
-            <p class="sol-launcher-sub">Wszystkie klasyki oraz autorski tryb MECEPY INFINITE. Rozdanie Dnia: ${esc(dailyLabel)}.</p>
+            <p class="sol-launcher-sub">Wszystkie klasyki, interaktywna Akademia oraz autorski tryb MECEPY INFINITE. Rozdanie Dnia: ${esc(dailyLabel)}.</p>
           </div>
           <div class="mg-btn-row">
             <button type="button" class="mg-btn mg-btn-ghost mg-btn-sm" id="btnSolGuideOpen">Instrukcja i opis trybów</button>
@@ -1332,6 +1509,7 @@
         </div>
 
         ${resumeHtml}
+        ${academyHtml}
 
         <div class="sol-variant-grid">${cardsHtml}</div>
       </div>
@@ -1347,6 +1525,12 @@
     }
 
     container.addEventListener('click', (e) => {
+      const lessonBtn = e.target.closest('[data-start-lesson]');
+      if (lessonBtn && typeof onStartAcademy === 'function') {
+        onStartAcademy(lessonBtn.dataset.startLesson);
+        return;
+      }
+
       const optBtn = e.target.closest('[data-pick-opt]');
       if (optBtn) {
         const vid = optBtn.dataset.pickOpt;
@@ -1407,6 +1591,10 @@
       if (activeTab === 'modes') {
         return `
           <div class="sol-guide-grid">
+            <div class="sol-guide-item" style="border-color:rgba(52,211,153,0.45);grid-column:1 / -1;">
+              <h4><span>Akademia Pasjansa (6 interaktywnych lekcji)</span><span class="sol-v-badge" style="--v-acc:#34d399;">Nauka na żywo</span></h4>
+              <p>Specjalnie przygotowane stoły treningowe dla każdego z 6 trybów. Panel mentora pod stołem tłumaczy każdy krok, podświetla zalecane karty, reaguje po najechaniu kursorem na kartę oraz umożliwia automatyczne wykonanie trudniejszego ruchu.</p>
+            </div>
             <div class="sol-guide-item">
               <h4><span>1. Klondike</span><span class="sol-v-badge" style="--v-acc:#fb7185;">1 lub 3 karty</span></h4>
               <p>Klasyczny pasjans z 7 kolumnami. Układaj karty malejąco naprzemiennymi kolorami (czerwona na czarną), a na 4 górne stosy bazowe odkładaj kolory od Asa do Króla. Na pustą kolumnę wchodzi tylko Król.</p>
@@ -1438,10 +1626,11 @@
       if (activeTab === 'controls') {
         return `
           <ul class="sol-guide-list">
-            <li><strong>Przycisk Pomocy (żarówka u góry / klawisz H):</strong> uruchamia Doradcę AI. W domyślnym trybie <em>Auto-ruch</em> wybrana karta sama przelatuje na najlepsze dostępne miejsce (jak w klasycznym pasjansie z Windowsa). Możesz przełączyć Pomoc na <em>Tylko podświetlenie</em> przyciskiem w pasku stołu.</li>
+            <li><strong>Akademia Pasjansa:</strong> kliknij dowolną lekcję 1–6 na ekranie wyboru. Na dole stołu panel mentora podpowiada następny ruch, a przyciski <em>Pokaż na stole</em> i <em>Wykonaj za mnie</em> pozwalają ćwiczyć w swoim tempie.</li>
+            <li><strong>Przycisk Pomocy (żarówka u góry / klawisz H):</strong> uruchamia Doradcę AI. W domyślnym trybie <em>Auto-ruch</em> wybrana karta sama przelatuje na najlepsze dostępne miejsce. Możesz przełączyć Pomoc na <em>Tylko podświetlenie</em> przyciskiem w pasku stołu.</li>
             <li><strong>Szybki klik i Drag &amp; Drop:</strong> przeciągaj karty i całe stosy myszką lub palcem. Pojedyncze kliknięcie karty automatycznie przenosi ją na najlepsze legalne miejsce (w Piramidzie zaznacza pierwszą kartę z pary).</li>
             <li><strong>Cofnij ruch (strzałka u góry / Ctrl+Z):</strong> cofa dowolną liczbę ruchów, w tym ruchy wykonane przez Pomoc.</li>
-            <li><strong>Zmień tryb:</strong> wraca na ekran wyboru 6 wariantów (bieżąca partia zostaje automatycznie zapisana).</li>
+            <li><strong>Zmień tryb:</strong> wraca na ekran wyboru 6 wariantów i Akademii (bieżąca partia zostaje automatycznie zapisana).</li>
             <li><strong>Powtórz rozdanie:</strong> restartuje dokładnie ten sam numer rozdania (Seed), żeby spróbować innej strategii.</li>
             <li><strong>Rozdanie Dnia (przycisk „Dnia”):</strong> uruchamia stały układ kart przypisany do dzisiejszej daty.</li>
             <li><strong>Kolor sukna (4 kropki w pasku stołu):</strong> zmienia kolor stołu (Obsidian, Zieleń, Granat, Bordo). Rewersy kart dopasowują się automatycznie do aktywnego motywu strony.</li>
@@ -1469,12 +1658,12 @@
           <div class="mg-modal-head">
             <div>
               <h2>Instrukcja obsługi — Pasjans Kolekcja 6 w 1</h2>
-              <p class="mg-muted-sm">Zasady wszystkich trybów, znaczenie przycisków oraz wskazówki punktacyjne.</p>
+              <p class="mg-muted-sm">Zasady wszystkich trybów, Akademia Pasjansa, znaczenie przycisków oraz wskazówki punktacyjne.</p>
             </div>
             <button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" id="btnCloseSolGuide">Zamknij</button>
           </div>
           <div class="sol-guide-tabs">
-            <button type="button" class="sol-guide-tab ${activeTab === 'modes' ? 'active' : ''}" data-gtab="modes">Tryby gry (6)</button>
+            <button type="button" class="sol-guide-tab ${activeTab === 'modes' ? 'active' : ''}" data-gtab="modes">Tryby i Akademia</button>
             <button type="button" class="sol-guide-tab ${activeTab === 'controls' ? 'active' : ''}" data-gtab="controls">Przyciski i sterowanie</button>
             <button type="button" class="sol-guide-tab ${activeTab === 'tips' ? 'active' : ''}" data-gtab="tips">Punktacja i porady</button>
           </div>
@@ -1514,6 +1703,8 @@
     saveMeta,
     getVariantStats,
     recordVariantResult,
+    getCompletedLessons,
+    markLessonComplete,
     injectStyles,
     renderVariantArt,
     computeCardSize,
