@@ -2,7 +2,8 @@
    MECEPY GRY — Główny Kontroler Konsoli (app.js)
    Biblioteka kartridży, dynamiczny loader gra-*.js (GitHub Pages + file://),
    wznawianie partii, ruletka, system 28 rang (rangi.js), 104 odznaki z tajnymi
-   osiągnięciami (odznaki.js), backup JSON, diagnostyka i Deep Theme Bridge.
+   osiągnięciami (odznaki.js), backup JSON, diagnostyka GameEngine v2.0
+   oraz Deep Theme Bridge z ../motywy.js.
    Zero emoji · Płaska struktura · Eksport globalny: window.MecepyGry
    ========================================================================== */
 (function () {
@@ -11,6 +12,7 @@
   const THEME_DISABLED_KEY = 'mecepy_themes_disabled';
   const MANUAL_SEASON_KEY = 'mecepy_manual_season';
   const SECRET_CLICKS_NEEDED = 5;
+  const ASSET_VER = '5';
 
   const SEASON_ACCENTS = Object.freeze({
     winter:     { color: '#60a5fa', label: 'Motyw: Zima' },
@@ -419,6 +421,7 @@
     if ($('#navLibCount')) $('#navLibCount').textContent = String(state.games.length);
     if ($('#navWinsCount')) $('#navWinsCount').textContent = String(stats.totalWon);
     if ($('#hudFavCount')) $('#hudFavCount').textContent = String(favs.size);
+    if ($('#diagQuickBadge') && eng) $('#diagQuickBadge').textContent = `SDK v${eng.VERSION}`;
 
     if ($('#hudLibraryStatus')) {
       $('#hudLibraryStatus').textContent = state.games.length
@@ -673,8 +676,16 @@
     grid.classList.toggle('is-compact', isCompact);
     grid.classList.toggle('mg-games-grid', isCompact);
 
-    $$('#libDensitySeg button[data-density]').forEach((b) => b.classList.toggle('active', b.dataset.density === state.library.density));
-    $$('#libCatRibbon .mg-tab[data-cat]').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.library.cat));
+    $$('#libDensitySeg button[data-density]').forEach((b) => {
+      const on = b.dataset.density === state.library.density;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $$('#libCatRibbon .mg-tab[data-cat]').forEach((b) => {
+      const on = b.dataset.cat === state.library.cat;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
 
     const cats = window.GRY_KATEGORIE || {};
     if (state.library.cat !== 'all' && cats[state.library.cat]) {
@@ -713,7 +724,7 @@
     const promise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? game.plik : `${game.plik}?v=2`;
+      script.src = isLocal ? game.plik : `${game.plik}?v=${ASSET_VER}`;
       script.async = true;
 
       script.onload = () => {
@@ -903,7 +914,7 @@
       $('#kpiBadgesSub').textContent = `Tajne: ${badgeEval.secretUnlocked}/${badgeEval.secretTotal} · +${badgeEval.earnedPR} PR`;
     }
 
-    // 3. Uniwersalne rekordy globalne (niezależne od konkretnej gry)
+    // 3. Uniwersalne rekordy globalne
     const uniStrip = $('#statsUniversalStrip');
     if (uniStrip) {
       const sumBest = badgeEval.ctx ? badgeEval.ctx.sumBestScores : 0;
@@ -931,7 +942,9 @@
     }
 
     $$('#statsBadgeFilters [data-bflt]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.bflt === state.statsUI.filter);
+      const on = b.dataset.bflt === state.statsUI.filter;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     if ($('#statsBadgeScope')) $('#statsBadgeScope').value = state.statsUI.scope;
 
@@ -960,7 +973,6 @@
       }
     }
 
-    // Dyskretna stopka o ukrytych osiągnięciach (bez listowania ich nazw)
     const teaserEl = $('#statsSecretTeaser');
     if (teaserEl) {
       if (badgeEval.secretHiddenRemaining > 0) {
@@ -1008,7 +1020,7 @@
   }
 
   // =========================================================================
-  // 8. MODALE: DRABINKA 28 RANG, AWANS RANGI, ZASADY, DIAGNOSTYKA I BACKUP
+  // 8. MODALE: DRABINKA 28 RANG, AWANS RANGI, ZASADY, DIAGNOSTYKA v2.0, BACKUP
   // =========================================================================
   function openRankLadderModal() {
     const eng = engine();
@@ -1102,9 +1114,27 @@
     const themesOk = Boolean(window.MECEPY_THEMES && window.MECEPY_THEMES.THEMES);
     const rApi = ranksApi();
     const bApi = badgesApi();
+    const webglOk = Boolean(eng && eng.Shader && eng.Shader.isSupported());
+    const gamepadOk = Boolean(eng && eng.Input && eng.Input.hasGamepadSupport());
+
+    let connectedPads = 0;
+    if (gamepadOk && navigator && typeof navigator.getGamepads === 'function') {
+      try {
+        const list = navigator.getGamepads();
+        for (let i = 0; i < list.length; i++) {
+          if (list[i] && list[i].connected) connectedPads++;
+        }
+      } catch (e) {}
+    }
 
     const modules = [
       { name: 'GameEngine (SDK)', ok: Boolean(eng), note: eng ? `v${eng.VERSION}` : 'Brak' },
+      { name: 'ProcGen (v2.0)',   ok: Boolean(eng && eng.ProcGen && eng.RNG), note: eng && eng.ProcGen ? 'RNG/Noise/WFC' : 'Brak' },
+      { name: 'Physics (v2.0)',   ok: Boolean(eng && eng.Physics), note: eng && eng.Physics ? '2D/CCD/Ray' : 'Brak' },
+      { name: 'Shader (WebGL)',   ok: webglOk, note: webglOk ? 'WebGL Aktywny' : 'Fallback 2D' },
+      { name: 'Lighting & Cam',   ok: Boolean(eng && eng.Lighting2D && eng.Camera && eng.Particles), note: eng && eng.Lighting2D ? '2D/Trauma/Pool' : 'Brak' },
+      { name: 'AI & FSM (v2.0)',  ok: Boolean(eng && eng.AI && eng.FSM), note: eng && eng.AI ? 'A*/Flow/Steer' : 'Brak' },
+      { name: 'Gamepad API',      ok: gamepadOk, note: gamepadOk ? (connectedPads > 0 ? `Pad: ${connectedPads}` : 'Gotowy') : 'Brak' },
       { name: 'GameArt (SVG)',    ok: Boolean(art()), note: art() ? 'Wektorowe SVG' : 'Brak' },
       { name: 'GameSound (Audio)', ok: soundSt.supported, note: `${soundSt.enabled ? 'WŁ' : 'WYŁ'} · ${soundSt.volumePct}%` },
       { name: 'rangi.js',         ok: Boolean(rApi), note: rApi ? `${rApi.RANKS.length} rang SVG` : 'Brak' },
@@ -1127,8 +1157,9 @@
     const tech = $('#diagTechInfo');
     if (tech) {
       const protocol = window.location ? window.location.protocol : 'unknown';
+      const dpr = (window.devicePixelRatio || 1).toFixed(2);
       const loaded = eng && eng.listRegistered().length ? eng.listRegistered().join(', ') : 'brak (ładowane dynamicznie przy starcie gry)';
-      tech.textContent = `Protokół: ${protocol} | AudioContext: ${soundSt.contextState} | Aktywny motyw: ${document.documentElement.getAttribute('data-season') || 'bazowy'} | Moduły w pamięci: ${loaded}`;
+      tech.textContent = `Protokół: ${protocol} | DPR: ${dpr} | WebGL: ${webglOk ? 'TAK' : 'NIE'} | AudioContext: ${soundSt.contextState} | Aktywny motyw: ${document.documentElement.getAttribute('data-season') || 'bazowy'} | Moduły w pamięci: ${loaded}`;
     }
 
     const modal = $('#diagModal');
@@ -1628,6 +1659,8 @@
   // 10. INICJALIZACJA KONSOLI
   // =========================================================================
   function init() {
+    document.body.classList.remove('mg-boot');
+
     if ($('#railLogoArt') && art()) {
       $('#railLogoArt').innerHTML = art().renderLogo();
     }
@@ -1642,7 +1675,6 @@
 
     buildGamesIndex();
 
-    // Cicha inicjalizacja stanu bazowego rang i odznak (brak spamu powiadomień na starcie)
     if (engine() && typeof engine().Storage.syncProgress === 'function') {
       engine().Storage.syncProgress({ notify: false });
     }
