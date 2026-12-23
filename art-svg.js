@@ -1,6 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Biblioteka Ilustracji Wektorowych SVG (100% SVG, ZERO EMOJI)
-   Okładki kartridży, pełna talia kart z układem symboli, medale, trofea, ikony.
+   Okładki kartridży (w tym Średniowieczna Kolonia Króla), pełna talia kart
+   z układem symboli, medale, trofea, ikony.
    Eksport globalny: window.GameArt
    ========================================================================== */
 (function () {
@@ -166,19 +167,16 @@
               </radialGradient>
             </defs>
             <ellipse cx="110" cy="76" rx="88" ry="52" fill="url(#${gId})"/>
-            <!-- Rewers z tyłu -->
             <g transform="rotate(-14 60 72)">
               <rect x="30" y="26" width="54" height="80" rx="8" fill="#131c2e" stroke="rgba(255,255,255,0.24)" stroke-width="1.5"/>
               <rect x="35" y="31" width="44" height="70" rx="5" fill="none" stroke="${acc}" stroke-opacity="0.52" stroke-width="1.1" stroke-dasharray="3 3"/>
               <polygon points="57,49 67,66 57,83 47,66" fill="${acc}" fill-opacity="0.32"/>
             </g>
-            <!-- As Pik w środku -->
             <g transform="rotate(-2 108 68)">
               <rect x="78" y="22" width="58" height="86" rx="8" fill="#f8fafc" stroke="rgba(15,23,42,0.22)" stroke-width="1.4"/>
               <text x="86" y="38" font-family="Inter,sans-serif" font-size="13" font-weight="800" fill="#0f172a">A</text>
               <g transform="translate(94 52) scale(1.06)" color="#0f172a">${SUIT_PATHS.spades}</g>
             </g>
-            <!-- Król Kier na wierzchu -->
             <g transform="rotate(11 154 74)">
               <rect x="124" y="26" width="58" height="86" rx="8" fill="#ffffff" stroke="${acc}" stroke-width="2"/>
               <text x="132" y="42" font-family="Inter,sans-serif" font-size="13" font-weight="800" fill="#e11d48">K</text>
@@ -210,16 +208,85 @@
               <text x="52.5" y="59.5" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="14" font-weight="800" fill="#38bdf8">1</text>
               <text x="82.5" y="59.5" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="14" font-weight="800" fill="#34d399">2</text>
               <text x="22.5" y="91.5" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="14" font-weight="800" fill="#fbbf24">3</text>
-              <!-- Flaga -->
               <line x1="79" y1="79" x2="79" y2="94" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
               <polygon points="80,79 91,83.5 80,88" fill="#f43f5e"/>
-              <!-- Mina -->
               <circle cx="112.5" cy="22.5" r="5.5" fill="${acc}"/>
               <path d="M112.5 13.5v18M103.5 22.5h18M106 16l13 13M119 16l-13 13" stroke="${acc}" stroke-width="1.6" stroke-linecap="round"/>
               <circle cx="110.8" cy="20.8" r="1.4" fill="#ffffff" opacity="0.8"/>
             </g>
           </svg>
         `;
+
+      case 'kolonia':
+      case 'strategiczne': {
+        const gSky = uid('ksky');
+        const gGlow = uid('kglw');
+        const gRed = uid('kred');
+        return `
+          <svg viewBox="0 0 220 140" aria-hidden="true">
+            <defs>
+              <linearGradient id="${gSky}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0b1224"/>
+                <stop offset="68%" stop-color="#1c2740"/>
+                <stop offset="100%" stop-color="#111827"/>
+              </linearGradient>
+              <radialGradient id="${gGlow}" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="${acc}" stop-opacity="0.55"/>
+                <stop offset="100%" stop-color="${acc}" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="${gRed}" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ef4444" stop-opacity="0.48"/>
+                <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect x="14" y="12" width="192" height="116" rx="13" fill="url(#${gSky})" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+            <!-- Księżyc i gwiazdy -->
+            <circle cx="166" cy="34" r="10" fill="#fef3c7" opacity="0.9"/>
+            <circle cx="166" cy="34" r="18" fill="#fef3c7" opacity="0.14"/>
+            <circle cx="122" cy="26" r="1.1" fill="#e2e8f0" opacity="0.8"/>
+            <circle cx="141" cy="38" r="1" fill="#e2e8f0" opacity="0.65"/>
+            <circle cx="96" cy="24" r="1.2" fill="#e2e8f0" opacity="0.7"/>
+            <!-- Dalekie wzgórza -->
+            <path d="M15 92 Q68 72 114 84 T205 78 L205 127 L15 127 Z" fill="#172033"/>
+            <!-- Warstwa trawy, ziemi i podziemia ze złożami rud -->
+            <path d="M15 95 L98 95 Q132 95 148 101 Q168 107 205 94 L205 127 L15 127 Z" fill="#334155"/>
+            <path d="M15 95 L98 95 Q132 95 148 101 Q168 107 205 94 L205 99 Q168 112 148 106 Q132 100 98 100 L15 100 Z" fill="#4d7c0f"/>
+            <!-- Fosa wodna przed murem -->
+            <rect x="115" y="96" width="22" height="9" rx="2" fill="#0284c7" opacity="0.88"/>
+            <line x1="117" y1="98" x2="135" y2="98" stroke="#7dd3fc" stroke-width="1.2" opacity="0.7"/>
+            <!-- Podziemna mgła (blindness) i złota żyła rudy -->
+            <rect x="15" y="109" width="190" height="18" rx="4" fill="#080c15" opacity="0.82"/>
+            <rect x="54" y="114" width="6" height="4" rx="1" fill="${acc}"/>
+            <rect x="63" y="118" width="5" height="4" rx="1" fill="${acc}" opacity="0.85"/>
+            <rect x="148" y="115" width="6" height="5" rx="1" fill="#38bdf8" opacity="0.85"/>
+            <!-- Zamek Króla po lewej stronie -->
+            <circle cx="62" cy="64" r="34" fill="url(#${gGlow})"/>
+            <rect x="26" y="42" width="30" height="53" fill="#1e293b" stroke="rgba(255,255,255,0.22)" stroke-width="1.1"/>
+            <rect x="26" y="36" width="7" height="6" fill="#1e293b"/>
+            <rect x="37" y="36" width="8" height="6" fill="#1e293b"/>
+            <rect x="49" y="36" width="7" height="6" fill="#1e293b"/>
+            <!-- Mur obronny i wieża frontowa -->
+            <rect x="56" y="64" width="38" height="31" fill="#334155" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+            <rect x="92" y="54" width="20" height="41" fill="#1e293b" stroke="${acc}" stroke-opacity="0.55" stroke-width="1.2"/>
+            <rect x="92" y="49" width="5" height="5" fill="#1e293b"/>
+            <rect x="99" y="49" width="6" height="5" fill="#1e293b"/>
+            <rect x="107" y="49" width="5" height="5" fill="#1e293b"/>
+            <!-- Złote okno sali Króla, korona i sztandar -->
+            <rect x="37" y="57" width="8" height="13" rx="4" fill="${acc}"/>
+            <path d="M35 31L33.5 23.5l4.2 3L41 21l3.3 5.5 4.2-3L47 31H35Z" fill="${acc}"/>
+            <line x1="102" y1="49" x2="102" y2="33" stroke="${acc}" stroke-width="1.5"/>
+            <polygon points="103,34 118,38 103,43" fill="#dc2626"/>
+            <!-- Pochodnia na murze -->
+            <circle cx="75" cy="63" r="3" fill="#fef08a"/>
+            <!-- Nadciągający front wroga po prawej stronie -->
+            <circle cx="182" cy="84" r="22" fill="url(#${gRed})"/>
+            <line x1="186" y1="95" x2="186" y2="71" stroke="#fca5a5" stroke-width="1.5"/>
+            <polygon points="186,72 170,77 186,82" fill="#ef4444"/>
+            <rect x="160" y="84" width="9" height="11" rx="2" fill="#7f1d1d" stroke="#f87171" stroke-width="1"/>
+            <circle cx="164.5" cy="81" r="3" fill="#fca5a5"/>
+          </svg>
+        `;
+      }
 
       case '2048':
       case 'liczbowe':
@@ -284,21 +351,18 @@
         return `
           <svg viewBox="0 0 220 140" aria-hidden="true">
             <rect x="46" y="13" width="128" height="114" rx="11" fill="rgba(13,20,36,0.92)" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
-            <!-- Podgląd lądowania (ghost) -->
             <g fill="none" stroke="${acc}" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="3 2">
               <rect x="99" y="75" width="20" height="20" rx="3"/>
               <rect x="77" y="97" width="20" height="20" rx="3"/>
               <rect x="99" y="97" width="20" height="20" rx="3"/>
               <rect x="121" y="97" width="20" height="20" rx="3"/>
             </g>
-            <!-- Klocek T -->
             <g fill="${acc}" stroke="rgba(255,255,255,0.32)" stroke-width="1">
               <rect x="98" y="22" width="22" height="22" rx="4"/>
               <rect x="76" y="44" width="22" height="22" rx="4"/>
               <rect x="98" y="44" width="22" height="22" rx="4"/>
               <rect x="120" y="44" width="22" height="22" rx="4"/>
             </g>
-            <!-- Ułożona podstawa -->
             <g stroke="rgba(255,255,255,0.22)" stroke-width="1">
               <rect x="54" y="96" width="22" height="22" rx="4" fill="#38bdf8"/>
               <rect x="54" y="74" width="22" height="22" rx="4" fill="#38bdf8"/>
@@ -462,6 +526,7 @@
     cross:    '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     flag:     '<path d="M4 22V4"/><path d="M4 5h12l-2.5 4.5L16 14H4"/>',
     mine:     '<circle cx="12" cy="12" r="4.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/>',
+    castle:   '<path d="M4 21V8h3V5h2v3h6V5h2v3h3v13H4z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>',
     soundOn:  '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
     soundOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
     crown:    '<path d="M3 18L5 8l5 4 2-6 2 6 5-4 2 10H3Z"/>',
