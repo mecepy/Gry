@@ -4,30 +4,9 @@
    w głównym katalogu obok index.html. Zero podfolderów, zero emoji.
 
    JAK DODAĆ NOWĄ GRĘ (2 KROKI):
-   1. Wrzuć plik gry do głównego katalogu, np. "gra-pasjans.js".
-      W środku pliku zarejestruj grę: GameEngine.register('pasjans', { ... }).
-   2. Dodaj jeden obiekt do tablicy window.GRY_LISTA poniżej.
-
-   POLA WPISU W window.GRY_LISTA:
-   - id          : unikalny klucz (musi być taki sam jak w GameEngine.register)
-   - nazwa       : wyświetlana nazwa gry na kartridżu i na Scenie Gry
-   - opis        : krótki opis (1-2 zdania) na karcie w Bibliotece
-   - kategoria   : 'karciane' | 'logiczne' | 'planszowe' | 'arcade' | 'liczbowe'
-   - trudnosc    : 1 (Relaks) | 2 (Średni) | 3 (Wyzwanie)
-   - czas        : szacowany czas jednej partii (np. '3-8 min')
-   - ilustracja  : klucz okładki SVG z art-svg.js:
-                   'solitaire' | 'minesweeper' | '2048' | 'sudoku' | 'snake' |
-                   'tetris' | 'memory' | 'planszowe' | 'word' | 'karciane' |
-                   'logiczne' | 'arcade' | 'liczbowe'
-   - kolor       : opcjonalny akcent HEX kartridża (domyślnie kolor kategorii)
-   - plik        : nazwa pliku gry w głównym katalogu, np. 'gra-pasjans.js'
-   - typ         : 'module' (domyślnie, ładowany w Scenie Gry) lub 'link'
-   - link        : wymagany tylko gdy typ === 'link'
-   - rekordTryb  : 'high' (najwyższy wynik) | 'low' (najmniej ruchów) | 'time' (najlepszy czas)
-   - aktywna     : true (gotowa do gry) | false (zapowiedź "W przygotowaniu")
-   - tagi        : tablica słów kluczowych do wyszukiwarki
-   - sterowanie  : krótki opis sterowania (PC i telefon) do okna Zasad
-   - zasady      : tablica krótkich punktów z regułami gry do okna Zasad
+   1. Wrzuć plik gry do głównego katalogu, np. "gra-saper.js".
+      W środku pliku zarejestruj grę: GameEngine.register('saper', { ... }).
+   2. Dodaj (lub odkomentuj) wpis w tablicy window.GRY_LISTA poniżej.
 
    UWAGA: Końcowy kafelek "Kolejna gra w przygotowaniu" generuje się
    automatycznie w app.js — nie trzeba go dodawać ręcznie do tej listy.
@@ -84,31 +63,32 @@
     3: { level: 3, label: 'Wyzwanie', color: '#f43f5e' }
   });
 
-  // Główna tablica gier (otwarta na kolejne wpisy — odkomentuj szablon po dodaniu pliku gra-*.js)
   const GRY_LISTA = [
-    /*
     {
       id: 'pasjans',
-      nazwa: 'Pasjans Klondike',
-      opis: 'Klasyczne układanie talii 52 kart na czterech stosach bazowych od Asa do Króla.',
+      nazwa: 'Pasjans — Kolekcja 6 w 1',
+      opis: 'Klondike (1/3 karty), Pająk (1/2/4 kolory), FreeCell, TriPeaks, Piramida oraz autorski tryb MECEPY INFINITE z pomocą AI i Rozdaniem Dnia.',
       kategoria: 'karciane',
       trudnosc: 2,
-      czas: '5-12 min',
+      czas: '3-15 min',
       ilustracja: 'solitaire',
       kolor: '#fb7185',
       plik: 'gra-pasjans.js',
       typ: 'module',
       rekordTryb: 'high',
       aktywna: true,
-      tagi: ['karty', 'solitaire', 'klondike', 'talia', 'klasyk'],
-      sterowanie: 'Kliknij lub przeciągnij kartę (podwójne kliknięcie przenosi kartę na stos bazowy).',
+      tagi: ['karty', 'solitaire', 'klondike', 'pajak', 'spider', 'freecell', 'tripeaks', 'piramida', 'infinite', 'klasyk', 'talia'],
+      sterowanie: 'Przeciągaj karty lub całe stosy (Drag & Drop) albo kliknij kartę, aby automatycznie przeniosła się na najlepsze miejsce. Klawisz H uruchamia Pomoc AI (auto-ruch), Ctrl+Z cofa ruch.',
       zasady: [
-        'Ułóż wszystkie 52 karty na 4 stosach bazowych według koloru, rosnąco od Asa do Króla.',
-        'W 7 kolumnach roboczych układaj karty malejąco, naprzemiennie kolorami (czerwona na czarną).',
-        'Na pustą kolumnę roboczą można położyć wyłącznie Króla lub sekwencję zaczynającą się od Króla.',
-        'Dobieraj kolejne karty ze stosu rezerwowego, gdy skończą się ruchy na stole.'
+        'Przed rozpoczęciem partii wybierz jedną z 6 wersji: Klondike, Pająk (Spider), FreeCell, TriPeaks, Piramida lub MECEPY INFINITE.',
+        'Przycisk Pomocy (ikona żarówki lub klawisz H) automatycznie przenosi najlepszą kartę na docelowe pole; w pasku stołu możesz przełączyć go na samo podświetlenie.',
+        'W trybie MECEPY INFINITE zdejmuj karty o +/-1 od stosu, poluj na Złote Karty, ładuj Dziką Kartę WILD i przechodź kolejne nieskończone fale z rosnącym mnożnikiem.',
+        'Pełny opis wszystkich 6 trybów, przycisków i punktacji znajdziesz pod przyciskiem Instrukcja wewnątrz gry.'
       ]
-    },
+    }
+
+    /* === GOTOWE SZABLONY POD KOLEJNE GRY (odkomentuj po dodaniu pliku gra-*.js) ===
+    ,
     {
       id: 'saper',
       nazwa: 'Saper',
