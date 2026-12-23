@@ -1,33 +1,79 @@
-# MECEPY GRY — Konsola Gier Solo
+# MECEPY GRY — Platforma Gier Solo
 
-Autorska platforma przeglądarkowa z biblioteką jednoosobowych gier karcianych, logicznych, planszowych, liczbowych i zręcznościowych. Zaprojektowana w architekturze bez zewnętrznych bibliotek i bez podfolderów, gotowa do działania zarówno na GitHub Pages (`https://mecepy.github.io/Gry/`), jak i bezpośrednio z dysku lokalnego (`file://`).
+Przeglądarkowa konsola jednoosobowych gier logicznych i karcianych stworzona w czystym JavaScript (Vanilla JS), HTML5 i CSS3. Całość działa bez zewnętrznych frameworków, w 100% na grafice wektorowej SVG (zero emoji) i z płaską strukturą plików.
 
----
-
-## Najważniejsze założenia i funkcje
-
-- **Płaska struktura repozytorium:** wszystkie moduły silnika oraz pojedyncze gry (`gra-*.js`) leżą bezpośrednio w głównym katalogu.
-- **100% grafiki wektorowej SVG (zero emoji):** okładki kartridży, pełna talia 52 kart (z układem symboli 2-10 oraz herbami figur J, Q, K, A), odznaki, trofea i ikony interfejsu generowane są proceduralnie w `art-svg.js`.
-- **Dynamiczne ładowanie gier na żądanie:** każda gra to pojedynczy, niezależny plik `gra-<id>.js` ładowany dopiero po uruchomieniu kartridża, bez użycia `iframe` i bez problemów z CORS.
-- **Automatycznie rozszerzana biblioteka:** rejestr `gry-lista.js` zarządza całą listą gier, a końcowy kafelek „Kolejna gra w przygotowaniu” generuje się automatycznie i domyka ostatni rząd siatki na PC, tablecie oraz telefonie.
-- **Uniwersalny silnik gier (`window.GameEngine`):** gotowe moduły karciane, siatki 2D z obsługą long-press, pętla animacji z `deltaTime`, Canvas HiDPI, ujednolicone sterowanie (klawiatura, swipe, ekranowy D-Pad), stos `Undo/Redo`, stoper, pauza, konfetti oraz automatyczne sprzątanie zasobów przy wyjściu z gry.
-- **Proceduralny silnik dźwiękowy (`window.GameSound`):** synteza Web Audio API (karty, plansze, rosnące combo w skali pentatonicznej, flagi, pauza, fanfary wygranej, ruletka) z kompresorem dynamiki i bez zewnętrznych plików `.mp3`.
-- **Pełna integracja z motywami strony głównej:** synchronizacja z `../motywy.js` i `../motywy.css`, wspólny przełącznik `Motyw WŁ / WYŁ` (`mecepy_themes_disabled`), adaptacja kolorów wewnątrz samych gier oraz ukryty selektor ponad 200 motywów w Ustawieniach.
-- **Trwały zapis lokalny i synchronizacja PC / Telefon:** statystyki, rekordy, 6 odznak gracza, ulubione oraz automatyczny zapis przerwanych partii z eksportem i importem do pliku `.json`.
+Wersja na żywo: [mecepy.github.io/Gry/](https://mecepy.github.io/Gry/)
 
 ---
 
-## Struktura plików repozytorium
+## Aktywne gry (2 rozbudowane moduły)
 
-```text
-Gry/
-├── index.html       # Szkielet konsoli: lewy dok, baner motywów, Biblioteka, Statystyki, Scena Gry, modale
-├── style.css        # Styl Obsidian Arcade, Deep Theme Bridge pod ../motywy.js, style kartridży, kart SVG i D-Pada
-├── art-svg.js       # Biblioteka wektorowych ilustracji SVG (window.GameArt)
-├── sound.js         # Proceduralny syntezator dźwięku Web Audio API (window.GameSound)
-├── engine.js        # Uniwersalny Silnik Gier Solo — SDK (window.GameEngine)
-├── gry-lista.js     # Rejestr gier, słowniki kategorii i trudności (window.GRY_LISTA)
-├── app.js           # Kontroler konsoli, loader gra-*.js, statystyki, ruletka, backup JSON i mostek motywów
-├── gra-*.js         # Pojedyncze moduły gier wrzucane bezpośrednio do głównego katalogu
-├── README.md        # Dokumentacja projektu i instrukcja SDK
-└── LICENSE          # Licencja i zastrzeżenie praw autorskich
+### 1. Pasjans — Kolekcja 6 w 1 + Akademia
+Kompletny zestaw pasjansów z obsługą Drag & Drop, szybkiego klikania, deterministycznych rozdań (Seed / Rozdanie Dnia), 4 motywów sukna oraz Doradcy AI (`H` — tryb Auto-ruch lub Podświetlenie):
+* **Akademia Pasjansa (6 lekcji na żywo):** specjalnie zaprojektowane stoły treningowe dla każdego z 6 wariantów, panel mentora tłumaczący każdy ruch, live-inspektor kart po najechaniu oraz opcjonalna ochrona lekcji.
+* **Klondike:** tryb dobierania 1 lub 3 kart, kaskadowe Auto-Ukończenie.
+* **Pająk (Spider):** 1, 2 lub 4 kolory (104 karty, 10 kolumn).
+* **FreeCell:** 52 odkryte karty, 4 wolne komórki, automatyczne *supermoves* i Auto-Ukończenie.
+* **TriPeaks:** 3 szczyty, zawijanie As–Król, serie combo i doradca DFS.
+* **Piramida:** 7 rzędów, parowanie do sumy 13 (Król schodzi jednym kliknięciem).
+* **MECEPY INFINITE (tryb autorski):** nieskończone fale o 5 rotujących formacjach, Złote Karty, rosnący mnożnik combo (do x10) i Dzika Karta `WILD`.
+
+### 2. Saper — Edycja Taktyczna
+Rozbudowany Saper z bezpiecznym otwarciem, Chordingiem, pomiarem turniejowym `3BV` i `3BV/s`, przełącznikiem mobilnym `Odkryj / Flaga` (`F`) oraz wbudowanym solverem AI (`H`):
+* **Tutorial (Akademia Sapera):** 3 interaktywne etapy (*Podstawy*, *Wzorce 1-1 / 1-2-1 / 1-2-2-1*, *Egzamin*) z panelem mentora i inspektorem cyfr na żywo.
+* **Klasyczny (+Własny):** poziomy `9x9`, `16x16`, `30x16` oraz konfigurator własnych wymiarów i liczby min.
+* **Czysta Logika (No-Guess):** plansze weryfikowane przez solver — 100% dedukcji, zero zgadywania 50/50.
+* **Saper Hex:** siatka sześciokątna SVG (6 sąsiadów zamiast 8).
+* **Kostka 3D (Sześcian):** 6 kolorowych ścianek (`3x3`, `4x4`, `5x5`) z prawdziwą topologią 3D (przechodzenie liczb, flag i kaskad przez krawędzie), obracaną mini-kostką CSS 3D i sterowaniem `WASD` / strzałkami.
+* **MECEPY SEKTOR (tryb autorski):** nieskończone sektory na 4 poziomach trudności (*Zwiadowca*, *Taktyk*, *Saper Bojowy*, *Mistrz Sektora*), portfel punktów za czyste tereny, Ogniwa Energii, Wzmocnione Miny (`x2`) oraz **Sklep 12 jednorazowych gadżetów** (*Skaner 3x3*, *Wykrywacz Min*, *Tarcza Reaktywna*, *Saper-Dron*, *Kleszcze*, *Sonar 5x5*, *Kotwica Czasu*, *Overclock x2*, *Bezpieczny Skok*, *Magnes Flag*, *Flara Terenu*, *Ładunek EMP*).
+
+---
+
+## Funkcje platformy
+
+* **Zero zależności:** czysty HTML/CSS/JS, natychmiastowe ładowanie na GitHub Pages oraz lokalnie.
+* **100% SVG i brak emoji:** wszystkie ikony, karty, plansze Hex i miniatury są generowane wektorowo.
+* **Auto-zapis i eksport:** automatyczne zapisywanie przerwanych partii, rekordów i statystyk w `localStorage` z możliwością eksportu/importu JSON.
+* **Syntezator dźwięku (Web Audio API):** proceduralne efekty dźwiękowe bez plików MP3/WAV.
+* **Synchronizacja motywów:** pełna zgodność z systemem motywów strony głównej (`../motywy.js` i `../motywy.css`).
+* **Responsywność PC + Mobile:** dedykowany układ narzędzi, obsługa gestów dotykowych, `long-press` oraz opcjonalny ekranowy D-Pad.
+
+---
+
+## Struktura plików (17 plików, płaska struktura)
+
+Wszystkie pliki znajdują się bezpośrednio w głównym katalogu repozytorium (bez podfolderów):
+
+### Rdzeń platformy (9 plików)
+* `index.html` — szkielet konsoli, HUD, nawigacja mobilna i ładowanie modułów.
+* `style.css` — arkusz stylów konsoli, kartridży, przycisków narzędziowych i motywów.
+* `art-svg.js` — generator wektorowych grafik, kart do gry i miniatur.
+* `sound.js` — proceduralny syntezator efektów dźwiękowych (Web Audio API).
+* `engine.js` — uniwersalny silnik gier (`GameEngine`), timer, historia `Undo`, zapis sesji i efekty Canvas.
+* `gry-lista.js` — rejestr aktywnych gier, kategorii i poziomów trudności.
+* `app.js` — logika biblioteki, wyszukiwarki, filtrów, ruletki i statystyk.
+* `README.md` — dokumentacja projektu.
+* `LICENSE` — licencja repozytorium.
+
+### Moduł Pasjansa (5 plików)
+* `gra-pasjans.js` — główny kontroler rejestrowany w `GameEngine.register('pasjans', ...)`.
+* `gra-pasjans-silnik.js` — style stołu, ekran wyboru, Drag & Drop, animacje lotu i Fontanna Kart.
+* `gra-pasjans-klasyki.js` — logika i Doradca AI dla Klondike oraz FreeCell.
+* `gra-pasjans-warianty.js` — logika i Doradca AI dla Pająka, TriPeaks, Piramidy i MECEPY INFINITE.
+* `gra-pasjans-akademia.js` — 6 interaktywnych lekcji, panel mentora i live-inspektor kart.
+
+### Moduł Sapera (3 pliki)
+* `gra-saper.js` — główny kontroler rejestrowany w `GameEngine.register('saper', ...)`.
+* `gra-saper-silnik.js` — style plansz (kwadrat, Hex, Kostka 3D), sklep 12 gadżetów, ekran wyboru i Instrukcja.
+* `gra-saper-logika.js` — topologie 2D/Hex/3D, solver No-Guess, `3BV`, Akademia Sapera i ekonomia MECEPY SEKTOR.
+
+---
+
+## Jak dodać kolejną grę (2 kroki)
+
+1. Utwórz plik modułu w głównym katalogu (np. `gra-2048.js`) i zarejestruj go w silniku: `GameEngine.register('2048', { mount(ctx, savedData) { ... } })`.
+2. Dodaj lub odkomentuj wpis w tablicy `window.GRY_LISTA` w pliku `gry-lista.js`.
+
+---
+
+© 2026 Mecepy. Wszelkie prawa zastrzeżone.
