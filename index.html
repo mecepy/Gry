@@ -6,11 +6,11 @@
   <meta name="color-scheme" content="dark light" />
   <meta name="theme-color" content="#090b10" />
   <title>MECEPY GRY — Konsola Gier Solo</title>
-  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, łamigłówki, silnik GameEngine v2.0, 28 rang globalnych, 104 odznaki i zapisy partii." />
+  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, strategie, łamigłówki, silnik GameEngine v2.0, 28 rang globalnych, 114 odznak i zapisy partii." />
   <meta name="author" content="Mecepy" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="MECEPY GRY — Konsola Gier Solo" />
-  <meta property="og:description" content="Autorska konsola gier jednoosobowych w przeglądarce z silnikiem GameEngine v2.0, systemem 28 rang globalnych i 104 odznakami." />
+  <meta property="og:description" content="Autorska konsola gier jednoosobowych w przeglądarce z silnikiem GameEngine v2.0, systemem 28 rang globalnych i 114 odznakami." />
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090b10'/%3E%3Crect x='4' y='7' width='24' height='18' rx='4.5' fill='%23f97316' fill-opacity='0.18' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='8' y1='12' x2='24' y2='12' stroke='%23f97316' stroke-opacity='0.5' stroke-width='1.5'/%3E%3Cline x1='9.5' y1='18.5' x2='14.5' y2='18.5' stroke='%23f97316' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12' y1='16' x2='12' y2='21' stroke='%23f97316' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='19.5' cy='17.2' r='1.4' fill='%23f97316'/%3E%3Ccircle cx='22.5' cy='19.8' r='1.4' fill='%23f97316'/%3E%3C/svg%3E" />
 
@@ -248,6 +248,7 @@
           <button type="button" class="mg-tab" role="tab" data-cat="karciane">Karciane <span data-cat-count="karciane">0</span></button>
           <button type="button" class="mg-tab" role="tab" data-cat="logiczne">Logiczne <span data-cat-count="logiczne">0</span></button>
           <button type="button" class="mg-tab" role="tab" data-cat="planszowe">Planszowe <span data-cat-count="planszowe">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="strategiczne">Strategiczne <span data-cat-count="strategiczne">0</span></button>
           <button type="button" class="mg-tab" role="tab" data-cat="arcade">Arcade <span data-cat-count="arcade">0</span></button>
           <button type="button" class="mg-tab" role="tab" data-cat="liczbowe">Liczbowe <span data-cat-count="liczbowe">0</span></button>
         </div>
@@ -297,8 +298,8 @@
           </div>
           <div class="mg-metric-box">
             <span>Odznaki</span>
-            <strong id="kpiBadgesCount">0 / 104</strong>
-            <small id="kpiBadgesSub">Tajne: 0/74 · +0 PR</small>
+            <strong id="kpiBadgesCount">0 / 114</strong>
+            <small id="kpiBadgesSub">Tajne: 0/82 · +0 PR</small>
           </div>
         </div>
 
@@ -311,7 +312,7 @@
           <div class="mg-uni-strip" id="statsUniversalStrip"></div>
         </section>
 
-        <!-- SYSTEM 104 ODZNAK (30 JAWNYCH + 74 UKRYTE TAJNE) -->
+        <!-- SYSTEM 114 ODZNAK (32 JAWNYCH + 82 UKRYTE TAJNE) -->
         <section class="mg-surface-card">
           <div class="mg-card-head">
             <h3>Odznaki konsoli</h3>
@@ -332,6 +333,7 @@
               <option value="pasjans">Pasjans</option>
               <option value="saper">Saper</option>
               <option value="2048">2048</option>
+              <option value="kolonia">Kolonia Króla</option>
             </select>
           </div>
 
@@ -544,12 +546,12 @@
   <div class="mg-toast-host" id="mgToastHost" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="../motywy.js" defer onerror="this.dataset.missing='1'"></script>
-  <script src="art-svg.js?v=5"></script>
+  <script src="art-svg.js?v=6"></script>
   <script src="sound.js?v=5"></script>
-  <script src="rangi.js?v=5"></script>
-  <script src="odznaki.js?v=5"></script>
-  <script src="engine.js?v=5"></script>
-  <script src="gry-lista.js?v=5"></script>
+  <script src="rangi.js?v=6"></script>
+  <script src="odznaki.js?v=6"></script>
+  <script src="engine.js?v=6"></script>
+  <script src="gry-lista.js?v=6"></script>
   <script src="app.js?v=5"></script>
 </body>
 </html>
