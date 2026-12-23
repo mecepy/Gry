@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Saper Edycja Taktyczna: Silnik Stołu, SVG, Sklep i UI
-   Plik: gra-saper-silnik.js (Etap 1/4)
+   Plik: gra-saper-silnik.js
    Tryby: Tutorial (Akademia), Klasyczny (+Własny), No-Guess, Hex, Kostka 3D,
           MECEPY SEKTOR (4 trudności + punkty za czysty teren + 12 gadżetów).
    Zero emoji · 100% SVG · Eksport globalny: window.MinesCore
@@ -430,7 +430,7 @@
   }
 
   // =========================================================================
-  // 5. STYLE CSS (PLANSZA KWADRATOWA, HEX, KOSTKA 3D, SKLEP, MENTOR, GUIDE)
+  // 5. STYLE CSS (PLANSZA KWADRATOWA, HOVER 3x3 PC, HEX, KOSTKA 3D, SKLEP)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById('mgMinesStyles')) return;
@@ -558,10 +558,51 @@
         padding: 6px 2px; min-height: 240px;
       }
       .ms-grid {
+        position: relative;
         display: grid; gap: var(--ms-gap, 3px); padding: 9px; border-radius: 14px;
         background: rgba(7, 10, 18, 0.88); border: 1.5px solid var(--ms-board-border, rgba(255, 255, 255, 0.14));
         box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.95);
       }
+
+      /* Delikatna obwódka sąsiedztwa 3x3 na PC (wyłącznie dla kursora myszy) */
+      .ms-hover-frame {
+        display: none;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        border-radius: 9px;
+        border: 1.5px solid rgba(148, 210, 255, 0.44);
+        background: rgba(56, 189, 248, 0.04);
+        box-shadow: 0 0 14px -5px rgba(56, 189, 248, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        pointer-events: none;
+        z-index: 6;
+        opacity: 0;
+        transition: left 0.075s ease-out, top 0.075s ease-out, width 0.075s ease-out, height 0.075s ease-out, opacity 0.12s ease, border-color 0.12s ease;
+      }
+      .ms-hover-frame.is-visible { opacity: 1; }
+      .ms-hover-frame.is-instant { transition: none !important; }
+      .ms-hover-frame.is-gadget {
+        border-color: color-mix(in srgb, var(--mg-accent, #f97316) 80%, #ffffff);
+        background: color-mix(in srgb, var(--mg-accent, #f97316) 10%, transparent);
+        box-shadow: 0 0 18px -4px color-mix(in srgb, var(--mg-accent, #f97316) 62%, transparent);
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .ms-hover-frame { display: block; }
+        .ms-cell.is-hover-center {
+          box-shadow: inset 0 0 0 1.5px rgba(186, 230, 253, 0.42), 0 2px 4px rgba(0, 0, 0, 0.45);
+        }
+        .ms-cell.is-open.is-hover-center {
+          box-shadow: inset 0 0 0 1.5px rgba(186, 230, 253, 0.36);
+        }
+        .ms-hex-poly.is-hex-nb-hover {
+          stroke: rgba(148, 210, 255, 0.56);
+          stroke-width: 2;
+          filter: brightness(1.08);
+        }
+      }
+
       .ms-cell {
         position: relative;
         width: var(--ms-cell, 34px);
@@ -1050,7 +1091,7 @@
         `).join('');
         return `
           <ul class="ms-guide-list">
-            <li><strong>PC:</strong> Lewy klik odkrywa pole. Prawy klik stawia flagę (kolejny prawy: znak ?, potem czysto). Kliknięcie odkrytej liczby z kompletem flag wokół wykonuje <strong>Chording</strong> (odsłania resztę sąsiadów).</li>
+            <li><strong>PC:</strong> Lewy klik odkrywa pole. Prawy klik stawia flagę (kolejny prawy: znak ?, potem czysto). Kliknięcie odkrytej liczby z kompletem flag wokół wykonuje <strong>Chording</strong> (odsłania resztę sąsiadów). Najechanie myszką podświetla delikatną ramką sąsiedztwo 3x3.</li>
             <li><strong>Telefon / Dotyk:</strong> przełączaj duży przycisk <em>Odkryj / Flaga</em> nad planszą albo przytrzymaj palec na polu (long-press), aby postawić flagę.</li>
             <li><strong>Kostka 3D:</strong> klawisze <strong>W / A / S / D</strong> lub strzałki obracają kostkę; pasek 6 kolorów u góry pozwala natychmiast przeskoczyć na dowolną ściankę.</li>
             <li><strong>Pomoc AI (klawisz H / żarówka):</strong> solver znajduje 100% pewny ruch i w trybie <em>Auto-ruch</em> sam go wykonuje (w Kostce 3D sam obróci sześcian na właściwy kolor).</li>
