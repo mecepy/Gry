@@ -378,15 +378,12 @@
         return `
           <svg viewBox="0 0 180 86" aria-hidden="true">
             <g transform="translate(90 44)">
-              <!-- Górna ścianka (Biała) -->
               <polygon points="0,-34 32,-17 0,0 -32,-17" fill="#e2e8f0" fill-opacity="0.9" stroke="#0f172a" stroke-width="1.4"/>
               <line x1="-16" y1="-25.5" x2="16" y2="-8.5" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
               <line x1="16" y1="-25.5" x2="-16" y2="-8.5" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
-              <!-- Lewa ścianka (Zielona) -->
               <polygon points="-32,-17 0,0 0,34 -32,17" fill="#22c55e" fill-opacity="0.88" stroke="#0f172a" stroke-width="1.4"/>
               <line x1="-16" y1="-8.5" x2="-16" y2="25.5" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
               <line x1="-32" y1="0" x2="0" y2="17" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
-              <!-- Prawa ścianka (Czerwona) -->
               <polygon points="0,0 32,-17 32,17 0,34" fill="#ef4444" fill-opacity="0.88" stroke="#0f172a" stroke-width="1.4"/>
               <line x1="16" y1="-8.5" x2="16" y2="25.5" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
               <line x1="0" y1="17" x2="32" y2="0" stroke="#0f172a" stroke-opacity="0.45" stroke-width="1"/>
@@ -430,7 +427,7 @@
   }
 
   // =========================================================================
-  // 5. STYLE CSS (PLANSZA KWADRATOWA, HOVER 3x3 PC, HEX, KOSTKA 3D, SKLEP)
+  // 5. STYLE CSS (PLANSZA, ADAPTACYJNA OBWÓDKA SVG 3x3 PC, HEX, KOSTKA 3D)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById('mgMinesStyles')) return;
@@ -564,43 +561,76 @@
         box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.95);
       }
 
-      /* Delikatna obwódka sąsiedztwa 3x3 na PC (wyłącznie dla kursora myszy) */
-      .ms-hover-frame {
+      /* Cieniutka, organiczna warstwa SVG podświetlenia 3x3 (wyłącznie mysz na PC) */
+      .ms-hover-svg {
         display: none;
         position: absolute;
-        left: 0;
-        top: 0;
-        width: 0;
-        height: 0;
-        border-radius: 9px;
-        border: 1.5px solid rgba(148, 210, 255, 0.44);
-        background: rgba(56, 189, 248, 0.04);
-        box-shadow: 0 0 14px -5px rgba(56, 189, 248, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        inset: 0;
+        width: 100%;
+        height: 100%;
         pointer-events: none;
         z-index: 6;
-        opacity: 0;
-        transition: left 0.075s ease-out, top 0.075s ease-out, width 0.075s ease-out, height 0.075s ease-out, opacity 0.12s ease, border-color 0.12s ease;
+        overflow: visible;
       }
-      .ms-hover-frame.is-visible { opacity: 1; }
-      .ms-hover-frame.is-instant { transition: none !important; }
-      .ms-hover-frame.is-gadget {
-        border-color: color-mix(in srgb, var(--mg-accent, #f97316) 80%, #ffffff);
-        background: color-mix(in srgb, var(--mg-accent, #f97316) 10%, transparent);
-        box-shadow: 0 0 18px -4px color-mix(in srgb, var(--mg-accent, #f97316) 62%, transparent);
+      .ms-hover-group {
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform, opacity, filter;
       }
+      .ms-hover-solid {
+        fill: none;
+        stroke: rgba(226, 232, 240, 0.34);
+        stroke-width: 1.1;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+      }
+      .ms-hover-fog {
+        fill: none;
+        stroke: rgba(148, 197, 255, 0.21);
+        stroke-width: 0.95;
+        stroke-dasharray: 3.5 5.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+        animation: msFogDrift 2.6s linear infinite;
+      }
+      .ms-hover-fog-blur {
+        fill: none;
+        stroke: rgba(148, 197, 255, 0.12);
+        stroke-width: 1.8;
+        stroke-dasharray: 4 7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        filter: blur(1.3px);
+        animation: msFogDrift 3.6s linear infinite reverse;
+      }
+      .ms-hover-svg.is-gadget .ms-hover-solid {
+        stroke: color-mix(in srgb, var(--mg-accent, #f97316) 62%, #ffffff);
+      }
+      .ms-hover-svg.is-gadget .ms-hover-fog {
+        stroke: color-mix(in srgb, var(--mg-accent, #f97316) 40%, transparent);
+      }
+      .ms-hover-svg.is-gadget .ms-hover-fog-blur {
+        stroke: color-mix(in srgb, var(--mg-accent, #f97316) 20%, transparent);
+      }
+
       @media (hover: hover) and (pointer: fine) {
-        .ms-hover-frame { display: block; }
-        .ms-cell.is-hover-center {
-          box-shadow: inset 0 0 0 1.5px rgba(186, 230, 253, 0.42), 0 2px 4px rgba(0, 0, 0, 0.45);
+        .ms-hover-svg { display: block; }
+        .ms-hex-poly.is-hex-nb-open {
+          stroke: rgba(226, 232, 240, 0.36);
+          stroke-width: 1.3;
         }
-        .ms-cell.is-open.is-hover-center {
-          box-shadow: inset 0 0 0 1.5px rgba(186, 230, 253, 0.36);
+        .ms-hex-poly.is-hex-nb-fog {
+          stroke: rgba(148, 197, 255, 0.24);
+          stroke-width: 1.1;
+          stroke-dasharray: 3 4;
         }
-        .ms-hex-poly.is-hex-nb-hover {
-          stroke: rgba(148, 210, 255, 0.56);
-          stroke-width: 2;
-          filter: brightness(1.08);
-        }
+      }
+
+      @keyframes msFogDrift {
+        from { stroke-dashoffset: 0; }
+        to   { stroke-dashoffset: -18; }
       }
 
       .ms-cell {
@@ -1091,7 +1121,7 @@
         `).join('');
         return `
           <ul class="ms-guide-list">
-            <li><strong>PC:</strong> Lewy klik odkrywa pole. Prawy klik stawia flagę (kolejny prawy: znak ?, potem czysto). Kliknięcie odkrytej liczby z kompletem flag wokół wykonuje <strong>Chording</strong> (odsłania resztę sąsiadów). Najechanie myszką podświetla delikatną ramką sąsiedztwo 3x3.</li>
+            <li><strong>PC:</strong> Lewy klik odkrywa pole. Prawy klik stawia flagę (kolejny prawy: znak ?, potem czysto). Kliknięcie odkrytej liczby z kompletem flag wokół wykonuje <strong>Chording</strong>. Zatrzymanie myszy na polu rysuje cienki, adaptacyjny kontur 3x3 dopasowany do granicy odkrytego i nieodkrytego terenu.</li>
             <li><strong>Telefon / Dotyk:</strong> przełączaj duży przycisk <em>Odkryj / Flaga</em> nad planszą albo przytrzymaj palec na polu (long-press), aby postawić flagę.</li>
             <li><strong>Kostka 3D:</strong> klawisze <strong>W / A / S / D</strong> lub strzałki obracają kostkę; pasek 6 kolorów u góry pozwala natychmiast przeskoczyć na dowolną ściankę.</li>
             <li><strong>Pomoc AI (klawisz H / żarówka):</strong> solver znajduje 100% pewny ruch i w trybie <em>Auto-ruch</em> sam go wykonuje (w Kostce 3D sam obróci sześcian na właściwy kolor).</li>
