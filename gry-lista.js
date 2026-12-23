@@ -4,8 +4,8 @@
    w głównym katalogu obok index.html. Zero podfolderów, zero emoji.
 
    JAK DODAĆ NOWĄ GRĘ (2 KROKI):
-   1. Wrzuć plik gry do głównego katalogu, np. "gra-2048.js".
-      W środku pliku zarejestruj grę: GameEngine.register('2048', { ... }).
+   1. Wrzuć plik gry do głównego katalogu, np. "gra-sudoku.js".
+      W środku pliku zarejestruj grę: GameEngine.register('sudoku', { ... }).
    2. Dodaj (lub odkomentuj) wpis w tablicy window.GRY_LISTA poniżej.
 
    UWAGA: Końcowy kafelek "Kolejna gra w przygotowaniu" generuje się
@@ -107,32 +107,32 @@
         'W MECEPY SEKTOR zdobywasz punkty za odkrywanie czystego terenu i kupujesz za nie 12 jednorazowych gadżetów taktycznych w Sklepie.',
         'Pełną ściągawkę ze wzorców logicznych (1-1, 1-2-1, 1-2-2-1) oraz opisy wszystkich 12 gadżetów znajdziesz pod przyciskiem Instrukcja.'
       ]
-    }
-
-    /* === GOTOWE SZABLONY POD KOLEJNE GRY (odkomentuj po dodaniu pliku gra-*.js) ===
-    ,
+    },
     {
       id: '2048',
-      nazwa: '2048',
-      opis: 'Przesuwaj kafelki na planszy 4x4 i łącz identyczne potęgi dwójki aż do osiągnięcia 2048.',
+      nazwa: '2048 — Edycja Fuzji',
+      opis: 'Akademia 2048 (3 lekcje), Klasyczny (3x3-6x6), Fibonacci, 2048 Hex (6 kierunków), Sześcian 3x3x3 (3 warstwy) oraz MECEPY FUZJA ze sklepem 10 gadżetów i pomocą AI.',
       kategoria: 'liczbowe',
       trudnosc: 2,
-      czas: '4-10 min',
+      czas: '3-15 min',
       ilustracja: '2048',
       kolor: '#a78bfa',
       plik: 'gra-2048.js',
       typ: 'module',
       rekordTryb: 'high',
       aktywna: true,
-      tagi: ['liczby', 'kafelki', 'logika', 'combo'],
-      sterowanie: 'Strzałki lub WSAD na PC, przesunięcie palcem (swipe) albo D-Pad na telefonie.',
+      tagi: ['liczby', 'kafelki', 'logika', 'fuzja', 'fibonacci', 'hex', 'szescian', '3d', 'gadzety', 'akademia', 'tutorial', 'combo', 'ai'],
+      sterowanie: 'Tryby 2D: strzałki, WASD lub gest swipe na planszy. 2048 Hex (6 osi): Q/E/A/D/Z/C, przyciski kierunkowe lub swipe pod kątem. Sześcian 3x3x3: WASD/strzałki + Q/E (warstwy). Klawisze: H (Pomoc AI), Ctrl+Z (Cofnij).',
       zasady: [
-        'Każdy ruch przesuwa wszystkie kafelki na planszy w wybranym kierunku.',
-        'Dwa stykające się kafelki o tej samej wartości łączą się w jeden o podwojonej liczbie.',
-        'Po każdym ruchu na losowym pustym polu pojawia się nowy kafelek 2 lub 4.',
-        'Gra kończy się, gdy plansza jest pełna i nie da się wykonać żadnego połączenia.'
+        'Wybierz jeden z 6 trybów: Akademia 2048 (Narożnik, Wąż, Ratunek), Klasyczny (3x3 do 6x6), Fibonacci, 2048 Hex, Sześcian 3x3x3 lub MECEPY FUZJA.',
+        'W trybie Klasycznym oraz po osiągnięciu celu w innych wariantach możesz grać dalej bez limitu (4096, 8192 i wyżej).',
+        'W MECEPY FUZJA zbierasz kredyty za multi-fuzje i serie combo, uważasz na Lód oraz Przeciążenie i kupujesz 10 jednorazowych gadżetów w Sklepie.',
+        'Przycisk Pomocy (klawisz H) analizuje planszę heurystycznie i wykonuje lub podświetla najlepszy kierunek; w pasku stołu możesz też zmienić paletę kolorów.'
       ]
-    },
+    }
+
+    /* === GOTOWE SZABLONY POD KOLEJNE GRY (odkomentuj po dodaniu pliku gra-*.js) ===
+    ,
     {
       id: 'sudoku',
       nazwa: 'Sudoku',
