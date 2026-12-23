@@ -20,6 +20,12 @@
     '#f59e0b', '#2dd4bf', '#f472b6', '#e2e8f0', '#fde047'
   ]);
 
+  // Parametry adaptacyjnej obwódki 3x3 na PC
+  const HOVER_DWELL_MS = 1350;
+  const HOVER_GADGET_DWELL_MS = 140;
+  const HOVER_STOP_RADIUS_PX = 5;
+  const HOVER_FAST_SPEED_PX_S = 460;
+
   let depsPromise = null;
   let pendingDirectStart = null;
 
@@ -32,7 +38,7 @@
       }
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=5`;
+      script.src = isLocal ? filename : `${filename}?v=6`;
       script.async = false;
       script.dataset.msDep = filename;
       script.onload = () => {
@@ -64,6 +70,222 @@
   }
 
   // =========================================================================
+  // POMOCNIKI GEOMETRII ADAPTACYJNEGO KONTURU 3x3 (ŁĄCZENIE ŚCIANEK + SVG)
+  // =========================================================================
+  function chainGridSegments(segments) {
+    if (!segments || !segments.length) return [];
+
+    const adj = new Map();
+    const edgeUsed = new Uint8Array(segments.length);
+
+    const addAdj = (key, segIdx) => {
+      let arr = adj.get(key);
+      if (!arr) {
+        arr = [];
+        adj.set(key, arr);
+      }
+      arr.push(segIdx);
+    };
+
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      addAdj(`${s.r1},${s.c1}`, i);
+      addAdj(`${s.r2},${s.c2}`, i);
+    }
+
+    const otherEnd = (seg, r, c) => (seg.r1 === r && seg.c1 === c)
+      ? { r: seg.r2, c: seg.c2 }
+      : { r: seg.r1, c: seg.c1 };
+
+    const traceFrom = (startR, startC, firstEdgeIdx) => {
+      const pts = [{ r: startR, c: startC }];
+      edgeUsed[firstEdgeIdx] = 1;
+      let cur = otherEnd(segments[firstEdgeIdx], startR, startC);
+      let prevDr = cur.r - startR;
+      let prevDc = cur.c - startC;
+      pts.push({ r: cur.r, c: cur.c });
+
+      while (true) {
+        const list = adj.get(`${cur.r},${cur.c}`) || [];
+        let bestIdx = -1;
+        let bestScore = -99;
+
+        for (let i = 0; i < list.length; i++) {
+          const ei = list[i];
+          if (edgeUsed[ei]) continue;
+          const nxt = otherEnd(segments[ei], cur.r, cur.c);
+          const dr = nxt.r - cur.r;
+          const dc = nxt.c - cur.c;
+          // Preferuj skręt pod kątem prostym na skrzyżowaniu (nie krzyżuj pętli na ukos)
+          const sameDir = (dr === prevDr && dc === prevDc);
+          const score = list.length >= 4 ? (sameDir ? 1 : 2) : (sameDir ? 2 : 1);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = ei;
+          }
+        }
+
+        if (bestIdx < 0) break;
+        edgeUsed[bestIdx] = 1;
+        const nxt = otherEnd(segments[bestIdx], cur.r, cur.c);
+        prevDr = nxt.r - cur.r;
+        prevDc = nxt.c - cur.c;
+        cur = nxt;
+
+        if (cur.r === startR && cur.c === startC) {
+          return { pts, closed: true };
+        }
+        pts.push({ r: cur.r, c: cur.c });
+      }
+
+      return { pts, closed: false };
+    };
+
+    const chains = [];
+
+    // 1. Najpierw otwarte łuki (wierzchołki stopnia nieparzystego, np. łuk mgły)
+    adj.forEach((list, key) => {
+      if (list.length % 2 === 1) {
+        const parts = key.split(',');
+        const r = Number(parts[0]);
+        const c = Number(parts[1]);
+        for (let i = 0; i < list.length; i++) {
+          if (!edgeUsed[list[i]]) chains.push(traceFrom(r, c, list[i]));
+        }
+      }
+    });
+
+    // 2. Następnie zamknięte pętle (np. kontur wokół odkrytego terenu)
+    for (let i = 0; i < segments.length; i++) {
+      if (!edgeUsed[i]) {
+        chains.push(traceFrom(segments[i].r1, segments[i].c1, i));
+      }
+    }
+
+    // Uproszczenie współliniowych punktów pośrednich dla gładszego gięcia
+    return chains.map((ch) => {
+      const src = ch.pts;
+      if (src.length <= 2) return ch;
+      const out = [];
+      const n = src.length;
+      for (let i = 0; i < n; i++) {
+        const prev = src[(i - 1 + n) % n];
+        const cur = src[i];
+        const next = src[(i + 1) % n];
+        if (!ch.closed && (i === 0 || i === n - 1)) {
+          out.push(cur);
+          continue;
+        }
+        const dr1 = cur.r - prev.r;
+        const dc1 = cur.c - prev.c;
+        const dr2 = next.r - cur.r;
+        const dc2 = next.c - cur.c;
+        if (dr1 * dc2 - dc1 * dr2 !== 0) {
+          out.push(cur);
+        }
+      }
+      return { pts: out.length >= 2 ? out : src, closed: ch.closed };
+    });
+  }
+
+  function buildOrganicSvgPath(chains, boxL, boxT, boxW, boxH, velX, velY, cornerRadius) {
+    if (!chains || !chains.length || boxW <= 1 || boxH <= 1) return '';
+
+    const parts = [];
+    const maxBow = 3.2;
+    const bowX = Math.max(-maxBow, Math.min(maxBow, velX * 0.0045));
+    const bowY = Math.max(-maxBow, Math.min(maxBow, velY * 0.0045));
+
+    const toPx = (pt) => ({
+      x: boxL + pt.u * boxW,
+      y: boxT + pt.v * boxH
+    });
+
+    const appendLineOrBow = (x1, y1, x2, y2) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.5) return;
+      if (Math.abs(bowX) > 0.12 || Math.abs(bowY) > 0.12) {
+        // Delikatne ugięcie krawędzi prostopadłej do ruchu (efekt galaretki)
+        const nx = -dy / len;
+        const ny = dx / len;
+        const bend = Math.max(-maxBow, Math.min(maxBow, (bowX * nx + bowY * ny) * Math.min(1, len / 34)));
+        if (Math.abs(bend) > 0.12) {
+          const mx = (x1 + x2) * 0.5 + nx * bend;
+          const my = (y1 + y2) * 0.5 + ny * bend;
+          parts.push(`Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+          return;
+        }
+      }
+      parts.push(`L${x2.toFixed(1)} ${y2.toFixed(1)}`);
+    };
+
+    for (let cIdx = 0; cIdx < chains.length; cIdx++) {
+      const ch = chains[cIdx];
+      const pts = ch.pts.map(toPx);
+      const n = pts.length;
+      if (n < 2) continue;
+
+      if (ch.closed && n >= 3) {
+        const starts = new Array(n);
+        const ends = new Array(n);
+        for (let i = 0; i < n; i++) {
+          const prev = pts[(i - 1 + n) % n];
+          const cur = pts[i];
+          const next = pts[(i + 1) % n];
+          const d1 = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+          const d2 = Math.hypot(next.x - cur.x, next.y - cur.y);
+          const r = Math.min(cornerRadius, d1 * 0.36, d2 * 0.36);
+          starts[i] = {
+            x: cur.x - ((cur.x - prev.x) / Math.max(0.01, d1)) * r,
+            y: cur.y - ((cur.y - prev.y) / Math.max(0.01, d1)) * r
+          };
+          ends[i] = {
+            x: cur.x + ((next.x - cur.x) / Math.max(0.01, d2)) * r,
+            y: cur.y + ((next.y - cur.y) / Math.max(0.01, d2)) * r
+          };
+        }
+
+        parts.push(`M${ends[0].x.toFixed(1)} ${ends[0].y.toFixed(1)}`);
+        for (let i = 1; i <= n; i++) {
+          const k = i % n;
+          const prevEnd = ends[(k - 1 + n) % n];
+          appendLineOrBow(prevEnd.x, prevEnd.y, starts[k].x, starts[k].y);
+          parts.push(`Q${pts[k].x.toFixed(1)} ${pts[k].y.toFixed(1)} ${ends[k].x.toFixed(1)} ${ends[k].y.toFixed(1)}`);
+        }
+        parts.push('Z');
+      } else {
+        // Otwarty łańcuch (np. przerywana krawędź nad nieodkrytym terenem)
+        parts.push(`M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`);
+        let curX = pts[0].x;
+        let curY = pts[0].y;
+
+        for (let i = 1; i < n - 1; i++) {
+          const prev = pts[i - 1];
+          const cur = pts[i];
+          const next = pts[i + 1];
+          const d1 = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+          const d2 = Math.hypot(next.x - cur.x, next.y - cur.y);
+          const r = Math.min(cornerRadius, d1 * 0.36, d2 * 0.36);
+          const sx = cur.x - ((cur.x - prev.x) / Math.max(0.01, d1)) * r;
+          const sy = cur.y - ((cur.y - prev.y) / Math.max(0.01, d1)) * r;
+          const ex = cur.x + ((next.x - cur.x) / Math.max(0.01, d2)) * r;
+          const ey = cur.y + ((next.y - cur.y) / Math.max(0.01, d2)) * r;
+          appendLineOrBow(curX, curY, sx, sy);
+          parts.push(`Q${cur.x.toFixed(1)} ${cur.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+          curX = ex;
+          curY = ey;
+        }
+        const last = pts[n - 1];
+        appendLineOrBow(curX, curY, last.x, last.y);
+      }
+    }
+
+    return parts.join(' ');
+  }
+
+  // =========================================================================
   // KONTROLER INSTANCJI SAPERA
   // =========================================================================
   function createController(ctx, initialSavedData) {
@@ -80,15 +302,39 @@
       shopOpen: true,
       hintHighlight: null, // { targetId, action, clueIds }
       hintTimer: null,
-      hoveredCellId: -1,
-      hoverCenterEl: null,
-      hexHoverEls: [],
       freezeLastSec: 0,
       rootEl: null,
       contentEl: null,
       resizeTimer: null,
       suppressClickUntil: 0,
-      destroyed: false
+      destroyed: false,
+      // Stan organicznej obwódki 3x3 na PC
+      hover: {
+        cellId: -1,
+        visible: false,
+        dissolving: false,
+        dissolveProgress: 0,
+        dissolveVx: 0,
+        dissolveVy: 0,
+        opacity: 0,
+        dwellTimer: null,
+        rafId: null,
+        lastFrameTs: 0,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        lastPointerTs: 0,
+        dwellAnchorX: 0,
+        dwellAnchorY: 0,
+        smoothSpeed: 0,
+        hasBox: false,
+        curL: 0, curT: 0, curR: 0, curB: 0,
+        vL: 0, vT: 0, vR: 0, vB: 0,
+        tarL: 0, tarT: 0, tarR: 0, tarB: 0,
+        solidChains: [],
+        fogChains: [],
+        isGadget: false,
+        hexEls: []
+      }
     };
 
     // Przechwycenie przycisków Restart w pasku silnika — szybkie rozdanie w bieżącym trybie
@@ -149,74 +395,88 @@
     }
 
     // =======================================================================
-    // PODŚWIETLENIE SĄSIEDZTWA 3x3 NA PC (WYŁĄCZNIE KURSOR MYSZY)
+    // ADAPTACYJNA OBWÓDKA 3x3 NA PC (OPÓŹNIENIE, ZANIK W RUCHU, GNIOTEK)
     // =======================================================================
-    function clearHoverPreview(resetId = true) {
-      if (resetId) ctrl.hoveredCellId = -1;
-      if (ctrl.hoverCenterEl) {
-        ctrl.hoverCenterEl.classList.remove('is-hover-center');
-        ctrl.hoverCenterEl = null;
-      }
-      if (ctrl.hexHoverEls.length) {
-        for (let i = 0; i < ctrl.hexHoverEls.length; i++) {
-          ctrl.hexHoverEls[i].classList.remove('is-hex-nb-hover');
-        }
-        ctrl.hexHoverEls = [];
-      }
-      if (ctrl.contentEl) {
-        const frame = ctrl.contentEl.querySelector('.ms-hover-frame');
-        if (frame) frame.classList.remove('is-visible', 'is-gadget');
+    function clearHoverTimer() {
+      if (ctrl.hover.dwellTimer) {
+        clearTimeout(ctrl.hover.dwellTimer);
+        ctrl.hover.dwellTimer = null;
       }
     }
 
-    function updateHoverPreview(cellId, instant = false) {
-      if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st || !ctrl.contentEl) return;
+    function stopHoverLoop() {
+      if (ctrl.hover.rafId !== null) {
+        cancelAnimationFrame(ctrl.hover.rafId);
+        ctrl.hover.rafId = null;
+      }
+      ctrl.hover.lastFrameTs = 0;
+    }
+
+    function clearHexHoverClasses() {
+      const list = ctrl.hover.hexEls;
+      if (list.length) {
+        for (let i = 0; i < list.length; i++) {
+          list[i].classList.remove('is-hex-nb-open', 'is-hex-nb-fog');
+        }
+        ctrl.hover.hexEls = [];
+      }
+    }
+
+    function getHoverSvgParts() {
+      if (!ctrl.contentEl) return null;
+      const svg = ctrl.contentEl.querySelector('.ms-hover-svg');
+      if (!svg) return null;
+      return {
+        svg,
+        group: svg.querySelector('.ms-hover-group'),
+        solid: svg.querySelector('.ms-hover-solid'),
+        fog: svg.querySelector('.ms-hover-fog'),
+        fogBlur: svg.querySelector('.ms-hover-fog-blur')
+      };
+    }
+
+    function clearHoverPreview(resetId = true) {
+      clearHoverTimer();
+      stopHoverLoop();
+      clearHexHoverClasses();
+
+      const h = ctrl.hover;
+      if (resetId) h.cellId = -1;
+      h.visible = false;
+      h.dissolving = false;
+      h.dissolveProgress = 0;
+      h.opacity = 0;
+      h.hasBox = false;
+      h.vL = 0; h.vT = 0; h.vR = 0; h.vB = 0;
+      h.solidChains = [];
+      h.fogChains = [];
+
+      const parts = getHoverSvgParts();
+      if (parts) {
+        parts.svg.classList.remove('is-gadget');
+        if (parts.group) {
+          parts.group.style.opacity = '0';
+          parts.group.style.filter = '';
+          parts.group.style.transform = '';
+        }
+        if (parts.solid) parts.solid.setAttribute('d', '');
+        if (parts.fog) parts.fog.setAttribute('d', '');
+        if (parts.fogBlur) parts.fogBlur.setAttribute('d', '');
+      }
+    }
+
+    function computeRectHoverGeometry(cellId) {
+      if (!ctrl.st || !ctrl.contentEl) return null;
       const st = ctrl.st;
-      if (st.won || st.lost || ctrl.sectorAwaitingNext) {
-        clearHoverPreview(true);
-        return;
-      }
+      const gridEl = ctrl.contentEl.querySelector('#msBoardHost .ms-grid');
+      if (!gridEl) return null;
 
-      const boardHost = ctrl.contentEl.querySelector('#msBoardHost');
-      if (!boardHost) return;
-
-      // Saper Hex: podświetlenie 6 sąsiednich sześciokątów
-      if (st.topology === 'hex') {
-        clearHoverPreview(false);
-        const nb = st.neighbors && st.neighbors[cellId];
-        if (!nb) {
-          ctrl.hoveredCellId = -1;
-          return;
-        }
-        ctrl.hoveredCellId = cellId;
-        for (let i = 0; i < nb.length; i++) {
-          const poly = boardHost.querySelector(`[data-cell-id="${nb[i]}"] .ms-hex-poly`);
-          if (poly) {
-            poly.classList.add('is-hex-nb-hover');
-            ctrl.hexHoverEls.push(poly);
-          }
-        }
-        return;
-      }
-
-      // Siatki kwadratowe (Klasyczny, No-Guess, Tutorial, MECEPY SEKTOR, Kostka 3D)
-      const gridEl = boardHost.querySelector('.ms-grid');
-      const frameEl = gridEl ? gridEl.querySelector('.ms-hover-frame') : null;
-      const centerEl = gridEl ? gridEl.querySelector(`[data-cell-id="${cellId}"]`) : null;
-      if (!gridEl || !frameEl || !centerEl) {
-        clearHoverPreview(true);
-        return;
-      }
-
-      if (ctrl.hoverCenterEl && ctrl.hoverCenterEl !== centerEl) {
-        ctrl.hoverCenterEl.classList.remove('is-hover-center');
-      }
-      centerEl.classList.add('is-hover-center');
-      ctrl.hoverCenterEl = centerEl;
-      ctrl.hoveredCellId = cellId;
+      const centerEl = gridEl.querySelector(`[data-cell-id="${cellId}"]`);
+      if (!centerEl) return null;
 
       const gRows = Number(gridEl.dataset.gridRows) || st.rows;
       const gCols = Number(gridEl.dataset.gridCols) || st.cols;
+      const faceOffset = Number(gridEl.dataset.faceOffset) || 0;
       const r = Number(centerEl.dataset.r);
       const c = Number(centerEl.dataset.c);
 
@@ -226,7 +486,6 @@
       let maxC = Math.min(gCols - 1, c + 1);
       let isGadget = false;
 
-      // Podgląd dokładnego zasięgu uzbrojonego gadżetu w MECEPY SEKTOR
       if (st.mode === 'sector' && st.armedGadget) {
         isGadget = true;
         if (st.armedGadget === 'sonar') {
@@ -235,55 +494,424 @@
           minC = Math.max(0, c - 2);
           maxC = Math.min(gCols - 1, c + 2);
         } else if (st.armedGadget === 'drone') {
-          minR = r;
-          maxR = r;
-          minC = 0;
-          maxC = gCols - 1;
+          minR = r; maxR = r;
+          minC = 0; maxC = gCols - 1;
         } else if (st.armedGadget === 'pliers') {
-          minR = r;
-          maxR = r;
-          minC = c;
-          maxC = c;
+          minR = r; maxR = r;
+          minC = c; maxC = c;
         }
       }
 
       const firstEl = gridEl.querySelector(`[data-r="${minR}"][data-c="${minC}"]`);
       const lastEl = gridEl.querySelector(`[data-r="${maxR}"][data-c="${maxC}"]`);
-      if (!firstEl || !lastEl) return;
+      if (!firstEl || !lastEl || !firstEl.offsetWidth) return null;
 
-      const pad = 2;
-      const left = firstEl.offsetLeft - pad;
-      const top = firstEl.offsetTop - pad;
-      const width = (lastEl.offsetLeft + lastEl.offsetWidth) - firstEl.offsetLeft + pad * 2;
-      const height = (lastEl.offsetTop + lastEl.offsetHeight) - firstEl.offsetTop + pad * 2;
+      const cellW = firstEl.offsetWidth;
+      const cellH = firstEl.offsetHeight;
+      const wCols = maxC - minC + 1;
+      const wRows = maxR - minR + 1;
 
-      const wasVisible = frameEl.classList.contains('is-visible');
-      if (instant) {
-        frameEl.classList.add('is-instant');
-        frameEl.style.left = `${left}px`;
-        frameEl.style.top = `${top}px`;
-        frameEl.style.width = `${width}px`;
-        frameEl.style.height = `${height}px`;
-        frameEl.classList.toggle('is-gadget', isGadget);
-        frameEl.classList.add('is-visible');
-        void frameEl.offsetWidth;
-        frameEl.classList.remove('is-instant');
-      } else if (!wasVisible) {
-        frameEl.classList.add('is-instant');
-        frameEl.style.left = `${left}px`;
-        frameEl.style.top = `${top}px`;
-        frameEl.style.width = `${width}px`;
-        frameEl.style.height = `${height}px`;
-        frameEl.classList.toggle('is-gadget', isGadget);
-        void frameEl.offsetWidth;
-        frameEl.classList.remove('is-instant');
-        frameEl.classList.add('is-visible');
-      } else {
-        frameEl.style.left = `${left}px`;
-        frameEl.style.top = `${top}px`;
-        frameEl.style.width = `${width}px`;
-        frameEl.style.height = `${height}px`;
-        frameEl.classList.toggle('is-gadget', isGadget);
+      const nextColEl = wCols > 1 ? gridEl.querySelector(`[data-r="${minR}"][data-c="${minC + 1}"]`) : null;
+      const nextRowEl = wRows > 1 ? gridEl.querySelector(`[data-r="${minR + 1}"][data-c="${minC}"]`) : null;
+      const gapX = nextColEl ? Math.max(0, nextColEl.offsetLeft - (firstEl.offsetLeft + cellW)) : 3;
+      const gapY = nextRowEl ? Math.max(0, nextRowEl.offsetTop - (firstEl.offsetTop + cellH)) : 3;
+      const stepX = cellW + gapX;
+      const stepY = cellH + gapY;
+      const padX = Math.max(1.5, gapX * 0.5);
+      const padY = Math.max(1.5, gapY * 0.5);
+
+      const gx = new Array(wCols + 1);
+      gx[0] = firstEl.offsetLeft - padX;
+      for (let k = 1; k < wCols; k++) gx[k] = firstEl.offsetLeft + k * stepX - gapX * 0.5;
+      gx[wCols] = lastEl.offsetLeft + cellW + padX;
+
+      const gy = new Array(wRows + 1);
+      gy[0] = firstEl.offsetTop - padY;
+      for (let k = 1; k < wRows; k++) gy[k] = firstEl.offsetTop + k * stepY - gapY * 0.5;
+      gy[wRows] = lastEl.offsetTop + cellH + padY;
+
+      const boxL = gx[0];
+      const boxR = gx[wCols];
+      const boxT = gy[0];
+      const boxB = gy[wRows];
+      const boxW = Math.max(1, boxR - boxL);
+      const boxH = Math.max(1, boxB - boxT);
+
+      const isCellOpen = (lr, lc) => {
+        const cid = faceOffset + (minR + lr) * gCols + (minC + lc);
+        const cell = st.cells[cid];
+        return Boolean(cell && cell.open);
+      };
+
+      const solidSegs = [];
+      const fogSegs = [];
+
+      // Krawędzie poziome: zewnętrzne (odkryte -> solid, zakryte -> fog) + ścianki między odkrytym a zakrytym -> solid
+      for (let rr = 0; rr <= wRows; rr++) {
+        for (let cc = 0; cc < wCols; cc++) {
+          if (rr === 0) {
+            (isCellOpen(0, cc) ? solidSegs : fogSegs).push({ r1: 0, c1: cc, r2: 0, c2: cc + 1 });
+          } else if (rr === wRows) {
+            (isCellOpen(wRows - 1, cc) ? solidSegs : fogSegs).push({ r1: wRows, c1: cc, r2: wRows, c2: cc + 1 });
+          } else if (isCellOpen(rr - 1, cc) !== isCellOpen(rr, cc)) {
+            solidSegs.push({ r1: rr, c1: cc, r2: rr, c2: cc + 1 });
+          }
+        }
+      }
+
+      // Krawędzie pionowe: analogiczny podział na wyraźne ścianki i mgłę na zakrytym terenie
+      for (let rr = 0; rr < wRows; rr++) {
+        for (let cc = 0; cc <= wCols; cc++) {
+          if (cc === 0) {
+            (isCellOpen(rr, 0) ? solidSegs : fogSegs).push({ r1: rr, c1: 0, r2: rr + 1, c2: 0 });
+          } else if (cc === wCols) {
+            (isCellOpen(rr, wCols - 1) ? solidSegs : fogSegs).push({ r1: rr, c1: wCols, r2: rr + 1, c2: wCols });
+          } else if (isCellOpen(rr, cc - 1) !== isCellOpen(rr, cc)) {
+            solidSegs.push({ r1: rr, c1: cc, r2: rr + 1, c2: cc });
+          }
+        }
+      }
+
+      const toNormalized = (chains) => chains.map((ch) => ({
+        closed: ch.closed,
+        pts: ch.pts.map((pt) => ({
+          u: (gx[pt.c] - boxL) / boxW,
+          v: (gy[pt.r] - boxT) / boxH
+        }))
+      }));
+
+      return {
+        boxL, boxT, boxR, boxB,
+        solidChains: toNormalized(chainGridSegments(solidSegs)),
+        fogChains: toNormalized(chainGridSegments(fogSegs)),
+        isGadget
+      };
+    }
+
+    function applyHexHover(cellId) {
+      clearHexHoverClasses();
+      const st = ctrl.st;
+      const boardHost = ctrl.contentEl ? ctrl.contentEl.querySelector('#msBoardHost') : null;
+      if (!st || !boardHost || st.topology !== 'hex') return;
+      const nb = st.neighbors && st.neighbors[cellId];
+      if (!nb) return;
+      for (let i = 0; i < nb.length; i++) {
+        const nid = nb[i];
+        const poly = boardHost.querySelector(`[data-cell-id="${nid}"] .ms-hex-poly`);
+        if (!poly) continue;
+        const cell = st.cells[nid];
+        poly.classList.add(cell && cell.open ? 'is-hex-nb-open' : 'is-hex-nb-fog');
+        ctrl.hover.hexEls.push(poly);
+      }
+    }
+
+    function paintHoverSvg() {
+      const h = ctrl.hover;
+      const parts = getHoverSvgParts();
+      if (!parts) return;
+
+      parts.svg.classList.toggle('is-gadget', Boolean(h.isGadget));
+
+      if (!h.hasBox || h.opacity <= 0.005) {
+        if (parts.group) parts.group.style.opacity = '0';
+        return;
+      }
+
+      const w = Math.max(2, h.curR - h.curL);
+      const hgt = Math.max(2, h.curB - h.curT);
+      const avgVx = (h.vL + h.vR) * 0.5;
+      const avgVy = (h.vT + h.vB) * 0.5;
+      const reduced = core.isReducedMotion();
+      const speed = Math.hypot(avgVx, avgVy);
+
+      // Dynamiczne zaokrąglenie rogów podczas ruchu (płynna kropla / gniotek)
+      const dynRadius = reduced ? 5 : Math.min(11, 5.5 + speed * 0.008);
+      const solidD = buildOrganicSvgPath(h.solidChains, h.curL, h.curT, w, hgt, reduced ? 0 : avgVx, reduced ? 0 : avgVy, dynRadius);
+      const fogD = buildOrganicSvgPath(h.fogChains, h.curL, h.curT, w, hgt, reduced ? 0 : avgVx * 1.25, reduced ? 0 : avgVy * 1.25, dynRadius + 1.2);
+
+      if (parts.solid) parts.solid.setAttribute('d', solidD);
+      if (parts.fog) parts.fog.setAttribute('d', fogD);
+      if (parts.fogBlur) parts.fogBlur.setAttribute('d', fogD);
+
+      if (parts.group) {
+        parts.group.style.opacity = h.opacity.toFixed(3);
+        if (h.dissolving && !reduced) {
+          const p = h.dissolveProgress;
+          const blurPx = (p * 3.4).toFixed(2);
+          const sc = (1 + p * 0.075).toFixed(3);
+          parts.group.style.filter = `blur(${blurPx}px)`;
+          parts.group.style.transform = `scale(${sc})`;
+        } else {
+          parts.group.style.filter = '';
+          parts.group.style.transform = '';
+        }
+      }
+    }
+
+    function ensureHoverLoop() {
+      if (ctrl.hover.rafId !== null || ctrl.destroyed) return;
+      ctrl.hover.lastFrameTs = performance.now();
+
+      const tick = (now) => {
+        if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st) {
+          stopHoverLoop();
+          return;
+        }
+        const h = ctrl.hover;
+        const dt = Math.min(0.05, Math.max(0.001, (now - h.lastFrameTs) / 1000));
+        h.lastFrameTs = now;
+
+        const reduced = core.isReducedMotion();
+
+        if (h.dissolving) {
+          // Rozjechanie i zniknięcie przy szybkim ruchu myszy
+          h.dissolveProgress = Math.min(1, h.dissolveProgress + dt * 4.6);
+          h.opacity = Math.max(0, (1 - h.dissolveProgress) * (1 - h.dissolveProgress));
+          const spread = dt * 52;
+          const driftX = Math.max(-180, Math.min(180, h.dissolveVx * 0.14)) * dt;
+          const driftY = Math.max(-180, Math.min(180, h.dissolveVy * 0.14)) * dt;
+          h.curL += driftX - spread;
+          h.curR += driftX + spread;
+          h.curT += driftY - spread;
+          h.curB += driftY + spread;
+
+          paintHoverSvg();
+          if (h.dissolveProgress >= 1 || h.opacity <= 0.008) {
+            clearHoverPreview(false);
+            return;
+          }
+          h.rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        if (!h.visible || !h.hasBox) {
+          stopHoverLoop();
+          return;
+        }
+
+        // Płynne pojawienie się krycia
+        h.opacity = Math.min(1, h.opacity + dt * (reduced ? 12 : 4.2));
+
+        if (reduced) {
+          h.curL = h.tarL; h.curT = h.tarT;
+          h.curR = h.tarR; h.curB = h.tarB;
+          h.vL = 0; h.vT = 0; h.vR = 0; h.vB = 0;
+          paintHoverSvg();
+          if (h.opacity >= 0.999) {
+            stopHoverLoop();
+            return;
+          }
+          h.rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        // Asymetryczna fizyka sprężynowa „gniotka / gluta”:
+        // Krawędź z przodu ruchu ciągnie szybciej, tylna rozciąga się i miękko dogania.
+        const dirX = (h.tarL + h.tarR) - (h.curL + h.curR);
+        const dirY = (h.tarT + h.tarB) - (h.curT + h.curB);
+        const kLead = 260;
+        const kTrail = 128;
+        const dampLead = 21.5;
+        const dampTrail = 15.2;
+
+        const kL = dirX < -0.5 ? kLead : kTrail;
+        const dL = dirX < -0.5 ? dampLead : dampTrail;
+        const kR = dirX > 0.5 ? kLead : kTrail;
+        const dR = dirX > 0.5 ? dampLead : dampTrail;
+        const kT = dirY < -0.5 ? kLead : kTrail;
+        const dT = dirY < -0.5 ? dampLead : dampTrail;
+        const kB = dirY > 0.5 ? kLead : kTrail;
+        const dB = dirY > 0.5 ? dampLead : dampTrail;
+
+        h.vL += ((h.tarL - h.curL) * kL - h.vL * dL) * dt;
+        h.vR += ((h.tarR - h.curR) * kR - h.vR * dR) * dt;
+        h.vT += ((h.tarT - h.curT) * kT - h.vT * dT) * dt;
+        h.vB += ((h.tarB - h.curB) * kB - h.vB * dB) * dt;
+
+        h.curL += h.vL * dt;
+        h.curR += h.vR * dt;
+        h.curT += h.vT * dt;
+        h.curB += h.vB * dt;
+
+        paintHoverSvg();
+
+        const settled =
+          h.opacity >= 0.998 &&
+          Math.abs(h.tarL - h.curL) < 0.25 &&
+          Math.abs(h.tarR - h.curR) < 0.25 &&
+          Math.abs(h.tarT - h.curT) < 0.25 &&
+          Math.abs(h.tarB - h.curB) < 0.25 &&
+          Math.abs(h.vL) < 0.6 && Math.abs(h.vR) < 0.6 &&
+          Math.abs(h.vT) < 0.6 && Math.abs(h.vB) < 0.6;
+
+        if (settled) {
+          h.curL = h.tarL; h.curT = h.tarT;
+          h.curR = h.tarR; h.curB = h.tarB;
+          h.vL = 0; h.vT = 0; h.vR = 0; h.vB = 0;
+          paintHoverSvg();
+          stopHoverLoop();
+          return;
+        }
+
+        h.rafId = requestAnimationFrame(tick);
+      };
+
+      ctrl.hover.rafId = requestAnimationFrame(tick);
+    }
+
+    function showHoverForCell(cellId, snap = false) {
+      if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st) return;
+      const st = ctrl.st;
+      if (st.won || st.lost || ctrl.sectorAwaitingNext) {
+        clearHoverPreview(true);
+        return;
+      }
+
+      const h = ctrl.hover;
+      h.cellId = cellId;
+
+      if (st.topology === 'hex') {
+        h.visible = true;
+        h.dissolving = false;
+        applyHexHover(cellId);
+        return;
+      }
+
+      const geom = computeRectHoverGeometry(cellId);
+      if (!geom) {
+        clearHoverPreview(true);
+        return;
+      }
+
+      h.tarL = geom.boxL;
+      h.tarT = geom.boxT;
+      h.tarR = geom.boxR;
+      h.tarB = geom.boxB;
+      h.solidChains = geom.solidChains;
+      h.fogChains = geom.fogChains;
+      h.isGadget = geom.isGadget;
+      h.dissolving = false;
+      h.dissolveProgress = 0;
+
+      if (!h.hasBox || snap) {
+        const reduced = core.isReducedMotion();
+        if (snap || reduced) {
+          h.curL = geom.boxL; h.curT = geom.boxT;
+          h.curR = geom.boxR; h.curB = geom.boxB;
+          h.opacity = 1;
+        } else {
+          // Delikatne „rozlanie się” od środka przy pierwszym pojawieniu
+          const cx = (geom.boxL + geom.boxR) * 0.5;
+          const cy = (geom.boxT + geom.boxB) * 0.5;
+          const hw = (geom.boxR - geom.boxL) * 0.44;
+          const hh = (geom.boxB - geom.boxT) * 0.44;
+          h.curL = cx - hw; h.curR = cx + hw;
+          h.curT = cy - hh; h.curB = cy + hh;
+          h.opacity = 0.04;
+        }
+        h.vL = 0; h.vT = 0; h.vR = 0; h.vB = 0;
+        h.hasBox = true;
+      }
+
+      h.visible = true;
+      paintHoverSvg();
+      if (!snap) ensureHoverLoop();
+    }
+
+    function startHoverDissolve(vx = 0, vy = 0) {
+      const h = ctrl.hover;
+      clearHoverTimer();
+      clearHexHoverClasses();
+      if (!h.visible || h.dissolving) return;
+
+      if (ctrl.st && ctrl.st.topology === 'hex') {
+        h.visible = false;
+        return;
+      }
+
+      if (core.isReducedMotion() || !h.hasBox) {
+        clearHoverPreview(false);
+        return;
+      }
+
+      h.visible = false;
+      h.dissolving = true;
+      h.dissolveProgress = 0;
+      h.dissolveVx = vx;
+      h.dissolveVy = vy;
+      ensureHoverLoop();
+    }
+
+    function scheduleHoverDwell(cellId, clientX, clientY) {
+      const h = ctrl.hover;
+      clearHoverTimer();
+      h.dwellAnchorX = clientX;
+      h.dwellAnchorY = clientY;
+
+      const isGadgetTargeting = Boolean(ctrl.st && ctrl.st.mode === 'sector' && ctrl.st.armedGadget);
+      const waitMs = isGadgetTargeting ? HOVER_GADGET_DWELL_MS : HOVER_DWELL_MS;
+
+      h.dwellTimer = setTimeout(() => {
+        h.dwellTimer = null;
+        if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st) return;
+        if (h.cellId === cellId && !ctrl.st.won && !ctrl.st.lost && !ctrl.sectorAwaitingNext) {
+          showHoverForCell(cellId, false);
+        }
+      }, waitMs);
+    }
+
+    function handleMouseMoveOnBoard(e) {
+      if (e.pointerType !== 'mouse' || ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st) return;
+      const st = ctrl.st;
+      if (st.won || st.lost || ctrl.sectorAwaitingNext) return;
+
+      const h = ctrl.hover;
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - (h.lastPointerTs || now - 16)) / 1000);
+      const dx = e.clientX - (h.lastPointerTs ? h.lastPointerX : e.clientX);
+      const dy = e.clientY - (h.lastPointerTs ? h.lastPointerY : e.clientY);
+      const dist = Math.hypot(dx, dy);
+      const instSpeed = dist / dt;
+
+      h.smoothSpeed = h.lastPointerTs ? (h.smoothSpeed * 0.55 + instSpeed * 0.45) : 0;
+      h.lastPointerX = e.clientX;
+      h.lastPointerY = e.clientY;
+      h.lastPointerTs = now;
+
+      const cellEl = e.target.closest('[data-cell-id]');
+      if (!cellEl) {
+        if (!e.target.closest('.ms-grid, .ms-hex-svg')) {
+          if (h.visible) startHoverDissolve(dx / dt, dy / dt);
+          else clearHoverTimer();
+          h.cellId = -1;
+        }
+        return;
+      }
+
+      const cid = Number(cellEl.dataset.cellId);
+      const cellChanged = cid !== h.cellId;
+      h.cellId = cid;
+
+      // Szybki ruch myszką -> ramka się rozjeżdża i znika
+      const isFast = h.smoothSpeed >= HOVER_FAST_SPEED_PX_S || instSpeed >= HOVER_FAST_SPEED_PX_S * 1.45;
+      if (isFast) {
+        if (h.visible) startHoverDissolve(dx / dt, dy / dt);
+        scheduleHoverDwell(cid, e.clientX, e.clientY);
+        return;
+      }
+
+      // Ramka już widoczna + spokojny ruch -> płynne przelewanie („gniotek”) na kolejne pole
+      if (h.visible) {
+        if (cellChanged) {
+          showHoverForCell(cid, false);
+        }
+        return;
+      }
+
+      // Ramka jeszcze ukryta -> resetuj timer postoju, jeśli kursor ruszył się dalej niż tolerancja mikroruchu
+      const movedFromAnchor = Math.hypot(e.clientX - h.dwellAnchorX, e.clientY - h.dwellAnchorY);
+      if (cellChanged || !h.dwellTimer || movedFromAnchor > HOVER_STOP_RADIUS_PX) {
+        scheduleHoverDwell(cid, e.clientX, e.clientY);
       }
     }
 
@@ -586,6 +1214,7 @@
 
     function buildRectGridHtml(st, cellsSlice, cols, borderColor, tutorialStep) {
       const rows = Math.max(1, Math.round(cellsSlice.length / Math.max(1, cols)));
+      const faceOffset = cellsSlice.length ? cellsSlice[0].id : 0;
       const sz = computeCellPx(cols, st.topology === 'cube');
       const iconSize = Math.max(14, Math.round(sz.px * 0.58));
       const rad = sz.px <= 26 ? 5 : 7;
@@ -615,9 +1244,15 @@
 
       const bStyle = borderColor ? `--ms-board-border:${core.esc(borderColor)};` : '';
       return `
-        <div class="ms-grid" data-grid-rows="${rows}" data-grid-cols="${cols}" style="--ms-cell:${sz.px}px;--ms-gap:${sz.gap}px;--ms-rad:${rad}px;grid-template-columns:repeat(${cols},var(--ms-cell));${bStyle}">
+        <div class="ms-grid" data-grid-rows="${rows}" data-grid-cols="${cols}" data-face-offset="${faceOffset}" style="--ms-cell:${sz.px}px;--ms-gap:${sz.gap}px;--ms-rad:${rad}px;grid-template-columns:repeat(${cols},var(--ms-cell));${bStyle}">
           ${items}
-          <div class="ms-hover-frame" aria-hidden="true"></div>
+          <svg class="ms-hover-svg" aria-hidden="true">
+            <g class="ms-hover-group" style="opacity:0;">
+              <path class="ms-hover-fog-blur" d=""/>
+              <path class="ms-hover-fog" d=""/>
+              <path class="ms-hover-solid" d=""/>
+            </g>
+          </svg>
         </div>
       `;
     }
@@ -868,8 +1503,10 @@
     // =======================================================================
     function renderPlayingView() {
       if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st || !ctrl.contentEl) return;
-      ctrl.hoverCenterEl = null;
-      ctrl.hexHoverEls = [];
+      const keepVisibleHover = ctrl.hover.visible && ctrl.hover.cellId >= 0;
+      const prevCellId = ctrl.hover.cellId;
+      stopHoverLoop();
+      ctrl.hover.hexEls = [];
 
       const st = ctrl.st;
       const remMines = logic.getRemainingMines(st);
@@ -936,8 +1573,9 @@
       bindPlayingDomEvents(tutStep);
       syncEngineHud();
 
-      if (ctrl.hoveredCellId >= 0 && !st.won && !st.lost && !ctrl.sectorAwaitingNext) {
-        updateHoverPreview(ctrl.hoveredCellId, true);
+      // Jeśli ramka była już widoczna w chwili kliknięcia, płynnie przebuduj kontur pod nowo odkryte pola
+      if (keepVisibleHover && !st.won && !st.lost && !ctrl.sectorAwaitingNext) {
+        showHoverForCell(prevCellId, true);
       }
     }
 
@@ -1050,7 +1688,7 @@
         });
       });
 
-      // Delegacja kliknięć, prawego kliku, long-press (telefon), hover 3x3 (PC) i inspekcji (Tutorial)
+      // Delegacja kliknięć, PPM, long-press (telefon), adaptacyjnego hovera (PC) i inspekcji (Tutorial)
       const boardHost = host.querySelector('#msBoardHost');
       if (boardHost) {
         let lpTimer = null;
@@ -1101,12 +1739,7 @@
 
         boardHost.addEventListener('pointerover', (e) => {
           const el = e.target.closest('[data-cell-id]');
-          if (!el) {
-            if (e.pointerType === 'mouse' && !e.target.closest('.ms-grid, .ms-hex-svg')) {
-              clearHoverPreview(true);
-            }
-            return;
-          }
+          if (!el) return;
           const cid = Number(el.dataset.cellId);
 
           if (ctrl.st && ctrl.st.mode === 'tutorial' && ctrl.st.inspectedId !== cid) {
@@ -1115,13 +1748,23 @@
             if (box) box.textContent = logic.inspectCell(ctrl.st, cid);
           }
 
-          if (e.pointerType === 'mouse') {
-            updateHoverPreview(cid, false);
+          if (e.pointerType === 'mouse' && ctrl.hover.cellId !== cid) {
+            ctrl.hover.cellId = cid;
+            if (ctrl.hover.visible && ctrl.hover.smoothSpeed < HOVER_FAST_SPEED_PX_S) {
+              showHoverForCell(cid, false);
+            } else if (!ctrl.hover.visible) {
+              scheduleHoverDwell(cid, e.clientX, e.clientY);
+            }
           }
         });
 
+        boardHost.addEventListener('pointermove', handleMouseMoveOnBoard, { passive: true });
+
         boardHost.addEventListener('pointerleave', () => {
-          clearHoverPreview(true);
+          clearHoverTimer();
+          ctrl.hover.cellId = -1;
+          ctrl.hover.smoothSpeed = 0;
+          if (ctrl.hover.visible) startHoverDissolve(0, 0);
         });
       }
     }
