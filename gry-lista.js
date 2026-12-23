@@ -39,6 +39,14 @@
       defaultArt: 'planszowe',
       desc: 'Klasyki stołowe i strategiczne warianty jednoosobowe.'
     },
+    strategiczne: {
+      id: 'strategiczne',
+      label: 'Strategiczne',
+      short: 'Strategia',
+      color: '#fbbf24',
+      defaultArt: 'kolonia',
+      desc: 'Rozbudowa kolonii, obrona twierdzy, zarządzanie zasobami i walka z adaptacyjnym AI.'
+    },
     arcade: {
       id: 'arcade',
       label: 'Arcade',
@@ -128,6 +136,28 @@
         'W trybie Klasycznym oraz po osiągnięciu celu w innych wariantach możesz grać dalej bez limitu (4096, 8192 i wyżej).',
         'W MECEPY FUZJA zbierasz kredyty za multi-fuzje i serie combo, uważasz na Lód oraz Przeciążenie i kupujesz 10 jednorazowych gadżetów w Sklepie.',
         'Przycisk Pomocy (klawisz H) analizuje planszę heurystycznie i wykonuje lub podświetla najlepszy kierunek; w pasku stołu możesz też zmienić paletę kolorów.'
+      ]
+    },
+    {
+      id: 'kolonia',
+      nazwa: 'Średniowieczna Kolonia Króla',
+      opis: 'Strategia 2D w czasie rzeczywistym: rozbudowa kolonii, kopanie przez mgłę odkrycia, fizyka chwytu i wyrywania bloków, kontrakty najemników, zapisy .json oraz adaptacyjne AI wrogów.',
+      kategoria: 'strategiczne',
+      trudnosc: 3,
+      czas: '10-45 min',
+      ilustracja: 'kolonia',
+      kolor: '#fbbf24',
+      plik: 'gra-kolonia.js',
+      typ: 'module',
+      rekordTryb: 'high',
+      aktywna: true,
+      tagi: ['strategia', 'kolonia', 'tower defense', 'obrona', 'zamek', 'sredniowiecze', 'podziemia', 'ekonomia', 'ai', 'najemnicy', 'fizyka', 'zapis', 'tutorial'],
+      sterowanie: 'Kamera: WASD, strzałki lub przeciąganie PPM; zoom kółkiem myszy. Tryby UI: 1 (Budowanie), 2 (Interakcje z ludźmi), 3 (Walka i Najemnicy). Klawisz R obraca konstrukcje. LPM buduje, kopie prostokątem albo chwyta i wyrywa obiekty/mieszkańców.',
+      zasady: [
+        'Tron Króla stoi na stałe po lewej stronie, a wielotorowe fale najeźdźców (niszczyciele, drabiniarze, podkopywacze, pływacy i tarany) nacierają ze wschodu.',
+        'Dbaj o żywność, łóżka i stanowiska pracy w czasie rzeczywistym oraz kop szyby pod ziemią, by rozpraszać mgłę odkrycia i wydobywać rudy.',
+        'Podczas aktywnej fali budowanie i przebudowa są zablokowane — w kryzysie wzywaj najemników na czasowe kontrakty, a po wygranej fali użyj przycisku Napraw wszystko.',
+        'Wrogowie stopniowo uczą się Twojej obrony w ramach jednej rozgrywki (nowa gra zeruje pamięć AI). Stan kolonii możesz eksportować i wczytywać z pliku .json.'
       ]
     }
 
