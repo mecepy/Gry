@@ -1,13 +1,34 @@
 /* ==========================================================================
    MECEPY GRY — System 28 Rang Globalnych (CS-style) i Generator Ikon SVG
-   Plik: rangi.js (Etap 1/4)
+   Plik: rangi.js
    Zawartość: 9 dywizji x 3 podrangi (I/II/III) + ranga szczytowa MECEPY GLOBAL,
-   28 unikalnych wielowarstwowych emblematów SVG (zero emoji), kalkulator
-   Punktów Rangi (PR) ze wszystkich gier oraz galeria całej drabinki.
+   28 unikalnych wielowarstwowych emblematów SVG (zero emoji), anty-exploitowy
+   kalkulator Punktów Rangi (PR) przeliczany przez czas aktywnej gry z limitem
+   PR/min, dziennikiem godzinnym per gra i premią za granie w wiele tytułów,
+   oraz galeria całej drabinki.
    Eksport globalny: window.MecepyRanks
    ========================================================================== */
 (function () {
   'use strict';
+
+  const PR_LEDGER_STORAGE_KEY = 'mecepy_pr_ledger_v1';
+
+  // Konfiguracja anty-exploitowego naliczania PR (ochrona przed farmieniem w krótkich sesjach)
+  const PR_FAIRNESS_CONFIG = Object.freeze({
+    MIN_LOSS_SEC:               30,    // Porażka poniżej 30s = 0 PR (blokuje spam-restart np. w 2048)
+    MIN_LOSS_MOVES:             8,     // Porażka poniżej 8 ruchów = 0 PR (blokuje AFK / brak gry)
+    MIN_WIN_SEC_FULL_GUARD:     15,    // Bardzo szybka wygrana (<15s) dostaje silne tłumienie czasowe
+    WARMUP_FULL_SEC:            120,   // Pełny mnożnik czasowy od 2 minut ciągłej rozgrywki
+    MAX_PR_PER_MIN:             36,    // Twardy sufit PR za minutę gry (niezależnie od skoku wyniku)
+    MAX_PR_PER_MATCH:           280,   // Maksymalny jednorazowy zysk PR za pojedynczą partię
+    ROLLING_HOUR_MS:            3600 * 1000,      // Okno 60 min dla limitu jednej gry
+    DIVERSITY_WINDOW_MS:        24 * 3600 * 1000, // Okno 24h dla premii wielogrowości
+    SINGLE_GAME_HOUR_SOFTCAP:   420,   // Powyżej 420 PR/h w jednej grze włącza się tłumienie
+    SINGLE_GAME_HOUR_HARDCAP:   620,   // Powyżej 620 PR/h w jednej grze: 0 PR (inna gra ma osobny limit)
+    DIVERSITY_BONUS_2_GAMES:    1.15,  // +15% PR za granie w min. 2 różne gry w ciągu 24h
+    DIVERSITY_BONUS_3_GAMES:    1.25,  // +25% PR za granie w min. 3 różne gry w ciągu 24h
+    MAX_LEDGER_ENTRIES:         160
+  });
 
   let svgSeq = 0;
   function uid(prefix) {
@@ -19,6 +40,12 @@
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function clamp(val, min, max) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return min;
+    return Math.max(min, Math.min(max, n));
   }
 
   // =========================================================================
@@ -143,7 +170,7 @@
           divisionId: div.id,
           divisionIndex: d,
           divisionName: div.name,
-          subTier: sub, // 1, 2 lub 3
+          subTier: sub,
           roman: isGlobal ? '' : ROMAN[t],
           name: isGlobal ? 'MECEPY GLOBAL' : `${div.name} ${ROMAN[t]}`,
           minPR: div.tiers[t],
@@ -220,7 +247,6 @@
   }
 
   function svgLaurel(density, strokeColor, leafFill) {
-    // Gałązki laurowe po bokach tarczy
     let out = `
       <path d="M 27 72 C 13 62 11 40 22 23" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round"/>
       <path d="M 69 72 C 83 62 85 40 74 23" fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round"/>
@@ -282,20 +308,17 @@
     const lit = rank.light;
     const drk = rank.dark;
     const cor = rank.core;
-    const tier = rank.subTier; // 1, 2 lub 3
+    const tier = rank.subTier;
 
     let layers = '';
 
-    // 1. Subtelna poświata w tle dla wyższych dywizji
     if (rank.divisionIndex >= 2 && !locked) {
       const auraR = Math.min(44, 30 + rank.divisionIndex * 1.6);
       layers += `<circle cx="48" cy="49" r="${auraR.toFixed(1)}" fill="url(#${gAura})"/>`;
     }
 
-    // 2. Unikalna kompozycja per dywizja + ewolucja podrangi I / II / III
     switch (rank.divisionId) {
       case 'bronze': {
-        // Kanciasta tarcza piechoty z nitami i 1/2/3 szewronami
         const sideLugs = tier >= 2
           ? `<path d="M 19 30 L 25 27 L 25 46 L 19 42 Z M 77 30 L 71 27 L 71 46 L 77 42 Z" fill="url(#${gMetal})" stroke="${drk}" stroke-width="1.2"/>`
           : '';
@@ -313,7 +336,6 @@
       }
 
       case 'silver': {
-        // Wzmocniona tarcza stalowa z bocznymi nacięciami, połyskiem i gwiazdą w III
         const lugs = tier >= 2
           ? `<polygon points="15,34 24,26 24,49 17,45" fill="url(#${gMetal})" stroke="${drk}" stroke-width="1.2"/>
              <polygon points="81,34 72,26 72,49 79,45" fill="url(#${gMetal})" stroke="${drk}" stroke-width="1.2"/>`
@@ -331,7 +353,6 @@
       }
 
       case 'gold': {
-        // Sześciokątny medalion z gałązkami laurowymi i 1/2/3 gwiazdami
         layers += `
           ${svgLaurel(tier, pri, lit)}
           <polygon points="48,16 72,29 72,61 48,78 24,61 24,29" fill="url(#${gMetal})" stroke="${lit}" stroke-width="1.8" stroke-linejoin="round"/>
@@ -344,7 +365,6 @@
       }
 
       case 'platinum': {
-        // Kanciasta tarcza kryształowa + 1/2/3 pary piór skrzydełek + świetlisty rdzeń
         const ring = tier === 3
           ? `<circle cx="48" cy="48" r="24" fill="none" stroke="${lit}" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="5 3"/>`
           : '';
@@ -361,7 +381,6 @@
       }
 
       case 'emerald': {
-        // Szmaragdowy fasetowany kamień w złoto-stalowej oprawie + skrzydła + 1/2/3 górne klejnoty
         const topGems = tier === 1
           ? svgDiamond(48, 12, 4.5, 6.2, lit, '#fbbf24', 1)
           : (tier === 2
@@ -380,7 +399,6 @@
       }
 
       case 'diamond': {
-        // Wielowarstwowy błękitny brylant, skrzydła i geometryczna korona I/II/III
         layers += `
           ${svgWings(tier, `url(#${gMetal})`, drk, 1.04, true)}
           ${svgCrown(tier, `url(#${gMetal})`, lit, '#ffffff')}
@@ -395,7 +413,6 @@
       }
 
       case 'master': {
-        // Ametystowy herb królewski z wieńcem laurowym, bocznymi ostrzami i koroną
         const blades = `
           <polygon points="8,44 26,33 26,56" fill="url(#${gMetal})" stroke="${lit}" stroke-width="1.1"/>
           <polygon points="88,44 70,33 70,56" fill="url(#${gMetal})" stroke="${lit}" stroke-width="1.1"/>
@@ -413,7 +430,6 @@
       }
 
       case 'grandmaster': {
-        // Karmazynowy emblemat z potężnymi skrzydłami, podwójną koroną i ognistym rdzeniem
         layers += `
           ${svgWings(Math.min(3, tier + 1), `url(#${gMetal})`, '#fbbf24', 1.08, true)}
           ${svgCrown(tier, '#fbbf24', '#fef08a', '#f43f5e')}
@@ -427,7 +443,6 @@
       }
 
       case 'obsidian': {
-        // Ciemny fasetowany obsydian z neonowo-pomarańczowymi krawędziami Mecepy i cyber-skrzydłami
         const nodes = tier === 1
           ? `<circle cx="48" cy="76" r="2.6" fill="${pri}" stroke="${lit}" stroke-width="0.9"/>`
           : (tier === 2
@@ -448,7 +463,6 @@
 
       case 'global':
       default: {
-        // Ranga finałowa #28 — MECEPY GLOBAL (podwójne skrzydła, wieniec, korona, fasetowany kryształ, orbita)
         layers += `
           <g class="${locked ? '' : 'mr-global-orbit'}">
             <circle cx="48" cy="49" r="42" fill="none" stroke="url(#${gAccent})" stroke-width="1.4" stroke-dasharray="10 6 3 6" opacity="0.85"/>
@@ -498,7 +512,98 @@
   }
 
   // =========================================================================
-  // 4. KALKULATOR PUNKTÓW RANGI (PR) I POSTĘPU MIĘDZY RANGAMI
+  // 4. DZIENNIK ANTY-EXPLOITOWY PR (PUNKTY/CZAS, LIMIT GODZINNY, WIELOGROWOŚĆ)
+  // =========================================================================
+  function loadPrLedger() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PR_LEDGER_STORAGE_KEY) || '{}');
+      return {
+        entries: Array.isArray(raw.entries) ? raw.entries.slice(-PR_FAIRNESS_CONFIG.MAX_LEDGER_ENTRIES) : []
+      };
+    } catch (e) {
+      return { entries: [] };
+    }
+  }
+
+  function savePrLedger(ledger) {
+    try {
+      const trimmed = {
+        entries: Array.isArray(ledger.entries)
+          ? ledger.entries.slice(-PR_FAIRNESS_CONFIG.MAX_LEDGER_ENTRIES)
+          : []
+      };
+      localStorage.setItem(PR_LEDGER_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (e) {}
+  }
+
+  function summarizePrWindow(gameId, nowMs = Date.now(), ledgerOverride = null) {
+    const ledger = ledgerOverride || loadPrLedger();
+    const gid = String(gameId || 'generic').toLowerCase();
+    const hourAgo = nowMs - PR_FAIRNESS_CONFIG.ROLLING_HOUR_MS;
+    const dayAgo = nowMs - PR_FAIRNESS_CONFIG.DIVERSITY_WINDOW_MS;
+
+    let prThisGameHour = 0;
+    let totalPrHour = 0;
+    const distinctGames24h = new Set();
+
+    for (let i = 0; i < ledger.entries.length; i++) {
+      const e = ledger.entries[i];
+      if (!e || !Number.isFinite(e.ts)) continue;
+      if (e.ts >= dayAgo && e.gameId && e.pr > 0) {
+        distinctGames24h.add(e.gameId);
+      }
+      if (e.ts >= hourAgo) {
+        totalPrHour += Number(e.pr) || 0;
+        if (e.gameId === gid) {
+          prThisGameHour += Number(e.pr) || 0;
+        }
+      }
+    }
+
+    return {
+      gameId: gid,
+      prThisGameHour,
+      totalPrHour,
+      distinctGames24h: Array.from(distinctGames24h),
+      distinctGamesCount: distinctGames24h.size
+    };
+  }
+
+  function recordPrPayout(gameId, prAmount, timeSec = 0, score = 0) {
+    const cleanPR = Math.max(0, Math.round(Number(prAmount) || 0));
+    if (cleanPR <= 0) return;
+    const gid = String(gameId || 'generic').toLowerCase();
+    const ledger = loadPrLedger();
+    ledger.entries.push({
+      ts: Date.now(),
+      gameId: gid,
+      pr: cleanPR,
+      sec: Math.max(0, Math.round(Number(timeSec) || 0)),
+      score: Math.max(0, Math.round(Number(score) || 0))
+    });
+    savePrLedger(ledger);
+  }
+
+  function clearPrLedger() {
+    try { localStorage.removeItem(PR_LEDGER_STORAGE_KEY); } catch (e) {}
+  }
+
+  function getPrFairnessStatus(gameId) {
+    const win = summarizePrWindow(gameId);
+    return {
+      gameId: win.gameId,
+      prThisGameHour: win.prThisGameHour,
+      softCapHour: PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_SOFTCAP,
+      hardCapHour: PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_HARDCAP,
+      distinctGames24h: win.distinctGames24h,
+      distinctGamesCount: win.distinctGamesCount,
+      isSoftCapped: win.prThisGameHour >= PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_SOFTCAP,
+      isHardCapped: win.prThisGameHour >= PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_HARDCAP
+    };
+  }
+
+  // =========================================================================
+  // 5. KALKULATOR PUNKTÓW RANGI (PR) I POSTĘPU MIĘDZY RANGAMI
   // =========================================================================
   function getRankForPR(prValue) {
     const pr = Math.max(0, Math.floor(Number(prValue) || 0));
@@ -532,9 +637,23 @@
     };
   }
 
-  // Uniwersalna premia PR za pojedynczą zakończoną partię w dowolnej grze
-  function calcMatchPR({
+  /**
+   * Uniwersalny, anty-exploitowy kalkulator PR za pojedynczą partię.
+   *
+   * Zasady:
+   * - Zamiast wypłacać płaskie PR niezależnie od czasu (co pozwalało nabijać
+   *   poziomy w 2048 szybkim losowym klikaniem), PR jest skalowane przez czas
+   *   aktywnej gry (punkty/czas) i podlega twardemu limitowi PR/min.
+   * - Porażki poniżej 30s lub 8 ruchów dają 0 PR.
+   * - Krótkie sesje (< 2 min) podlegają krzywej rozgrzewkowej; długa, realna
+   *   rozgrywka odblokowuje pełne tempo i wysokie nagrody.
+   * - Jedna gra ma limit godzinny (420 miękki / 620 twardy PR/h); zmiana gry
+   *   w konsoli odblokowuje świeży limit oraz premię wielogrowości (+15%/+25%).
+   */
+  function evaluateMatchPR({
+    gameId = 'generic',
     won = false,
+    score = 0,
     timeSec = 0,
     moves = 0,
     difficulty = 2,
@@ -544,31 +663,103 @@
   } = {}) {
     const cleanTime = Math.max(0, Math.floor(Number(timeSec) || 0));
     const cleanMoves = Math.max(0, Math.floor(Number(moves) || 0));
+    const cleanScore = Math.max(0, Number(score) || 0);
+    const gid = String(gameId || 'generic').toLowerCase();
 
-    // Ochrona przed nabijaniem PR natychmiastowym resetowaniem / porażką w 1. sekundzie
-    if (!won && cleanTime < 15 && cleanMoves < 4) return 0;
-
-    const diffMult = difficulty === 3 ? 1.5 : (difficulty === 1 ? 1.0 : 1.2);
-    let gain = 0;
-
-    if (won) {
-      gain += Math.round(45 * diffMult);
-      if (cleanWin) gain += 20;
-      if (winStreak >= 2) gain += Math.min(50, (winStreak - 1) * 10);
-    } else {
-      gain += 10;
+    // 1. Blokada natychmiastowych porażek / spamu kliknięć (np. losowe ruchy w 2048)
+    if (!won && (cleanTime < PR_FAIRNESS_CONFIG.MIN_LOSS_SEC || cleanMoves < PR_FAIRNESS_CONFIG.MIN_LOSS_MOVES)) {
+      return {
+        pr: 0,
+        note: `Sesja zbyt krótka (${cleanTime}s) na punkty PR — liczy się pełna, dłuższa rozgrywka.`,
+        capped: false
+      };
     }
 
-    if (isNewRecord) gain += 35;
+    // 2. Krzywa rozgrzewki czasowej (pełne 100% od 2 minut realnej gry)
+    const activeMin = Math.max(0.15, cleanTime / 60);
+    const warmupRaw = Math.min(1, cleanTime / PR_FAIRNESS_CONFIG.WARMUP_FULL_SEC);
+    const warmupFactor = won
+      ? Math.max(cleanTime < PR_FAIRNESS_CONFIG.MIN_WIN_SEC_FULL_GUARD ? 0.14 : 0.25, Math.pow(warmupRaw, 1.35))
+      : Math.pow(warmupRaw, 1.55);
 
-    // Aktywny czas gry: +5 PR za każdą pełną minutę (limit +60 PR za partię)
-    const timeBonus = Math.min(60, Math.floor(cleanTime / 60) * 5);
-    gain += timeBonus;
+    // 3. Przeliczenie punktów przez czas (logarytmiczna kompresja tempa punktów/min)
+    const scorePerMin = cleanScore > 0 ? (cleanScore / Math.max(0.5, activeMin)) : 0;
+    const scoreTempoFactor = cleanScore > 0
+      ? clamp(0.85 + 0.35 * Math.min(1, Math.log10(1 + scorePerMin / 140) / 1.75), 0.85, 1.22)
+      : 0.92;
 
-    return Math.max(0, Math.round(gain));
+    const diffMult = difficulty === 3 ? 1.35 : (difficulty === 1 ? 0.92 : 1.12);
+
+    // 4. Baza za aktywny czas + premia za wynik/wygraną/czystą grę/rekord
+    let rawPR = 0;
+    if (won) {
+      rawPR += 34 * diffMult * warmupFactor;
+      rawPR += Math.min(140, activeMin * 13.5 * diffMult * scoreTempoFactor);
+      if (cleanWin) rawPR += 18 * warmupFactor;
+      if (winStreak >= 2) rawPR += Math.min(36, (winStreak - 1) * 7) * warmupFactor;
+    } else {
+      // Długa, ambitna porażka (np. 15 min w 2048 albo późna fala w Kolonii) nadal uczciwie nagradza czas
+      rawPR += Math.min(95, activeMin * 9.5 * diffMult * scoreTempoFactor * warmupFactor);
+    }
+
+    if (isNewRecord) {
+      rawPR += 26 * warmupFactor;
+    }
+
+    // 5. Twardy sufit tempa PR na minutę gry (nie można zdobyć fortuny w 20 sekund)
+    const minuteCeiling = Math.max(
+      won ? 8 : 2,
+      Math.round(activeMin * PR_FAIRNESS_CONFIG.MAX_PR_PER_MIN * Math.max(0.45, warmupFactor))
+    );
+    let boundedPR = Math.min(PR_FAIRNESS_CONFIG.MAX_PR_PER_MATCH, minuteCeiling, rawPR);
+
+    // 6. Premia wielogrowości (24h) oraz godzinny limit jednej gry
+    const winStats = summarizePrWindow(gid);
+    const projectedGames = new Set(winStats.distinctGames24h);
+    projectedGames.add(gid);
+    const distinctCount = projectedGames.size;
+
+    let diversityMult = 1.0;
+    if (distinctCount >= 3) diversityMult = PR_FAIRNESS_CONFIG.DIVERSITY_BONUS_3_GAMES;
+    else if (distinctCount >= 2) diversityMult = PR_FAIRNESS_CONFIG.DIVERSITY_BONUS_2_GAMES;
+
+    let saturationMult = 1.0;
+    let cappedNote = '';
+    const usedHour = winStats.prThisGameHour;
+
+    if (usedHour >= PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_HARDCAP) {
+      saturationMult = 0;
+      cappedNote = 'Osiągnięto godzinny limit PR w tej grze — zagraj w inny kartridż konsoli.';
+    } else if (usedHour >= PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_SOFTCAP) {
+      const span = Math.max(1, PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_HARDCAP - PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_SOFTCAP);
+      const ratio = (usedHour - PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_SOFTCAP) / span;
+      saturationMult = clamp(1 - ratio * 0.82, 0.15, 1.0);
+      cappedNote = 'Aktywny miękki limit godzinny tej gry — zmiana gry przywraca pełne PR i daje premię.';
+    }
+
+    const remainingHard = Math.max(0, PR_FAIRNESS_CONFIG.SINGLE_GAME_HOUR_HARDCAP - usedHour);
+    const finalPR = Math.min(remainingHard, Math.max(0, Math.round(boundedPR * diversityMult * saturationMult)));
+
+    return {
+      pr: finalPR,
+      note: cappedNote || (distinctCount >= 2 ? `Premia wielogrowości (${distinctCount} gry): x${diversityMult.toFixed(2)}` : ''),
+      capped: saturationMult < 1,
+      diagnostics: {
+        activeMin: Math.round(activeMin * 100) / 100,
+        warmupFactor: Math.round(warmupFactor * 100) / 100,
+        scoreTempoFactor: Math.round(scoreTempoFactor * 100) / 100,
+        diversityMult,
+        saturationMult: Math.round(saturationMult * 100) / 100,
+        usedHour
+      }
+    };
   }
 
-  // Wsteczne wyliczenie PR dla graczy z istniejącą historią przed dodaniem rangi
+  // Zgodność 100% wsteczna: zwraca liczbę całkowitą PR
+  function calcMatchPR(opts = {}) {
+    return evaluateMatchPR(opts).pr;
+  }
+
   function computeTotalPR(stats, badgePR = 0) {
     if (!stats) return Math.max(0, Math.round(badgePR || 0));
     const storedMatchPR = Number(stats.matchPR);
@@ -588,7 +779,7 @@
   }
 
   // =========================================================================
-  // 5. RENDERERY UI: KARTA W DOKU, PANEL W REKORDACH I GALERIA 28 RANG
+  // 6. RENDERERY UI: KARTA W DOKU, PANEL W REKORDACH I GALERIA 28 RANG
   // =========================================================================
   function renderRailCardHtml(rankInfo) {
     const r = rankInfo.current;
@@ -649,7 +840,7 @@
           </div>
           ${nextHtml}
           <div class="mr-hero-foot">
-            <span class="mg-muted-sm" style="margin:0;">Punkty PR wbijasz grając w każdą grę (wygrane, serie, czysta gra, rekordy oraz odznaki).</span>
+            <span class="mg-muted-sm" style="margin:0;">PR przeliczane jest z punktów w czasie aktywnej gry. Granie w kilka różnych kartridży daje premię wielogrowości (+15% / +25%).</span>
             <button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" id="btnOpenRankLadder">Drabinka wszystkich 28 rang</button>
           </div>
         </div>
@@ -686,6 +877,12 @@
     DIVISIONS,
     RANKS,
     RANK_MAP,
+    PR_FAIRNESS_CONFIG,
+    loadPrLedger,
+    recordPrPayout,
+    clearPrLedger,
+    getPrFairnessStatus,
+    evaluateMatchPR,
     renderRankIcon,
     getRankForPR,
     calcMatchPR,
