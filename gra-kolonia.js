@@ -2,27 +2,20 @@
    # MODUŁ: gra-kolonia.js
    # ETAP: Etap 5 — Zapis, DLC i spięcie rdzenia (Waga 5 / Kontroler główny)
    # ZAKRES: Główny kontroler gry „Średniowieczna Kolonia Króla (2D)” łączący
-             wszystkie 12 modułów w płaskiej strukturze Gry/ z GameEngine v2.0:
-             dynamiczny loader podmodułów, pełna pętla czasu rzeczywistego,
-             renderer Canvas 2D w przekroju bocznym (wzgórza, podziemny
-             blindness, Lighting2D, Tron Króla po lewej, front po prawej,
-             drabiny, kładki, pociski, fizyka chwytu People Playground),
-             intuicyjny przełącznik interfejsu (Menu Budowania z filtrami i
-             podfiltrami ról / Menu Interakcji z kartą inspekcji i awansów
-             ludzi oraz budynków / kontekstowy Tryb Walki z najemnikami),
-             obsługa kamery, tutorialu z powrotem w dowolnym momencie,
-             eksportu/importu .json, raportowania uczciwego XP oraz pełne
-             sprzątanie zasobów przy wyjściu z gry.
-   # ZALEŻNOŚCI: Dynamicznie dociąga z katalogu Gry/ (lub ścieżki skryptu):
-                 gra-kolonia-jednostki.js, gra-kolonia-wrogowie.js,
-                 gra-kolonia-obrona-katalog.js, gra-kolonia-swiat.js,
-                 gra-kolonia-ekonomia.js, gra-kolonia-obrona.js,
-                 gra-kolonia-ai.js, gra-kolonia-fizyka-chwyt.js,
-                 gra-kolonia-menu.js, gra-kolonia-tutorial.js,
-                 gra-kolonia-zapis.js, gra-kolonia-dlc.js.
+             wszystkie 12 modułów w płaskiej strukturze głównego katalogu
+             (obok index.html) z GameEngine v2.0: dynamiczny loader
+             podmodułów, pełna pętla czasu rzeczywistego, renderer Canvas 2D
+             w przekroju bocznym (wzgórza, podziemny blindness, Lighting2D,
+             Tron Króla po lewej, front po prawej, drabiny, kładki, pociski,
+             fizyka chwytu People Playground), przełącznik interfejsu
+             (Menu Budowania z filtrami i podfiltrami ról / Menu Interakcji
+             z kartą inspekcji i awansów ludzi oraz budynków / kontekstowy
+             Tryb Walki z najemnikami), obsługa kamery, tutorialu z powrotem
+             w dowolnym momencie, eksportu/importu .json, raportowania
+             uczciwego PR przez czas oraz pełne sprzątanie zasobów.
    # SEKCJE:
      - [01] Stałe kontrolera, lista modułów loadera i tryby UI
-     - [02] Dynamiczny loader 12 modułów (płaska struktura Gry/)
+     - [02] Dynamiczny loader 12 modułów (płaska struktura obok index.html)
      - [03] Wektorowe ikony SVG (zero emoji) i izolowane style CSS HUD (kol-ui-)
      - [04] Fabryka sesji nowej kolonii i startowy garnizon przy Tronie Króla
      - [05] Renderer Canvas 2D (teren, blindness, Lighting2D, byty, fizyka)
@@ -59,18 +52,18 @@
   ]);
 
   const UI_MODES = Object.freeze({
-    BUILD:    'build',    // Menu Budowania z filtrami i narzędziami
-    INTERACT: 'interact', // Menu Interakcji z ludźmi (inspekcja, role, awanse) i obiektami
-    COMBAT:   'combat'    // Kontekstowy Tryb Walki (najemnicy, stan tronu, fale, AI)
+    BUILD:    'build',
+    INTERACT: 'interact',
+    COMBAT:   'combat'
   });
 
   const BUILD_TOOLS = Object.freeze({
-    PLACE:   'place',   // Stawianie wybranego obiektu z katalogu
-    DIG:     'dig',     // Zaznaczanie prostokąta do kopania (mgła odkrycia)
-    GRAB:    'grab',    // Chwytanie i wyrywanie w stylu People Playground
-    ROTATE:  'rotate',  // Obracanie istniejącej konstrukcji
-    SALVAGE: 'salvage', // Rozbiórka konstrukcji ze zwrotem surowców
-    RECRUIT: 'recruit'  // Szkolenie nowych mieszkańców i żołnierzy
+    PLACE:   'place',
+    DIG:     'dig',
+    GRAB:    'grab',
+    ROTATE:  'rotate',
+    SALVAGE: 'salvage',
+    RECRUIT: 'recruit'
   });
 
   function detectBaseDirectory() {
@@ -87,23 +80,25 @@
         }
       }
     } catch (_err) {}
-    return 'Gry/';
+    return '';
   }
 
   const BASE_DIR = detectBaseDirectory();
 
   // -------------------------------------------------------------------------
-  // [02] DYNAMICZNY LOADER 12 MODUŁÓW (PŁASKA STRUKTURA Gry/)
+  // [02] DYNAMICZNY LOADER 12 MODUŁÓW (PŁASKA STRUKTURA OBOK index.html)
   // -------------------------------------------------------------------------
   const loadedScriptPromises = new Map();
 
-  function loadSingleScript(src) {
+  function loadSingleScript(file) {
+    const isLocal = window.location && window.location.protocol === 'file:';
+    const src = `${BASE_DIR}${file}${isLocal ? '' : '?v=6'}`;
     if (loadedScriptPromises.has(src)) {
       return loadedScriptPromises.get(src);
     }
     const promise = new Promise((resolve, reject) => {
       const existing = Array.from(document.getElementsByTagName('script')).find(
-        (s) => s.src && s.src.indexOf(src) >= 0
+        (s) => s.src && s.src.indexOf(file) >= 0
       );
       if (existing && existing.getAttribute('data-kol-loaded') === '1') {
         resolve();
@@ -118,7 +113,7 @@
       };
       script.onerror = () => {
         loadedScriptPromises.delete(src);
-        reject(new Error(`Nie udało się załadować modułu: ${src}`));
+        reject(new Error(`Nie udało się załadować modułu: ${file}`));
       };
       document.head.appendChild(script);
     });
@@ -133,7 +128,7 @@
         if (typeof onProgress === 'function') {
           onProgress(i + 1, MODULE_MANIFEST.length, mod.file);
         }
-        await loadSingleScript(`${BASE_DIR}${mod.file}`);
+        await loadSingleScript(mod.file);
       }
     }
   }
@@ -211,6 +206,7 @@
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
         user-select: none;
         box-sizing: border-box;
+        border-radius: 12px;
       }
       .kol-ui-shell * { box-sizing: border-box; }
       .kol-ui-canvas {
@@ -530,12 +526,10 @@
       rng: () => rng.next()
     });
 
-    // Nowa gra ZAWSZE tworzy czystą pamięć Adaptacyjnego AI (reset od zera)
     const ai = aiMod.resetAiMemory(aiMod.createAiState());
     aiMod.buildKingFlowField(world, ai);
     const physics = physMod.createPhysicsState();
 
-    // Startowa infrastruktura przy Tronie Króla po lewej stronie
     const placeInstant = (blockId, offsetFromKing) => {
       const def = catMod.getBlock(blockId);
       if (!def) return null;
@@ -556,7 +550,6 @@
     placeInstant('wall_wood', 18);
     placeInstant('gate_wood', 19);
 
-    // Startowa załoga kolonii (budowniczy, rolnik, górnik, pikinier, łucznik)
     const units = [];
     const spawnStarter = (unitId, offsetFromKing) => {
       const gx = Math.min(world.enemySpawnZone.startX - 10, world.kingZone.endX + offsetFromKing);
@@ -607,8 +600,8 @@
         sessionStartedAt: Date.now(),
         xpDeltaPlaySec: 0,
         lastAutosaveSec: 0,
-        lastXpCommitSec: 0,
-        lastXpReportText: ''
+        _recordedKills: 0,
+        _recordedBlocks: 0
       }
     };
   }
@@ -645,7 +638,6 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 1. Niebo reagujące na fazę walki
     const isWave = Boolean(defense && defense.phase === 'active');
     const sky = ctx.createLinearGradient(0, 0, 0, viewH);
     if (isWave) {
@@ -660,7 +652,6 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // 2. Transformacja kamery
     ctx.save();
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.y);
@@ -670,7 +661,6 @@
     const minTileY = Math.max(0, Math.floor(cam.y / ts) - 1);
     const maxTileY = Math.min(world.height - 1, Math.ceil((cam.y + viewH / cam.zoom) / ts) + 1);
 
-    // 3. Kafelki terenu i podziemna mgła odkrycia (blindness)
     for (let y = minTileY; y <= maxTileY; y++) {
       for (let x = minTileX; x <= maxTileX; x++) {
         const px = x * ts;
@@ -689,7 +679,6 @@
           if (meta) {
             ctx.fillStyle = meta.color;
             ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
-
             if (meta.topColor) {
               ctx.fillStyle = meta.topColor;
               ctx.fillRect(px, py, ts + 0.5, 6);
@@ -706,12 +695,10 @@
             }
           }
         } else if (y > (world.surfaceY[x] || 26)) {
-          // Odkopany tunel podziemny (ciemne tło jaskini)
           ctx.fillStyle = '#181c28';
           ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
         }
 
-        // Przyciemnienie zbadanej, ale nieobserwowanej strefy pod ziemią
         if (world.config.undergroundBlindness && fogState === sw.FOG.EXPLORED) {
           ctx.fillStyle = 'rgba(4, 7, 15, 0.45)';
           ctx.fillRect(px, py, ts + 0.5, ts + 0.5);
@@ -719,7 +706,6 @@
       }
     }
 
-    // 4. Opcjonalna siatka budowania
     if (settings.showGrid !== false && session.uiMode === UI_MODES.BUILD) {
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
       ctx.lineWidth = 1 / cam.zoom;
@@ -735,7 +721,6 @@
       ctx.stroke();
     }
 
-    // 5. Zlecenia kopania
     if (world.digOrders && world.digOrders.size > 0) {
       ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
@@ -747,7 +732,6 @@
       });
     }
 
-    // 6. Tron Króla na stałe po lewej stronie
     const tx = world.kingZone.throneX * ts;
     const ty = world.kingZone.throneY * ts;
     ctx.fillStyle = '#1e293b';
@@ -755,7 +739,6 @@
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 2;
     ctx.strokeRect(tx - ts * 1.1, ty - ts * 2.1, ts * 3.2, ts * 3.1);
-    // Złota korona i postać Króla
     ctx.fillStyle = '#b91c1c';
     ctx.fillRect(tx + 4, ty - 14, 24, 34);
     ctx.fillStyle = '#fde68a';
@@ -772,7 +755,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Pasek HP Tronu Króla
     if (defense && defense.throne) {
       const hpRatio = clampNum(defense.throne.hp / Math.max(1, defense.throne.maxHp), 0, 1, 1);
       ctx.fillStyle = '#0f172a';
@@ -781,7 +763,6 @@
       ctx.fillRect(tx - 25, ty - ts * 2.55 + 1, 82 * hpRatio, 6);
     }
 
-    // Oznaczenie strefy natarcia wrogów po prawej stronie
     const ex = world.enemySpawnZone.spawnX * ts;
     const ey = (world.enemySpawnZone.groundY - 2) * ts;
     ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
@@ -793,7 +774,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // 7. Konstrukcje na siatce (z podświetleniem zaznaczonej, HP, budową i światłem)
     const lights = [];
     world.structures.forEach((st) => {
       const def = cat ? cat.getBlock(st.defId) : null;
@@ -802,7 +782,6 @@
       const bh = (def.heightTiles || 1) * ts;
       const bx = st.gridX * ts;
       const by = (st.gridY - (def.heightTiles || 1) + 1) * ts;
-
       if (bx + bw < cam.x - ts || bx > cam.x + viewW / cam.zoom + ts) return;
 
       ctx.save();
@@ -813,7 +792,6 @@
       ctx.lineWidth = session.uiState.selectedStructureUid === st.uid ? 2.5 : 1.5;
       ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
 
-      // Akcent detalu (brama otwarta/zamknięta, orientacja, symbol)
       if (def.material === 'gate') {
         ctx.fillStyle = st.isOpen ? 'rgba(15,23,42,0.35)' : def.visual.secondary;
         ctx.fillRect(bx + 5, by + 5, bw - 10, bh - 6);
@@ -843,7 +821,6 @@
       }
       ctx.restore();
 
-      // Pasek budowy lub pasek uszkodzeń HP
       if (st.isUnderConstruction) {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(bx + 2, by - 7, bw - 4, 5);
@@ -868,7 +845,6 @@
       }
     });
 
-    // 8. Taktyczne obiekty wroga: drabiny na murach i kładki na fosach
     if (ai && ai.ladders) {
       ai.ladders.forEach((lad) => {
         const lx = lad.x * ts + 8;
@@ -895,7 +871,6 @@
       });
     }
 
-    // 9. Własne jednostki kolonii i najemnicy
     if (Array.isArray(session.units)) {
       session.units.forEach((u) => {
         if (!u || u.state === 'dead') return;
@@ -908,10 +883,7 @@
 
         ctx.save();
         ctx.translate(ux, uy);
-        if (u.dragState && u.dragState.angle) {
-          ctx.rotate(u.dragState.angle);
-        }
-
+        if (u.dragState && u.dragState.angle) ctx.rotate(u.dragState.angle);
         if (isSelected) {
           ctx.strokeStyle = '#38bdf8';
           ctx.lineWidth = 2;
@@ -919,8 +891,6 @@
           ctx.arc(0, -2, 16, 0, Math.PI * 2);
           ctx.stroke();
         }
-
-        // Tułów i głowa
         ctx.fillStyle = bodyCol;
         ctx.strokeStyle = accent;
         ctx.lineWidth = 1.8;
@@ -934,7 +904,6 @@
         ctx.fillRect(-6, -15, 12, 3.5);
         ctx.restore();
 
-        // Pasek HP / kontraktu najemnika
         if (u.hp < u.maxHp) {
           const r = clampNum(u.hp / Math.max(1, u.maxHp), 0, 1, 1);
           ctx.fillStyle = '#0f172a';
@@ -952,7 +921,6 @@
       });
     }
 
-    // 10. Jednostki wroga nacierające ze wschodu
     if (defense && Array.isArray(defense.enemies)) {
       defense.enemies.forEach((e) => {
         if (!e || e.state === 'dead') return;
@@ -970,7 +938,6 @@
         const h = isBig ? 22 : 15;
         ctx.fillRect(exPx - w * 0.5, eyPx - h + 11, w, h);
         ctx.strokeRect(exPx - w * 0.5, eyPx - h + 11, w, h);
-
         ctx.fillStyle = '#fca5a5';
         ctx.beginPath();
         ctx.arc(exPx, eyPx - h + 5, isBig ? 7 : 5, 0, Math.PI * 2);
@@ -984,10 +951,8 @@
       });
     }
 
-    // 11. Fizyka chwytu (People Playground): luźne bloki, podgląd kratki, lina sprężyny, kurz i cytaty
     if (physMod && session.physics) {
       const ov = physMod.getRenderOverlayData(session.physics, session.units);
-
       ov.snapPreviews.forEach((sp) => {
         const sx = sp.gridX * ts;
         const sy = (sp.gridY - sp.heightTiles + 1) * ts;
@@ -997,7 +962,6 @@
         ctx.strokeRect(sx + 1, sy + 1, sp.widthTiles * ts - 2, sp.heightTiles * ts - 2);
         ctx.setLineDash([]);
       });
-
       ov.looseBlocks.forEach((lb) => {
         const def = cat ? cat.getBlock(lb.defId) : null;
         if (!def) return;
@@ -1013,7 +977,6 @@
         ctx.strokeRect(-bw * 0.5, -bh * 0.5, bw, bh);
         ctx.restore();
       });
-
       if (ov.tether) {
         ctx.strokeStyle = ov.tether.color;
         ctx.lineWidth = 2.2;
@@ -1024,21 +987,13 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
-
       if (ov.tearRing && ov.tearRing.progress > 0.05) {
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(
-          ov.tearRing.gridX * ts + ts * 0.5,
-          ov.tearRing.gridY * ts + ts * 0.5,
-          ts * 0.65,
-          -Math.PI / 2,
-          -Math.PI / 2 + Math.PI * 2 * ov.tearRing.progress
-        );
+        ctx.arc(ov.tearRing.gridX * ts + ts * 0.5, ov.tearRing.gridY * ts + ts * 0.5, ts * 0.65, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ov.tearRing.progress);
         ctx.stroke();
       }
-
       ov.particles.forEach((pt) => {
         ctx.fillStyle = pt.color;
         ctx.globalAlpha = clampNum(pt.ttl / pt.maxTtl, 0, 1, 0.5);
@@ -1064,7 +1019,6 @@
       }
     }
 
-    // 12. Pociski (wieże + jednostki)
     const drawProj = (p) => {
       ctx.fillStyle = p.color || '#fde047';
       ctx.beginPath();
@@ -1074,7 +1028,6 @@
     if (defense && defense.projectiles) defense.projectiles.forEach(drawProj);
     if (ai && ai.unitProjectiles) ai.unitProjectiles.forEach(drawProj);
 
-    // 13. Warstwa oświetlenia Lighting2D (pochodnie, mennice, kuźnie, szyby)
     if (lights.length > 0) {
       const flick = 0.92 + Math.sin(performance.now() * 0.012) * 0.08;
       ctx.save();
@@ -1092,7 +1045,6 @@
       ctx.restore();
     }
 
-    // 14. Podgląd stawiania klocka lub prostokąta kopania pod kursorem
     if (pointerState && pointerState.inside && !isWave && session.uiMode === UI_MODES.BUILD) {
       if (session.uiState.tool === BUILD_TOOLS.PLACE && cat) {
         const def = cat.getBlock(session.uiState.selectedBlockId);
@@ -1121,7 +1073,6 @@
       }
     }
 
-    // 15. Unoszące się teksty bitewne i powiadomienia świata
     if (settings.showDamageNumbers !== false && defense && defense.floatingTexts) {
       ctx.font = '700 12px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
@@ -1180,13 +1131,13 @@
     const waveControlHtml = defSnap.isWaveActive
       ? `<span class="kol-ui-pill is-wave-active">${hudIconSvg('swords', 14)} FALA ${defSnap.waveNumber}: ${escHtml(defSnap.waveProfileName)} · Wrogowie: ${defSnap.enemiesAlive}</span>`
       : `<span class="kol-ui-pill is-gold">${hudIconSvg('clock', 14)} Fala ${defSnap.waveNumber} za ${formatSec(defSnap.prepRemainingSec)}</span>
-         <button type="button" class="kol-ui-btn" data-hud-act="delay-wave" ${defSnap.delays.remainingForWave <= 0 ? 'disabled' : ''} title="Opóźnij nadejście fali za Korony">
+         <button type="button" class="kol-ui-btn" data-hud-act="delay-wave" ${defSnap.delays.remainingForWave <= 0 ? 'disabled' : ''}>
            +${defSnap.delays.stepSec}s (${defSnap.delayCost} Kor. · lim. ${defSnap.delays.remainingForWave}/${defSnap.delays.limitForWave})
          </button>
-         <button type="button" class="kol-ui-btn kol-ui-btn-crimson" data-hud-act="call-wave" title="Wywołaj falę wcześniej za premię Koron">Szturm teraz</button>`;
+         <button type="button" class="kol-ui-btn kol-ui-btn-crimson" data-hud-act="call-wave">Szturm teraz</button>`;
 
     const repairBtnHtml = defSnap.repairAll.available
-      ? `<button type="button" class="kol-ui-btn kol-ui-btn-emerald" data-hud-act="repair-all" title="Jednorazowa naprawa uszkodzonych i zniszczonych konstrukcji">
+      ? `<button type="button" class="kol-ui-btn kol-ui-btn-emerald" data-hud-act="repair-all">
            ${hudIconSvg('wrench', 14)} Napraw wszystko (${defSnap.repairAll.totalItems} · ${formatCostInline(defSnap.repairAll.cost)})
          </button>`
       : '';
@@ -1199,7 +1150,7 @@
         <span class="kol-ui-pill"><span class="lbl">Rud.</span> ${Math.floor(stock.ore)} <span class="rate">+${rates.ore}/m</span></span>
         <span class="kol-ui-pill ${foodWarn ? 'is-warn' : ''}"><span class="lbl">Żyw.</span> ${Math.floor(stock.food)} <span class="rate">+${rates.food}/m</span></span>
         <span class="kol-ui-pill ${bedWarn ? 'is-warn' : ''}">${hudIconSvg('users', 13)} ${ecoSnap.population.total} · Łóżka ${ecoSnap.beds.occupied}/${ecoSnap.beds.total}</span>
-        <span class="kol-ui-pill" title="Wytrzymałość Tronu Króla po lewej">${hudIconSvg('shield', 13)} Tron ${Math.ceil(defSnap.throne.hp)}/${defSnap.throne.maxHp}</span>
+        <span class="kol-ui-pill">${hudIconSvg('shield', 13)} Tron ${Math.ceil(defSnap.throne.hp)}/${defSnap.throne.maxHp}</span>
       </div>
 
       <div class="kol-ui-wave-group">
@@ -1208,16 +1159,15 @@
       </div>
 
       <div class="kol-ui-top-actions">
-        <button type="button" class="kol-ui-btn" data-hud-act="quick-save" title="Eksportuj pełny zapis do pliku .json">${hudIconSvg('save', 14)} Zapisz .json</button>
-        <button type="button" class="kol-ui-btn" data-hud-act="open-tutorial" title="Otwórz lub wróć do tutorialu">${hudIconSvg('book', 14)} Tutorial</button>
-        <button type="button" class="kol-ui-btn" data-hud-act="open-settings" title="Ustawienia gry, kamery i menu">${hudIconSvg('settings', 14)} Opcje</button>
+        <button type="button" class="kol-ui-btn" data-hud-act="quick-save">${hudIconSvg('save', 14)} Zapisz .json</button>
+        <button type="button" class="kol-ui-btn" data-hud-act="open-tutorial">${hudIconSvg('book', 14)} Tutorial</button>
+        <button type="button" class="kol-ui-btn" data-hud-act="open-settings">${hudIconSvg('settings', 14)} Opcje</button>
       </div>
     `;
   }
 
   // -------------------------------------------------------------------------
-  // [08] MENU BUDOWANIA (FILTRY + PODFILTRY RÓL + REKRUTACJA),
-  //      MENU INTERAKCJI (KARTA MIESZKAŃCA/BUDYNKU) ORAZ TRYB WALKI (NAJEMNICY)
+  // [08] MENU BUDOWANIA, MENU INTERAKCJI ORAZ TRYB WALKI
   // -------------------------------------------------------------------------
   function buildDockHtml(session) {
     const cat = window.KoloniaObronaKatalog;
@@ -1232,7 +1182,7 @@
 
     const modeTabs = `
       <div class="kol-ui-mode-tabs">
-        <button type="button" class="kol-ui-mode-tab ${mode === UI_MODES.BUILD ? 'is-active' : ''}" data-mode="${UI_MODES.BUILD}" ${isWave ? 'disabled title="Zablokowane podczas aktywnej fali"' : ''}>
+        <button type="button" class="kol-ui-mode-tab ${mode === UI_MODES.BUILD ? 'is-active' : ''}" data-mode="${UI_MODES.BUILD}" ${isWave ? 'disabled' : ''}>
           ${hudIconSvg('build', 14)} Menu Budowania
         </button>
         <button type="button" class="kol-ui-mode-tab ${mode === UI_MODES.INTERACT ? 'is-active' : ''}" data-mode="${UI_MODES.INTERACT}">
@@ -1244,7 +1194,6 @@
       </div>
     `;
 
-    // --- TRYB 1: MENU BUDOWANIA ---
     if (mode === UI_MODES.BUILD) {
       const vm = cat.buildCatalogViewModel({
         filter: ui.buildFilter,
@@ -1263,14 +1212,13 @@
         <div class="kol-ui-tool-row">
           <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.PLACE ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.PLACE}">${hudIconSvg('build', 13)} Buduj</button>
           <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.DIG ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.DIG}">${hudIconSvg('pickaxe', 13)} Kop tunel</button>
-          <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.GRAB ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.GRAB}" title="Chwytaj ludzi i wyrywaj klocki jak w People Playground">${hudIconSvg('hand', 13)} Chwyć/Wyrwij</button>
-          <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.ROTATE ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.ROTATE}" title="Obróć konstrukcję (skrót R)">${hudIconSvg('rotate', 13)} Obróć (R)</button>
+          <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.GRAB ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.GRAB}">${hudIconSvg('hand', 13)} Chwyć/Wyrwij</button>
+          <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.ROTATE ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.ROTATE}">${hudIconSvg('rotate', 13)} Obróć (R)</button>
           <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.SALVAGE ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.SALVAGE}">${hudIconSvg('trash', 13)} Rozbierz</button>
           <button type="button" class="kol-ui-btn ${ui.tool === BUILD_TOOLS.RECRUIT ? 'is-active' : ''}" data-tool="${BUILD_TOOLS.RECRUIT}">${hudIconSvg('plus', 13)} Szkolenie ludzi</button>
         </div>
       `;
 
-      // Podwidok rekrutacji jednostek w Menu Budowania
       if (ui.tool === BUILD_TOOLS.RECRUIT) {
         const recruitables = uMod.listUnits().filter((u) => u.category !== 'mercenary');
         const cards = recruitables.map((u) => {
@@ -1318,7 +1266,7 @@
         : '';
 
       const cardsHtml = vm.items.map((item) => `
-        <button type="button" class="kol-ui-card ${ui.selectedBlockId === item.id ? 'is-selected' : ''} ${!item.canPlaceNow ? 'is-locked' : ''}" data-select-block="${escHtml(item.id)}" ${!item.canPlaceNow ? 'disabled' : ''} title="${escHtml(item.lockReason || item.description)}">
+        <button type="button" class="kol-ui-card ${ui.selectedBlockId === item.id ? 'is-selected' : ''} ${!item.canPlaceNow ? 'is-locked' : ''}" data-select-block="${escHtml(item.id)}" ${!item.canPlaceNow ? 'disabled' : ''}>
           <div class="kol-ui-card-top">
             ${item.svgHtml}
             <div>
@@ -1339,7 +1287,6 @@
       `;
     }
 
-    // --- TRYB 2: MENU INTERAKCJI (INSPEKTOR LUDZI, ROLE, POZIOMY, AWANSE) ---
     if (mode === UI_MODES.INTERACT) {
       const aliveUnits = session.units.filter((u) => u && u.state !== 'dead');
       const selUnit = aliveUnits.find((u) => u.uid === ui.selectedUnitUid) || null;
@@ -1349,7 +1296,7 @@
         <div class="kol-ui-inspector-box">
           <div style="font-size:13px;font-weight:700;color:#7dd3fc;">Inspektor kolonii</div>
           <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">
-            Kliknij dowolnego mieszkańca na mapie lub na liście po prawej, aby zobaczyć gdzie pracuje, jaką ma rolę, poziom, morale i łóżko, oraz żeby go ulepszyć lub awansować. Możesz też kliknąć konstrukcję (np. bramę lub wieżę).
+            Kliknij dowolnego mieszkańca na mapie lub na liście po prawej, aby sprawdzić jego rolę, poziom, morale i łóżko oraz ulepszyć lub awansować.
           </div>
         </div>
       `;
@@ -1393,7 +1340,6 @@
                 <div style="font-size:11.5px;color:#cbd5e1;">Praca: <strong>${escHtml(ivm.workplaceLabel)}</strong> · Łóżko: ${ivm.hasBed ? 'Tak' : 'Brak'}</div>
               </div>
             </div>
-
             <div class="kol-ui-stat-grid">
               <div class="kol-ui-stat-cell"><span>HP</span><strong>${ivm.hp}/${ivm.maxHp}</strong></div>
               <div class="kol-ui-stat-cell"><span>Atak / Panc.</span><strong>${ivm.stats.atk} / ${ivm.stats.armor}</strong></div>
@@ -1402,28 +1348,12 @@
               <div class="kol-ui-stat-cell"><span>Głód</span><strong>${ivm.hungerPct}%</strong></div>
               <div class="kol-ui-stat-cell"><span>Zabójstwa</span><strong>${ivm.lifetime.kills}</strong></div>
             </div>
-
-            ${ivm.contract ? `<div style="font-size:11px;color:#fda4af;">Kontrakt najemnika: <strong>${formatSec(ivm.contract.remainingSec)}</strong> · Po fali: ${escHtml(ivm.contract.postWaveRoles.join(', '))}</div>` : ''}
-
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              ${ivm.actions.levelUpCost ? `
-                <button type="button" class="kol-ui-btn kol-ui-btn-gold" data-unit-act="levelup" data-uid="${escHtml(ivm.uid)}" ${!ivm.actions.canLevelUp ? 'disabled' : ''}>
-                  ${hudIconSvg('arrow-up', 13)} Ulepsz poz. (${escHtml(formatCostInline(ivm.actions.levelUpCost))})
-                </button>` : ''}
-              ${ivm.actions.nextTierName ? `
-                <button type="button" class="kol-ui-btn kol-ui-btn-emerald" data-unit-act="promote" data-uid="${escHtml(ivm.uid)}" ${!ivm.actions.canPromote ? 'disabled' : ''}>
-                  Awans: ${escHtml(ivm.actions.nextTierName)} (${escHtml(formatCostInline(ivm.actions.promoteCost))})
-                </button>` : ''}
-              ${ivm.contract ? `
-                <button type="button" class="kol-ui-btn kol-ui-btn-crimson" data-unit-act="extend-merc" data-uid="${escHtml(ivm.uid)}">
-                  Przedłuż kontrakt
-                </button>` : ''}
-              <select class="kol-ui-btn" data-unit-role="${escHtml(ivm.uid)}" ${isWave ? 'disabled' : ''} title="Zmień rolę mieszkańca">
-                ${roleOpts}
-              </select>
-              <select class="kol-ui-btn" data-unit-posture="${escHtml(ivm.uid)}" title="Postawa bojowa">
-                ${postureOpts}
-              </select>
+              ${ivm.actions.levelUpCost ? `<button type="button" class="kol-ui-btn kol-ui-btn-gold" data-unit-act="levelup" data-uid="${escHtml(ivm.uid)}" ${!ivm.actions.canLevelUp ? 'disabled' : ''}>${hudIconSvg('arrow-up', 13)} Ulepsz (${escHtml(formatCostInline(ivm.actions.levelUpCost))})</button>` : ''}
+              ${ivm.actions.nextTierName ? `<button type="button" class="kol-ui-btn kol-ui-btn-emerald" data-unit-act="promote" data-uid="${escHtml(ivm.uid)}" ${!ivm.actions.canPromote ? 'disabled' : ''}>Awans: ${escHtml(ivm.actions.nextTierName)}</button>` : ''}
+              ${ivm.contract ? `<button type="button" class="kol-ui-btn kol-ui-btn-crimson" data-unit-act="extend-merc" data-uid="${escHtml(ivm.uid)}">Przedłuż kontrakt</button>` : ''}
+              <select class="kol-ui-btn" data-unit-role="${escHtml(ivm.uid)}" ${isWave ? 'disabled' : ''}>${roleOpts}</select>
+              <select class="kol-ui-btn" data-unit-posture="${escHtml(ivm.uid)}">${postureOpts}</select>
               ${skinSelect}
               <button type="button" class="kol-ui-btn" data-unit-act="focus" data-uid="${escHtml(ivm.uid)}">Pokaż</button>
             </div>
@@ -1470,10 +1400,7 @@
       }).join('');
 
       return `
-        <div class="kol-ui-dock-header">
-          ${modeTabs}
-          <div style="font-size:11.5px;color:#94a3b8;">Kliknij ludzika na mapie lub liście · Możesz też łapać ich myszką (tryb Chwyć)</div>
-        </div>
+        <div class="kol-ui-dock-header">${modeTabs}</div>
         <div class="kol-ui-inspector-wrap">
           ${inspectorHtml}
           <div class="kol-ui-cards-strip">${rosterHtml}</div>
@@ -1481,7 +1408,6 @@
       `;
     }
 
-    // --- TRYB 3: KONTEKSTOWY TRYB WALKI I NAJEMNICY ---
     const mercs = uMod.listUnits({ onlyMercenaries: true });
     const aiSnap = aiMod ? aiMod.getAiKnowledgeSnapshot(session.ai) : { learningPct: 0, topAdaptations: [] };
     const topAiTxt = aiSnap.topAdaptations.length
@@ -1508,7 +1434,7 @@
       <div class="kol-ui-dock-header">
         ${modeTabs}
         <div style="font-size:12px;color:#fca5a5;">
-          ${isWave ? 'Budowanie zablokowane na czas fali — wezwij najemników lub przestaw postawy obrońców.' : 'Możesz nająć najemników awaryjnie w trakcie fali albo zawczasu przed atakiem.'}
+          ${isWave ? 'Budowanie zablokowane na czas fali — wezwij najemników.' : 'Możesz nająć najemników awaryjnie w trakcie fali albo przed atakiem.'}
         </div>
       </div>
       <div style="font-size:11.5px;color:#cbd5e1;">
@@ -1519,23 +1445,16 @@
   }
 
   // -------------------------------------------------------------------------
-  // [09] GŁÓWNA INSTANCJA GRY, PĘTLA CZASU RZECZYWISTEGO I INTEGRACJA TUTORIALU
+  // [09] GŁÓWNA INSTANCJA GRY (DOPASOWANA DO ctx Z engine.js)
   // -------------------------------------------------------------------------
-  function createColonyGameInstance(container, engineCtx = {}) {
+  function createColonyGameInstance(engineCtx, initialSavedData) {
     ensureHudStyles();
 
-    const cleanups = [];
-    const registerCleanup = (fn) => {
-      cleanups.push(fn);
-      if (engineCtx && typeof engineCtx.addCleanup === 'function') {
-        engineCtx.addCleanup(fn);
-      }
-    };
-
+    const hostContainer = (engineCtx && engineCtx.board) ? engineCtx.board : engineCtx;
     const shell = document.createElement('div');
     shell.className = 'kol-ui-shell';
-    container.innerHTML = '';
-    container.appendChild(shell);
+    hostContainer.innerHTML = '';
+    hostContainer.appendChild(shell);
 
     let destroyed = false;
     let rafId = 0;
@@ -1548,7 +1467,6 @@
     let activeSession = null;
     let prevWaveActive = false;
 
-    // Elementy DOM widoku rozgrywki
     let canvasEl = null;
     let topBarEl = null;
     let dockEl = null;
@@ -1570,7 +1488,11 @@
     };
 
     function showToast(msg, durationMs = 2600) {
-      if (!toastEl || !msg) return;
+      if (!msg) return;
+      if (engineCtx && typeof engineCtx.toast === 'function') {
+        engineCtx.toast(msg, 'info');
+      }
+      if (!toastEl) return;
       toastEl.textContent = String(msg);
       toastEl.classList.add('is-visible');
       if (toastTimer) window.clearTimeout(toastTimer);
@@ -1583,12 +1505,6 @@
       if (tutorialController && typeof tutorialController.notifyAction === 'function') {
         tutorialController.notifyAction(eventName, payload);
       }
-    }
-
-    function applyUiScale(settings) {
-      const scale = clampNum(settings && settings.uiScale, 0.85, 1.25, 1.0);
-      if (topBarEl) topBarEl.style.fontSize = `${Math.round(12 * scale)}px`;
-      if (dockEl) dockEl.style.transformOrigin = 'bottom center';
     }
 
     function stopGameLoop() {
@@ -1621,6 +1537,10 @@
       teardownGameplayDom();
       const menuMod = window.KoloniaMenu;
       const saveMod = window.KoloniaZapis;
+
+      if (engineCtx && typeof engineCtx.setSubbar === 'function') {
+        engineCtx.setSubbar(null);
+      }
 
       menuHandle = menuMod.mountMainMenu(shell, {
         initialView: initialView || menuMod.MENU_VIEWS.HOME,
@@ -1657,7 +1577,11 @@
         onSettingsChange(newSettings) {
           if (activeSession) activeSession.settings = newSettings;
         },
-        onExitToConsole: typeof engineCtx.onExit === 'function' ? engineCtx.onExit : null
+        onExitToConsole: () => {
+          if (window.MecepyGry && typeof window.MecepyGry.exitStage === 'function') {
+            window.MecepyGry.exitStage();
+          }
+        }
       });
     }
 
@@ -1732,7 +1656,7 @@
       refreshHudDom();
     }
 
-    function renderDefeatScreen(xpReport) {
+    function renderDefeatScreen(prReport) {
       if (defeatEl || !activeSession) return;
       const eco = activeSession.economy.progress;
       defeatEl = document.createElement('div');
@@ -1744,9 +1668,9 @@
             Odparte fale: <strong>${eco.wavesCleared}</strong> · Pokonani wrogowie: <strong>${eco.totalKills}</strong> · Zbudowane obiekty: <strong>${eco.totalBlocksBuilt}</strong>
           </p>
           <div style="padding:10px 12px;border-radius:8px;background:rgba(30,41,59,0.85);font-size:12.5px;color:#fde68a;">
-            ${xpReport && xpReport.xpGranted > 0
-              ? `Przyznano uczciwe XP konsoli: +${xpReport.xpGranted} XP (+${xpReport.prGranted} PR). ${escHtml(xpReport.note || '')}`
-              : escHtml((xpReport && xpReport.note) || 'Koniec wyprawy. Nowa gra zawsze resetuje pamięć adaptacyjnego AI wrogów.')}
+            ${prReport && prReport.prGranted > 0
+              ? `Przyznano uczciwe PR konsoli: +${prReport.prGranted} PR. ${escHtml(prReport.note || '')}`
+              : escHtml((prReport && prReport.note) || 'Koniec wyprawy. Nowa gra zawsze zeruje pamięć adaptacyjnego AI wrogów.')}
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
             <button type="button" class="kol-ui-btn" data-defeat-act="menu">Menu główne</button>
@@ -1770,6 +1694,13 @@
       topBarEl.innerHTML = buildTopBarHtml(activeSession);
       dockEl.innerHTML = buildDockHtml(activeSession);
       bindHudEvents();
+      if (engineCtx && typeof engineCtx.setScore === 'function') {
+        const metrics = window.KoloniaDLC
+          ? window.KoloniaDLC.computeKoloniaSessionMetrics(activeSession)
+          : { rawScore: 0, totalBlocksBuilt: 0 };
+        engineCtx.setScore(metrics.rawScore);
+        engineCtx.setMoves(metrics.totalBlocksBuilt);
+      }
     }
 
     function bindHudEvents() {
@@ -1782,7 +1713,6 @@
       const tutMod = window.KoloniaTutorial;
       const isWave = activeSession.defense.phase === obr.WAVE_PHASES.ACTIVE;
 
-      // Akcje górnego paska
       topBarEl.querySelectorAll('[data-hud-act]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const act = btn.getAttribute('data-hud-act');
@@ -1814,14 +1744,12 @@
               showToast('Jesteś już na poligonie tutorialu.');
               return;
             }
-            const preserved = activeSession;
-            launchTutorialMode(tutMod.TUTORIAL_MODES.IN_GAME_RETURN, preserved, preserved.settings);
+            launchTutorialMode(tutMod.TUTORIAL_MODES.IN_GAME_RETURN, activeSession, activeSession.settings);
           } else if (act === 'open-settings') {
             if (settingsModalHandle) return;
             settingsModalHandle = menuMod.openInGameSettingsModal(shell, activeSession.settings, {
               onSettingsChange(nextSettings) {
                 activeSession.settings = nextSettings;
-                applyUiScale(nextSettings);
               },
               onOpenTutorial() {
                 if (activeSession && !activeSession.isTutorialSandbox) {
@@ -1856,7 +1784,6 @@
         });
       });
 
-      // Przełącznik 3 głównych trybów UI: Budowanie / Interakcje / Walka
       dockEl.querySelectorAll('[data-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const nextMode = btn.getAttribute('data-mode');
@@ -1866,14 +1793,11 @@
           }
           activeSession.uiMode = nextMode;
           activeSession.uiState.mode = nextMode;
-          if (nextMode === UI_MODES.INTERACT) {
-            notifyTutorial(tutMod.TUTORIAL_EVENTS.UI_MODE_INTERACT);
-          }
+          if (nextMode === UI_MODES.INTERACT) notifyTutorial(tutMod.TUTORIAL_EVENTS.UI_MODE_INTERACT);
           refreshHudDom();
         });
       });
 
-      // Narzędzia i filtry Menu Budowania
       dockEl.querySelectorAll('[data-tool]').forEach((btn) => {
         btn.addEventListener('click', () => {
           activeSession.uiState.tool = btn.getAttribute('data-tool');
@@ -1908,14 +1832,12 @@
 
       dockEl.querySelectorAll('[data-recruit-unit]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const unitId = btn.getAttribute('data-recruit-unit');
-          const res = eco.enqueueTraining(activeSession.economy, unitId, isWave);
+          const res = eco.enqueueTraining(activeSession.economy, btn.getAttribute('data-recruit-unit'), isWave);
           showToast(res.ok ? 'Dodano jednostkę do kolejki szkolenia.' : res.reason);
           refreshHudDom();
         });
       });
 
-      // Akcje Menu Interakcji (wybór ludzika, ulepszenie, awans, rola, postawa, skórka, budynek)
       dockEl.querySelectorAll('[data-select-unit]').forEach((btn) => {
         btn.addEventListener('click', () => {
           activeSession.uiState.selectedUnitUid = btn.getAttribute('data-select-unit');
@@ -2008,16 +1930,14 @@
         });
       });
 
-      // Najemnicy w Trybie Walki
       dockEl.querySelectorAll('[data-hire-merc]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const mercId = btn.getAttribute('data-hire-merc');
           const res = obr.hireInterventionMercenary(
             activeSession.defense,
             activeSession.economy,
             activeSession.world,
             activeSession.units,
-            mercId
+            btn.getAttribute('data-hire-merc')
           );
           showToast(res.ok ? 'Najemnik ruszył na front!' : res.reason);
           if (res.ok) notifyTutorial(tutMod.TUTORIAL_EVENTS.MERCENARY_HIRED);
@@ -2054,7 +1974,6 @@
       shell.appendChild(toastEl);
       shell.appendChild(dockEl);
 
-      applyUiScale(session.settings);
       bindCanvasInputs(canvasEl);
       refreshHudDom();
 
@@ -2079,7 +1998,6 @@
         pointer.worldY = pos.worldY;
         pointer.inside = true;
 
-        // Prawy lub środkowy przycisk = płynne przesuwanie kamery
         if (e.button === 2 || e.button === 1) {
           pointer.panning = true;
           pointer.panLastX = e.clientX;
@@ -2094,17 +2012,9 @@
         const gx = Math.floor(pos.worldX);
         const gy = Math.floor(pos.worldY);
 
-        // 1. Tryb Interakcji lub narzędzie Chwyć/Wyrwij (People Playground)
         if (mode === UI_MODES.INTERACT || (mode === UI_MODES.BUILD && tool === BUILD_TOOLS.GRAB)) {
           if (!isWave) {
-            const grabRes = phys.beginPointerGrab(
-              activeSession.physics,
-              activeSession.world,
-              activeSession.units,
-              pos.worldX,
-              pos.worldY,
-              { isWaveActive: isWave }
-            );
+            const grabRes = phys.beginPointerGrab(activeSession.physics, activeSession.world, activeSession.units, pos.worldX, pos.worldY, { isWaveActive: isWave });
             if (grabRes.ok && grabRes.kind === 'unit') {
               activeSession.uiState.selectedUnitUid = grabRes.uid;
               activeSession.uiState.selectedStructureUid = null;
@@ -2115,7 +2025,6 @@
             }
             if (grabRes.ok) return;
           }
-          // Wybór obiektu / jednostki kliknięciem także w trakcie fali
           const picked = phys.pickTargetAt(activeSession.physics, activeSession.world, activeSession.units, pos.worldX, pos.worldY);
           if (picked && picked.kind === 'unit') {
             activeSession.uiState.selectedUnitUid = picked.uid;
@@ -2133,7 +2042,6 @@
           return;
         }
 
-        // 2. Tryb Budowania (blokowany podczas fali)
         if (mode === UI_MODES.BUILD) {
           if (isWave) {
             showToast('Budowanie i kopanie są zablokowane podczas aktywnej fali.');
@@ -2148,20 +2056,9 @@
           if (tool === BUILD_TOOLS.PLACE) {
             const bId = activeSession.uiState.selectedBlockId;
             const bDef = cat.getBlock(bId);
-            const res = eco.enqueueConstruction(
-              activeSession.economy,
-              activeSession.world,
-              bId,
-              gx,
-              gy,
-              activeSession.uiState.selectedOrientation || 0,
-              isWave
-            );
-            if (res.ok) {
-              notifyTutorial(tut.TUTORIAL_EVENTS.STRUCTURE_PLACED, { filter: bDef ? bDef.filter : null });
-            } else {
-              showToast(res.reason);
-            }
+            const res = eco.enqueueConstruction(activeSession.economy, activeSession.world, bId, gx, gy, activeSession.uiState.selectedOrientation || 0, isWave);
+            if (res.ok) notifyTutorial(tut.TUTORIAL_EVENTS.STRUCTURE_PLACED, { filter: bDef ? bDef.filter : null });
+            else showToast(res.reason);
             refreshHudDom();
             return;
           }
@@ -2178,7 +2075,7 @@
             const st = sw.getStructureAt(activeSession.world, gx, gy);
             if (st) {
               const res = obr.salvageStructure(activeSession.defense, activeSession.world, activeSession.economy, st.uid);
-              showToast(res.ok ? 'Rozebrano konstrukcję i odzyskano część surowców.' : res.reason);
+              showToast(res.ok ? 'Rozebrano konstrukcję.' : res.reason);
               refreshHudDom();
             }
           }
@@ -2194,10 +2091,8 @@
 
         if (pointer.panning) {
           const sens = clampNum(activeSession.settings && activeSession.settings.cameraSpeed, 0.5, 2.2, 1.0);
-          const dx = (e.clientX - pointer.panLastX) / activeSession.camera.zoom * sens;
-          const dy = (e.clientY - pointer.panLastY) / activeSession.camera.zoom * sens;
-          activeSession.camera.x -= dx;
-          activeSession.camera.y -= dy;
+          activeSession.camera.x -= (e.clientX - pointer.panLastX) / activeSession.camera.zoom * sens;
+          activeSession.camera.y -= (e.clientY - pointer.panLastY) / activeSession.camera.zoom * sens;
           pointer.panLastX = e.clientX;
           pointer.panLastY = e.clientY;
           clampCamera(canvas, activeSession);
@@ -2206,36 +2101,17 @@
         }
 
         if (activeSession.physics && activeSession.physics.pointer.isDown) {
-          const upd = phys.updatePointerGrab(
-            activeSession.physics,
-            activeSession.world,
-            activeSession.ai,
-            activeSession.defense,
-            pos.worldX,
-            pos.worldY,
-            0.016
-          );
-          if (upd.tornOut) {
-            notifyTutorial(tut.TUTORIAL_EVENTS.BLOCK_TORN_OUT);
-          }
+          const upd = phys.updatePointerGrab(activeSession.physics, activeSession.world, activeSession.ai, activeSession.defense, pos.worldX, pos.worldY, 0.016);
+          if (upd.tornOut) notifyTutorial(tut.TUTORIAL_EVENTS.BLOCK_TORN_OUT);
         }
       });
 
       const handlePointerUp = () => {
         if (!activeSession) return;
-        if (pointer.panning) {
-          pointer.panning = false;
-        }
+        pointer.panning = false;
         if (pointer.digDragging) {
           pointer.digDragging = false;
-          const res = sw.addDigOrderRect(
-            activeSession.world,
-            pointer.digStartX,
-            pointer.digStartY,
-            Math.floor(pointer.worldX),
-            Math.floor(pointer.worldY),
-            activeSession.defense.phase === obr.WAVE_PHASES.ACTIVE
-          );
+          const res = sw.addDigOrderRect(activeSession.world, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY), activeSession.defense.phase === obr.WAVE_PHASES.ACTIVE);
           if (res.ok && res.added > 0) {
             showToast(`Zlecono kopanie ${res.added} kafelków.`);
             notifyTutorial(tut.TUTORIAL_EVENTS.DIG_ORDERED);
@@ -2268,27 +2144,20 @@
       }, { passive: false });
     }
 
-    // Skróty klawiszowe (kamera WASD/Strzałki, R = obrót, 1/2/3 = tryby UI)
     const onKeyDown = (e) => {
       if (!activeSession || !canvasEl || settingsModalHandle) return;
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-
       const k = e.key.toLowerCase();
       keysDown.add(k);
 
       if (k === 'r' && activeSession.defense.phase !== 'active') {
         activeSession.uiState.selectedOrientation = activeSession.uiState.selectedOrientation === 180 ? 0 : 180;
         if (activeSession.uiState.selectedStructureUid) {
-          const res = window.KoloniaObrona.rotateStructure(
-            activeSession.defense,
-            activeSession.world,
-            activeSession.uiState.selectedStructureUid
-          );
+          const res = window.KoloniaObrona.rotateStructure(activeSession.defense, activeSession.world, activeSession.uiState.selectedStructureUid);
           if (res.ok) notifyTutorial(window.KoloniaTutorial.TUTORIAL_EVENTS.STRUCTURE_ROTATED);
         } else {
           notifyTutorial(window.KoloniaTutorial.TUTORIAL_EVENTS.STRUCTURE_ROTATED);
-          showToast(`Obrót stawiania: ${activeSession.uiState.selectedOrientation === 180 ? 'Lewo' : 'Prawo'}.`);
         }
       } else if (k === '1' && activeSession.defense.phase !== 'active') {
         activeSession.uiMode = UI_MODES.BUILD;
@@ -2312,16 +2181,24 @@
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    registerCleanup(() => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    });
+    if (engineCtx && typeof engineCtx.addCleanup === 'function') {
+      engineCtx.addCleanup(() => {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+      });
+    }
 
-    // Główna pętla czasu rzeczywistego (realtime — bez pauzy taktycznej)
     function mainLoop(nowMs) {
       if (destroyed || !activeSession || !canvasEl) return;
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
       lastFrameMs = nowMs;
+
+      const pausedByEngine = Boolean(window.GameEngine && window.GameEngine.Stage && window.GameEngine.Stage.isPaused());
+      if (pausedByEngine) {
+        renderWorldCanvas(canvasEl, activeSession, pointer);
+        rafId = window.requestAnimationFrame(mainLoop);
+        return;
+      }
 
       const ecoMod = window.KoloniaEkonomia;
       const obrMod = window.KoloniaObrona;
@@ -2331,7 +2208,6 @@
       const saveMod = window.KoloniaZapis;
       const tutMod = window.KoloniaTutorial;
 
-      // 1. Płynny ruch kamery z klawiatury
       const camSpd = 460 * clampNum(activeSession.settings && activeSession.settings.cameraSpeed, 0.5, 2.2, 1.0) / activeSession.camera.zoom;
       let camMoved = false;
       if (keysDown.has('a') || keysDown.has('arrowleft'))  { activeSession.camera.x -= camSpd * dt; camMoved = true; }
@@ -2346,7 +2222,6 @@
       const isWaveActive = activeSession.defense.phase === obrMod.WAVE_PHASES.ACTIVE;
       const prevLooseCount = activeSession.physics ? activeSession.physics.looseBlocks.size : 0;
 
-      // 2. Automatyczne przełączenie paska UI w Tryb Walki po starcie fali
       if (isWaveActive && !prevWaveActive) {
         prevWaveActive = true;
         activeSession.uiMode = UI_MODES.COMBAT;
@@ -2358,18 +2233,13 @@
         refreshHudDom();
       }
 
-      // 3. Ekonomia, kolejki budowy/kopania/szkolenia i przyrost naturalny
-      const prodRes = ecoMod.tickEconomyProduction(activeSession.economy, activeSession.world, activeSession.units, dt, {
-        isWaveActive
-      });
+      const prodRes = ecoMod.tickEconomyProduction(activeSession.economy, activeSession.world, activeSession.units, dt, { isWaveActive });
       if (prodRes.bornUnits && prodRes.bornUnits.length > 0) {
         prodRes.bornUnits.forEach((u) => activeSession.units.push(u));
-        showToast(`Nowy osadnik dołączył do kolonii!`);
+        showToast('Nowy osadnik dołączył do kolonii!');
       }
 
-      const qRes = ecoMod.tickQueues(activeSession.economy, activeSession.world, activeSession.units, dt, {
-        isWaveActive
-      });
+      const qRes = ecoMod.tickQueues(activeSession.economy, activeSession.world, activeSession.units, dt, { isWaveActive });
       if (qRes.trainedUnits && qRes.trainedUnits.length > 0) {
         qRes.trainedUnits.forEach((u) => activeSession.units.push(u));
       }
@@ -2377,22 +2247,20 @@
         notifyTutorial(tutMod.TUTORIAL_EVENTS.FOG_REVEALED);
       }
 
-      // 4. Obrona, fale, wieże, pułapki i raportowanie uczciwego XP po fali
       obrMod.tickDefenseSystems(activeSession.defense, activeSession.world, activeSession.economy, activeSession.units, dt, {
         aiKnowledge: aiMod.getAiKnowledgeSnapshot(activeSession.ai),
         rng: () => activeSession.rng.next(),
         onWaveEnded(telemetry, playerWon) {
           aiMod.recordWaveOutcomeAndLearn(activeSession.ai, activeSession.world, telemetry, playerWon);
-          const hasDamage = activeSession.defense.repairAllAvailable;
-          notifyTutorial(tutMod.TUTORIAL_EVENTS.WAVE_WON, { hasDamageToRepair: hasDamage });
+          notifyTutorial(tutMod.TUTORIAL_EVENTS.WAVE_WON, { hasDamageToRepair: activeSession.defense.repairAllAvailable });
 
           if (!activeSession.isTutorialSandbox && dlcMod) {
             const deltaSec = activeSession.sessionStats.xpDeltaPlaySec || 0;
-            const xpRes = dlcMod.reportKoloniaProgress(activeSession, deltaSec, { waveJustCleared: true });
+            const prRes = dlcMod.reportKoloniaProgress(activeSession, deltaSec, { waveJustCleared: true });
             activeSession.sessionStats.xpDeltaPlaySec = 0;
             dlcMod.syncDlcToEconomy(activeSession.economy);
-            if (xpRes.xpGranted > 0) {
-              showToast(`Fala odparta! +${xpRes.xpGranted} XP konsoli.`);
+            if (prRes.prGranted > 0) {
+              showToast(`Fala odparta! +${prRes.prGranted} PR konsoli.`);
             }
           }
           if (!activeSession.isTutorialSandbox && saveMod) {
@@ -2402,36 +2270,33 @@
         },
         onDefeat(telemetry) {
           aiMod.recordWaveOutcomeAndLearn(activeSession.ai, activeSession.world, telemetry, false);
-          let xpRes = null;
+          let prRes = null;
           if (!activeSession.isTutorialSandbox && dlcMod) {
-            xpRes = dlcMod.reportKoloniaProgress(activeSession, activeSession.sessionStats.xpDeltaPlaySec || 0);
+            prRes = dlcMod.reportKoloniaProgress(activeSession, activeSession.sessionStats.xpDeltaPlaySec || 0, { sessionEnded: true });
             activeSession.sessionStats.xpDeltaPlaySec = 0;
           }
-          renderDefeatScreen(xpRes);
+          renderDefeatScreen(prRes);
         }
       });
 
-      // 5. AI wrogów (wielotorowe) i jednostek własnych
       aiMod.tickEnemiesAI(activeSession.ai, activeSession.world, activeSession.defense, activeSession.economy, activeSession.units, dt, {
         onDefeat(telemetry) {
           aiMod.recordWaveOutcomeAndLearn(activeSession.ai, activeSession.world, telemetry, false);
-          let xpRes = null;
+          let prRes = null;
           if (!activeSession.isTutorialSandbox && dlcMod) {
-            xpRes = dlcMod.reportKoloniaProgress(activeSession, activeSession.sessionStats.xpDeltaPlaySec || 0);
+            prRes = dlcMod.reportKoloniaProgress(activeSession, activeSession.sessionStats.xpDeltaPlaySec || 0, { sessionEnded: true });
             activeSession.sessionStats.xpDeltaPlaySec = 0;
           }
-          renderDefeatScreen(xpRes);
+          renderDefeatScreen(prRes);
         }
       });
       aiMod.tickUnitsAI(activeSession.ai, activeSession.world, activeSession.defense, activeSession.economy, activeSession.units, dt);
 
-      // 6. Fizyka chwytu (People Playground) i wykrywanie dokowania dla tutorialu
       physMod.tickPhysics(activeSession.physics, activeSession.world, activeSession.ai, activeSession.defense, activeSession.units, dt);
       if (prevLooseCount > 0 && activeSession.physics.looseBlocks.size < prevLooseCount) {
         notifyTutorial(tutMod.TUTORIAL_EVENTS.BLOCK_SNAPPED);
       }
 
-      // 7. Licznik czasu do anty-exploitowego XP oraz okresowy autozapis (co 45s)
       if (!activeSession.isTutorialSandbox && activeSession.sessionStats) {
         activeSession.sessionStats.xpDeltaPlaySec += dt;
         activeSession.sessionStats.lastAutosaveSec += dt;
@@ -2441,7 +2306,6 @@
         }
       }
 
-      // 8. Rysowanie klatki Canvas + lekkie odświeżanie HUD (2x/s, bez zrywania focusu)
       renderWorldCanvas(canvasEl, activeSession, pointer);
       hudThrottleSec += dt;
       if (hudThrottleSec >= 0.5) {
@@ -2455,7 +2319,6 @@
       rafId = window.requestAnimationFrame(mainLoop);
     }
 
-    // Ekran ładowania 12 modułów -> wejście do niezależnego menu tytułowego
     const loader = document.createElement('div');
     loader.className = 'kol-ui-loader';
     loader.innerHTML = `<div style="font-weight:700;color:#fbbf24;">${GAME_TITLE}</div><div data-load-txt>Ładowanie modułów kolonii...</div>`;
@@ -2469,7 +2332,7 @@
       openMainMenuView();
     }).catch((err) => {
       if (destroyed) return;
-      loader.innerHTML = `<div style="color:#fca5a5;font-weight:700;">Błąd ładowania modułów gry</div><div style="font-size:12.5px;color:#cbd5e1;">${escHtml(err && err.message ? err.message : 'Sprawdź obecność plików gra-kolonia-*.js w katalogu Gry/')}</div>`;
+      loader.innerHTML = `<div style="color:#fca5a5;font-weight:700;">Błąd ładowania modułów gry</div><div style="font-size:12.5px;color:#cbd5e1;">${escHtml(err && err.message ? err.message : 'Sprawdź obecność plików gra-kolonia-*.js obok index.html')}</div>`;
     });
 
     function destroy() {
@@ -2483,10 +2346,6 @@
         menuHandle = null;
       }
       teardownGameplayDom();
-      cleanups.forEach((fn) => {
-        try { fn(); } catch (_err) {}
-      });
-      cleanups.length = 0;
       if (shell.parentNode) shell.parentNode.removeChild(shell);
     }
 
@@ -2502,31 +2361,34 @@
   // [10] REJESTRACJA W GameEngine v2.0 I EKSPORT window.KoloniaGra
   // -------------------------------------------------------------------------
   const gameDescriptor = {
+    _instance: null,
     id: GAME_ID,
     name: GAME_TITLE,
     title: GAME_TITLE,
-    category: 'Strategia / Obrona',
+    category: 'Strategiczne',
     version: '1.0.0',
-    mount(container, ctx) {
-      return createColonyGameInstance(container, ctx || {});
+    mount(ctx, savedData) {
+      if (ctx && typeof ctx.setHudConfig === 'function') {
+        ctx.setHudConfig({ showScore: true, showTime: true, showMoves: true, showBest: true });
+      }
+      if (ctx && ctx.input && typeof ctx.input.showTouchPad === 'function') {
+        ctx.input.showTouchPad(false);
+      }
+      if (ctx && typeof ctx.setUndoAvailable === 'function') ctx.setUndoAvailable(false);
+      if (ctx && typeof ctx.setHintAvailable === 'function') ctx.setHintAvailable(false);
+      this._instance = createColonyGameInstance(ctx, savedData);
+      return this._instance;
     },
-    init(container, ctx) {
-      return createColonyGameInstance(container, ctx || {});
+    unmount() {
+      if (this._instance && typeof this._instance.unmount === 'function') {
+        this._instance.unmount();
+      }
+      this._instance = null;
     }
   };
 
   if (window.GameEngine && typeof window.GameEngine.register === 'function') {
-    try {
-      if (window.GameEngine.register.length >= 2) {
-        window.GameEngine.register(GAME_ID, gameDescriptor);
-      } else {
-        window.GameEngine.register(gameDescriptor);
-      }
-    } catch (_err) {
-      try {
-        window.GameEngine.register(gameDescriptor);
-      } catch (_err2) {}
-    }
+    window.GameEngine.register(GAME_ID, gameDescriptor);
   }
 
   window.KoloniaGra = Object.freeze({
