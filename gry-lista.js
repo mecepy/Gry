@@ -67,7 +67,7 @@
     {
       id: 'pasjans',
       nazwa: 'Pasjans — Kolekcja 6 w 1',
-      opis: 'Klondike (1/3 karty), Pająk (1/2/4 kolory), FreeCell, TriPeaks, Piramida oraz autorski tryb MECEPY INFINITE z pomocą AI i Rozdaniem Dnia.',
+      opis: 'Akademia Pasjansa (6 lekcji na żywo), Klondike (1/3 karty), Pająk (1/2/4 kolory), FreeCell, TriPeaks, Piramida oraz MECEPY INFINITE z pomocą AI i Rozdaniem Dnia.',
       kategoria: 'karciane',
       trudnosc: 2,
       czas: '3-15 min',
@@ -77,13 +77,13 @@
       typ: 'module',
       rekordTryb: 'high',
       aktywna: true,
-      tagi: ['karty', 'solitaire', 'klondike', 'pajak', 'spider', 'freecell', 'tripeaks', 'piramida', 'infinite', 'klasyk', 'talia'],
-      sterowanie: 'Przeciągaj karty lub całe stosy (Drag & Drop) albo kliknij kartę, aby automatycznie przeniosła się na najlepsze miejsce. Klawisz H uruchamia Pomoc AI (auto-ruch), Ctrl+Z cofa ruch.',
+      tagi: ['karty', 'solitaire', 'akademia', 'tutorial', 'nauka', 'klondike', 'pajak', 'spider', 'freecell', 'tripeaks', 'piramida', 'infinite', 'klasyk', 'talia'],
+      sterowanie: 'Przeciągaj karty lub całe stosy (Drag & Drop) albo kliknij kartę, aby automatycznie przeniosła się na najlepsze miejsce. Klawisz H uruchamia Pomoc AI (auto-ruch), Ctrl+Z cofa ruch. W Akademii najechanie na kartę wyjaśnia jej rolę.',
       zasady: [
-        'Przed rozpoczęciem partii wybierz jedną z 6 wersji: Klondike, Pająk (Spider), FreeCell, TriPeaks, Piramida lub MECEPY INFINITE.',
+        'Skorzystaj z Akademii Pasjansa (6 interaktywnych lekcji na żywo), w której panel mentora pod stołem tłumaczy każdy krok dla Klondike, FreeCell, Pająka, TriPeaks, Piramidy i MECEPY INFINITE.',
+        'Przed rozpoczęciem gry wybierz jeden z 6 wariantów oraz tryb klasyczny lub Rozdanie Dnia (Seed).',
         'Przycisk Pomocy (ikona żarówki lub klawisz H) automatycznie przenosi najlepszą kartę na docelowe pole; w pasku stołu możesz przełączyć go na samo podświetlenie.',
-        'W trybie MECEPY INFINITE zdejmuj karty o +/-1 od stosu, poluj na Złote Karty, ładuj Dziką Kartę WILD i przechodź kolejne nieskończone fale z rosnącym mnożnikiem.',
-        'Pełny opis wszystkich 6 trybów, przycisków i punktacji znajdziesz pod przyciskiem Instrukcja wewnątrz gry.'
+        'W MECEPY INFINITE zdejmuj karty o +/-1 od stosu, poluj na Złote Karty, ładuj Dziką Kartę WILD i przechodź nieskończone fale z rosnącym mnożnikiem.'
       ]
     },
     {
