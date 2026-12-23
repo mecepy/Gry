@@ -9,8 +9,8 @@
              kontraktów najemników, obrony (fala, limity przesunięć, rejestr
              „Napraw wszystko”, Tron Króla), pamięci Adaptacyjnego AI, stanów
              dokowania fizyki chwytu, stanu PRNG oraz kamery/UI. Zawiera też
-             szybki autozapis w localStorage / Storage konsoli i podgląd
-             metadanych przed wczytaniem.
+             szybki autozapis w localStorage zsynchronizowany z sesją w
+             GameEngine.Storage konsoli.
    # ZALEŻNOŚCI: window.KoloniaSwiat, window.KoloniaEkonomia,
                  window.KoloniaObrona, window.KoloniaJednostki,
                  window.KoloniaAI, window.KoloniaFizykaChwyt;
@@ -22,7 +22,7 @@
      - [04] Walidacja, migracja schematu i podgląd metadanych zapisu
      - [05] Pełne odtwarzanie i uzgadnianie sesji gry (restoreFromPayload)
      - [06] Eksport do pliku .json (pobieranie) oraz import z pliku / tekstu
-     - [07] Lokalny autozapis / szybki slot (localStorage / Storage konsoli)
+     - [07] Lokalny autozapis i synchronizacja sesji z GameEngine.Storage
      - [08] Raport diagnostyczny i skrót informacji o zapisie pod UI
      - [09] Publiczne API modułu window.KoloniaZapis
    ========================================================================== */
@@ -30,6 +30,7 @@
   'use strict';
 
   const NAMESPACE = 'KoloniaZapis';
+  const GAME_ID = 'kolonia';
   const FORMAT_SIGNATURE = 'MECEPY_KOLONIA_KROLA_SAVE';
   const SAVE_SCHEMA_VERSION = 1;
   const MIN_SUPPORTED_VERSION = 1;
@@ -85,10 +86,6 @@
     }
   }
 
-  /**
-   * Deterministyczna suma kontrolna FNV-1a (32-bit hex) dla wykrywania
-   * uszkodzonych lub obciętych plików zapisu .json.
-   */
   function computeChecksum(dataObj) {
     let serialized = '';
     try {
@@ -123,15 +120,9 @@
   }
 
   function captureRngState(session) {
-    const out = {
-      localPrng: null,
-      engineRng: null
-    };
+    const out = { localPrng: null };
     if (session && session.rng && typeof session.rng.getState === 'function') {
       try { out.localPrng = session.rng.getState(); } catch (_err) {}
-    }
-    if (window.GameEngine && window.GameEngine.RNG && typeof window.GameEngine.RNG.getState === 'function') {
-      try { out.engineRng = window.GameEngine.RNG.getState(); } catch (_err) {}
     }
     return out;
   }
@@ -141,18 +132,11 @@
     if (rngSnap.localPrng != null && session && session.rng && typeof session.rng.setState === 'function') {
       try { session.rng.setState(rngSnap.localPrng); } catch (_err) {}
     }
-    if (rngSnap.engineRng != null && window.GameEngine && window.GameEngine.RNG && typeof window.GameEngine.RNG.setState === 'function') {
-      try { window.GameEngine.RNG.setState(rngSnap.engineRng); } catch (_err) {}
-    }
   }
 
   // -------------------------------------------------------------------------
   // [03] BUDOWANIE PEŁNEGO PAKIETU ZAPISU (createSavePayload)
   // -------------------------------------------------------------------------
-  /**
-   * Pakuje cały bieżący stan rozgrywki w jednolity, samowystarczalny obiekt
-   * gotowy do zapisu w pliku .json, localStorage lub jako migawka tutorialu.
-   */
   function createSavePayload(session, options = {}) {
     if (!session || typeof session !== 'object') {
       throw new Error(`[${NAMESPACE}] Brak obiektu sesji gry do serializacji.`);
@@ -215,7 +199,6 @@
       : null;
 
     const rngData = captureRngState(session);
-
     const activeMercs = unitsData.filter((u) => u.contractRemainingSec !== null && u.contractRemainingSec > 0).length;
 
     const meta = {
@@ -254,8 +237,8 @@
       settings: settingsData,
       sessionStats: safeClone(session.sessionStats || {
         sessionStartedAt: Date.now(),
-        totalScore: 0,
-        xpAwardedSoFar: 0
+        xpDeltaPlaySec: 0,
+        lastAutosaveSec: 0
       })
     };
 
@@ -278,7 +261,6 @@
     const copy = safeClone(raw);
     if (!copy) return raw;
 
-    // Przygotowane miejsce pod przyszłe migracje schematu (v1 -> v2 itd.)
     const ver = Number(copy.schemaVersion) || 1;
     if (ver === 1) {
       if (copy.data && !copy.data.physics) {
@@ -420,11 +402,6 @@
   // -------------------------------------------------------------------------
   // [05] PEŁNE ODTWARZANIE I UZGADNIANIE SESJI GRY (restoreFromPayload)
   // -------------------------------------------------------------------------
-  /**
-   * Odtwarza kompletny stan gry z obiektu lub tekstu JSON, przywraca pamięć
-   * Adaptacyjnego AI, kontrakty najemników, luźne bloki w trakcie dokowania,
-   * stan PRNG oraz uzgadnia wszystkie powiązania (łóżka, magazyny, mgłę, FlowField).
-   */
   function restoreFromPayload(rawInput, options = {}) {
     const check = validateSavePayload(rawInput, options);
     if (!check.ok) {
@@ -451,16 +428,10 @@
     const d = payload.data;
 
     try {
-      // 1. Świat: seed, delty terenu, mgła odkrycia RLE, zlecenia kopania, struktury i ich HP
       const world = sw.deserializeWorld(d.world);
-
-      // 2. Ekonomia: surowce, waluta, kolejki budowy/szkolenia, odblokowania, klucze DLC
       const economy = ecoMod.deserializeEconomy(d.economy);
-
-      // 3. Obrona: faza, numer fali, zegar, losowy limit przesunięć, Tron Króla, zniszczenia do „Napraw wszystko”, wrogowie
       const defense = obrMod.deserializeDefense(d.defense);
 
-      // 4. Jednostki kolonii i najemnicy z aktywnymi kontraktami
       const waterEnabled = world.config ? world.config.waterEnabled !== false : true;
       const isWaveActive = defense.phase === obrMod.WAVE_PHASES.ACTIVE;
       const units = Array.isArray(d.units)
@@ -469,20 +440,16 @@
             .filter(Boolean)
         : [];
 
-      // 5. Pamięć Adaptacyjnego AI i aktywne drabiny/kładki wroga
       const ai = aiMod
         ? (d.ai ? aiMod.deserializeAiState(d.ai) : aiMod.createAiState())
         : null;
 
-      // 6. Fizyka chwytu i luźne bloki w trakcie dokowania do siatki
       const physics = physMod
         ? (d.physics ? physMod.deserializePhysicsState(d.physics) : physMod.createPhysicsState())
         : null;
 
-      // 7. Deterministyczny PRNG sesji
       const rng = sw.createPrng(world.config.seedInt);
 
-      // 8. Kamera, tryb interfejsu i ustawienia
       const camera = {
         x: clampNum(d.camera && d.camera.x, -2000, 30000, DEFAULT_CAMERA.x),
         y: clampNum(d.camera && d.camera.y, -2000, 20000, DEFAULT_CAMERA.y),
@@ -509,15 +476,13 @@
         settings,
         sessionStats: safeClone(d.sessionStats) || {
           sessionStartedAt: Date.now(),
-          totalScore: 0,
-          xpAwardedSoFar: 0
+          xpDeltaPlaySec: 0,
+          lastAutosaveSec: 0
         }
       };
 
-      // Przywrócenie stanu PRNG
       applyRngState(session, d.rng);
 
-      // Uzgodnienie powiązań pochodnych po wczytaniu (magazyny, łóżka, widoczność, FlowField)
       ecoMod.computeStorageCapacities(economy, world);
       ecoMod.reconcileHousingAndAssignments(economy, world, units);
       ecoMod.evaluateProgressionUnlocks(economy);
@@ -558,9 +523,6 @@
     return { payload, text, bytes: text.length };
   }
 
-  /**
-   * Generuje plik .json z pełnym stanem gry i uruchamia jego pobranie w przeglądarce.
-   */
   function exportToFile(session, options = {}) {
     try {
       const { payload, text, bytes } = serializeToJsonText(session, options);
@@ -579,6 +541,10 @@
         if (a.parentNode) a.parentNode.removeChild(a);
         URL.revokeObjectURL(url);
       }, 1500);
+
+      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.recordMetaEvent === 'function') {
+        window.GameEngine.Storage.recordMetaEvent('jsonExport');
+      }
 
       return {
         ok: true,
@@ -619,7 +585,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // [07] LOKALNY AUTOZAPIS / SZYBKI SLOT (localStorage / STORAGE KONSOLI)
+  // [07] LOKALNY AUTOZAPIS I SYNCHRONIZACJA SESJI Z GameEngine.Storage
   // -------------------------------------------------------------------------
   function saveQuickAuto(session, options = {}) {
     if (!session || session.isTutorialSandbox) {
@@ -635,10 +601,18 @@
         return { ok: false, code: ERROR_CODES.FILE_TOO_LARGE, reason: 'Stan przekracza limit szybkiego autozapisu — użyj eksportu do pliku .json.' };
       }
 
-      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.set === 'function') {
-        window.GameEngine.Storage.set(AUTOSAVE_STORAGE_KEY, payload);
-      } else {
-        window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, text);
+      window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, text);
+
+      // Zsynchronizuj także z paskiem „Wznów przerwaną partię” konsoli MECEPY GRY
+      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.saveSession === 'function') {
+        const m = payload.meta;
+        window.GameEngine.Storage.saveSession(GAME_ID, {
+          score: window.KoloniaDLC ? window.KoloniaDLC.computeKoloniaSessionMetrics(session).rawScore : m.crowns,
+          moves: m.structuresCount,
+          timeSec: m.playTimeSec,
+          summary: `Fala ${m.waveNumber} · Ludność: ${m.population} · Korony: ${m.crowns}`,
+          data: { autosaveKey: AUTOSAVE_STORAGE_KEY, savedAt: m.savedAt }
+        });
       }
 
       return { ok: true, bytes, meta: payload.meta };
@@ -649,10 +623,6 @@
 
   function readQuickAutoRaw() {
     try {
-      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.get === 'function') {
-        const fromEngine = window.GameEngine.Storage.get(AUTOSAVE_STORAGE_KEY, null);
-        if (fromEngine) return fromEngine;
-      }
       const raw = window.localStorage.getItem(AUTOSAVE_STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (_err) {
@@ -682,10 +652,10 @@
 
   function clearQuickAuto() {
     try {
-      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.remove === 'function') {
-        window.GameEngine.Storage.remove(AUTOSAVE_STORAGE_KEY);
-      }
       window.localStorage.removeItem(AUTOSAVE_STORAGE_KEY);
+      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.clearSession === 'function') {
+        window.GameEngine.Storage.clearSession(GAME_ID);
+      }
       return true;
     } catch (_err) {
       return false;
