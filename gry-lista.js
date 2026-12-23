@@ -4,8 +4,8 @@
    w głównym katalogu obok index.html. Zero podfolderów, zero emoji.
 
    JAK DODAĆ NOWĄ GRĘ (2 KROKI):
-   1. Wrzuć plik gry do głównego katalogu, np. "gra-saper.js".
-      W środku pliku zarejestruj grę: GameEngine.register('saper', { ... }).
+   1. Wrzuć plik gry do głównego katalogu, np. "gra-2048.js".
+      W środku pliku zarejestruj grę: GameEngine.register('2048', { ... }).
    2. Dodaj (lub odkomentuj) wpis w tablicy window.GRY_LISTA poniżej.
 
    UWAGA: Końcowy kafelek "Kolejna gra w przygotowaniu" generuje się
@@ -85,32 +85,32 @@
         'W trybie MECEPY INFINITE zdejmuj karty o +/-1 od stosu, poluj na Złote Karty, ładuj Dziką Kartę WILD i przechodź kolejne nieskończone fale z rosnącym mnożnikiem.',
         'Pełny opis wszystkich 6 trybów, przycisków i punktacji znajdziesz pod przyciskiem Instrukcja wewnątrz gry.'
       ]
-    }
-
-    /* === GOTOWE SZABLONY POD KOLEJNE GRY (odkomentuj po dodaniu pliku gra-*.js) ===
-    ,
+    },
     {
       id: 'saper',
-      nazwa: 'Saper',
-      opis: 'Odkryj wszystkie bezpieczne pola na planszy i oznacz ukryte miny na podstawie liczb.',
+      nazwa: 'Saper — Edycja Taktyczna',
+      opis: 'Tutorial (Akademia), Klasyczny (+Własny), Czysta Logika (No-Guess), Saper Hex, Kostka 3D (6 kolorowych ścianek) oraz MECEPY SEKTOR ze sklepem 12 gadżetów.',
       kategoria: 'logiczne',
       trudnosc: 2,
-      czas: '2-8 min',
+      czas: '2-15 min',
       ilustracja: 'minesweeper',
       kolor: '#38bdf8',
       plik: 'gra-saper.js',
       typ: 'module',
-      rekordTryb: 'time',
+      rekordTryb: 'high',
       aktywna: true,
-      tagi: ['miny', 'siatka', 'dedukcja', 'klasyk', 'czas'],
-      sterowanie: 'Lewy klik odkrywa pole. Prawy klik lub przytrzymanie palcem na telefonie stawia flagę.',
+      tagi: ['miny', 'siatka', 'dedukcja', 'klasyk', 'noguess', 'hex', 'kostka', '3d', 'szescian', 'sektor', 'gadzety', 'tutorial', 'akademia'],
+      sterowanie: 'PC: lewy klik odkrywa, prawy stawia flagę, klik na odkrytej liczbie wykonuje Chording. Kostka 3D: WASD lub strzałki obracają ścianki. Telefon: przełącznik Odkryj / Flaga lub długie przytrzymanie. Klawisze: F (Flaga), H (Pomoc AI), Ctrl+Z (Cofnij).',
       zasady: [
-        'Pierwszy ruch na planszy jest zawsze bezpieczny.',
-        'Liczba na odkrytym polu informuje, ile min znajduje się na 8 sąsiadujących polach.',
-        'Oznacz podejrzane pola flagami, aby uniknąć przypadkowego kliknięcia.',
-        'Wygrywasz po odkryciu wszystkich pól, na których nie ma min.'
+        'Wybierz jeden z 6 trybów: Tutorial (Akademia Sapera), Klasyczny (+konfigurator Własny), Czysta Logika (No-Guess), Saper Hex, Kostka 3D lub MECEPY SEKTOR.',
+        'Pierwszy ruch zawsze otwiera bezpieczną strefę. Liczba na polu pokazuje sumę min u sąsiadów (w Kostce 3D również za krawędzią na sąsiedniej ściance).',
+        'W MECEPY SEKTOR zdobywasz punkty za odkrywanie czystego terenu i kupujesz za nie 12 jednorazowych gadżetów taktycznych w Sklepie.',
+        'Pełną ściągawkę ze wzorców logicznych (1-1, 1-2-1, 1-2-2-1) oraz opisy wszystkich 12 gadżetów znajdziesz pod przyciskiem Instrukcja.'
       ]
-    },
+    }
+
+    /* === GOTOWE SZABLONY POD KOLEJNE GRY (odkomentuj po dodaniu pliku gra-*.js) ===
+    ,
     {
       id: '2048',
       nazwa: '2048',
