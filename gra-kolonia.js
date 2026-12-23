@@ -1447,10 +1447,24 @@
   // -------------------------------------------------------------------------
   // [09] GŁÓWNA INSTANCJA GRY (DOPASOWANA DO ctx Z engine.js)
   // -------------------------------------------------------------------------
+  function resolveHostContainer(engineCtx) {
+    if (engineCtx && engineCtx.board && typeof engineCtx.board.appendChild === 'function') {
+      return engineCtx.board;
+    }
+    if (engineCtx && typeof engineCtx.appendChild === 'function') {
+      return engineCtx;
+    }
+    const fallback = document.getElementById('stageBoard');
+    if (fallback && typeof fallback.appendChild === 'function') {
+      return fallback;
+    }
+    throw new Error('Brak poprawnego kontenera DOM (#stageBoard / ctx.board) dla gry Kolonia Króla.');
+  }
+
   function createColonyGameInstance(engineCtx, initialSavedData) {
     ensureHudStyles();
 
-    const hostContainer = (engineCtx && engineCtx.board) ? engineCtx.board : engineCtx;
+    const hostContainer = resolveHostContainer(engineCtx);
     const shell = document.createElement('div');
     shell.className = 'kol-ui-shell';
     hostContainer.innerHTML = '';
@@ -1542,14 +1556,16 @@
         engineCtx.setSubbar(null);
       }
 
+      const hasQuick = Boolean(saveMod && typeof saveMod.hasQuickAuto === 'function' && saveMod.hasQuickAuto());
+
       menuHandle = menuMod.mountMainMenu(shell, {
         initialView: initialView || menuMod.MENU_VIEWS.HOME,
-        hasActiveSession: Boolean(activeSession && !activeSession.isTutorialSandbox) || Boolean(saveMod && saveMod.hasQuickAuto()),
+        hasActiveSession: Boolean(activeSession && !activeSession.isTutorialSandbox) || hasQuick,
         onContinueGame(settings) {
           if (activeSession && !activeSession.isTutorialSandbox) {
             activeSession.settings = settings;
             enterGameplayView(activeSession);
-          } else if (saveMod && saveMod.hasQuickAuto()) {
+          } else if (hasQuick) {
             const res = saveMod.loadQuickAuto();
             if (res.ok && res.session) {
               res.session.settings = settings;
