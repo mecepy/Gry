@@ -1,8 +1,8 @@
 /* ==========================================================================
    MECEPY GRY — Główny Kontroler Konsoli (app.js)
    Biblioteka kartridży, dynamiczny loader gra-*.js (GitHub Pages + file://),
-   wznawianie partii, ruletka, statystyki/odznaki, backup JSON, diagnostyka
-   oraz Deep Theme Bridge z ../motywy.js (z ukrytym selektorem motywów).
+   wznawianie partii, ruletka, system 28 rang (rangi.js), 104 odznaki z tajnymi
+   osiągnięciami (odznaki.js), backup JSON, diagnostyka i Deep Theme Bridge.
    Zero emoji · Płaska struktura · Eksport globalny: window.MecepyGry
    ========================================================================== */
 (function () {
@@ -52,6 +52,10 @@
       density: 'standard',
       onlyFavs: false
     },
+    statsUI: {
+      filter: 'all', // 'all' | 'unlocked' | 'locked' | 'secret'
+      scope: 'all'   // 'all' | 'universal' | 'pasjans' | 'saper' | '2048'
+    },
     rulesTargetId: null
   };
 
@@ -65,6 +69,8 @@
   function engine() { return window.GameEngine || null; }
   function sfx() { return window.GameSound || null; }
   function art() { return window.GameArt || null; }
+  function ranksApi() { return window.MecepyRanks || null; }
+  function badgesApi() { return window.MecepyBadges || null; }
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -89,6 +95,28 @@
     el.textContent = msg;
     host.appendChild(el);
     setTimeout(() => { if (el.isConnected) el.remove(); }, 3400);
+  }
+
+  function showAchievementToast(badge) {
+    const host = $('#mgToastHost');
+    if (!host || !badge) return;
+    const bApi = badgesApi();
+    const iconHtml = bApi ? bApi.renderBadgeIcon(badge, 40) : '';
+    const kicker = badge.secret ? 'Odkryto tajną odznakę' : 'Nowa odznaka odblokowana';
+
+    const el = document.createElement('div');
+    el.className = 'mg-toast mg-toast-rich';
+    el.style.setProperty('--tr-col', badge.tierColor || '#fbbf24');
+    el.innerHTML = `
+      <div class="mg-toast-ico">${iconHtml}</div>
+      <div class="mg-toast-body">
+        <span class="mg-toast-kicker">${esc(kicker)} · +${badge.pr} PR</span>
+        <strong class="mg-toast-title">${esc(badge.name)}</strong>
+        <span class="mg-toast-sub">${esc(badge.desc)}</span>
+      </div>
+    `;
+    host.appendChild(el);
+    setTimeout(() => { if (el.isConnected) el.remove(); }, 4800);
   }
 
   function downloadTextFile(filename, content) {
@@ -346,7 +374,7 @@
   }
 
   // =========================================================================
-  // 3. AUDIO, ANIMACJE, NAWIGACJA I LICZNIKI
+  // 3. AUDIO, ANIMACJE, NAWIGACJA, RANGA W DOKU I LICZNIKI
   // =========================================================================
   function syncSoundUI() {
     const sound = sfx();
@@ -368,6 +396,17 @@
   function applyReduceMotion() {
     document.documentElement.dataset.reduceMotion = state.reduceMotion ? 'on' : 'off';
     if ($('#prefReduceMotion')) $('#prefReduceMotion').checked = state.reduceMotion;
+  }
+
+  function renderRailRankCard() {
+    const cardEl = $('#railRankCard');
+    const eng = engine();
+    const rApi = ranksApi();
+    if (!cardEl || !eng || !rApi) return;
+
+    const rankInfo = eng.Storage.getRankInfo();
+    cardEl.style.setProperty('--mr-acc', rankInfo.current.primary);
+    cardEl.innerHTML = rApi.renderRailCardHtml(rankInfo);
   }
 
   function updateGlobalCounters() {
@@ -393,7 +432,6 @@
       favBtn.setAttribute('aria-pressed', state.library.onlyFavs ? 'true' : 'false');
     }
 
-    // Liczniki na zakładkach kategorii
     $$('#libCatRibbon [data-cat-count]').forEach((el) => {
       const key = el.dataset.catCount;
       const cnt = key === 'all'
@@ -402,7 +440,6 @@
       el.textContent = String(cnt);
     });
 
-    // Przycisk aktywnej gry w doku
     const stageActive = eng && eng.Stage.isActive();
     const stageBtn = $('#navStageBtn');
     if (stageBtn) {
@@ -411,7 +448,6 @@
       if ($('#navStageLabel') && meta) $('#navStageLabel').textContent = meta.nazwa;
     }
 
-    // Dolny przycisk akcji na telefonie (Losuj vs Pauza w trakcie gry)
     const bAct = $('#bnavActionBtn');
     const bLbl = $('#bnavActionLabel');
     if (bAct && bLbl) {
@@ -423,13 +459,14 @@
         bLbl.textContent = 'Losuj';
       }
     }
+
+    renderRailRankCard();
   }
 
   function switchView(viewName, silent = false) {
     if (!['library', 'stats', 'stage'].includes(viewName)) return;
     const eng = engine();
 
-    // Wychodząc ze Sceny Gry do Biblioteki/Statystyk, automatycznie pauzujemy stoper
     if (state.view === 'stage' && viewName !== 'stage' && eng && eng.Stage.isActive() && !eng.Stage.isPaused() && !eng.Stage.isEnded()) {
       eng.Stage.pause();
     }
@@ -449,6 +486,7 @@
       renderResumeStrip();
       renderLibraryGrid();
     } else if (viewName === 'stats') {
+      if (eng) eng.Storage.syncProgress({ notify: true });
       renderStatsView();
     }
 
@@ -638,7 +676,6 @@
     $$('#libDensitySeg button[data-density]').forEach((b) => b.classList.toggle('active', b.dataset.density === state.library.density));
     $$('#libCatRibbon .mg-tab[data-cat]').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.library.cat));
 
-    // Subtelny akcent poboczny pod aktywną kategorię
     const cats = window.GRY_KATEGORIE || {};
     if (state.library.cat !== 'all' && cats[state.library.cat]) {
       document.documentElement.style.setProperty('--mg-accent-2', cats[state.library.cat].color);
@@ -676,7 +713,7 @@
     const promise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? game.plik : `${game.plik}?v=1`;
+      script.src = isLocal ? game.plik : `${game.plik}?v=2`;
       script.async = true;
 
       script.onload = () => {
@@ -733,7 +770,10 @@
       const hasSaved = Boolean(eng.Storage.loadSession(game.id));
       const shouldResume = opts.resume !== undefined ? Boolean(opts.resume) : hasSaved;
 
-      eng.Stage.mountGame(game, mod, { resume: shouldResume });
+      eng.Stage.mountGame(game, mod, {
+        resume: shouldResume,
+        fromRoulette: Boolean(opts.fromRoulette)
+      });
       updateGlobalCounters();
 
       if (shouldResume && hasSaved) {
@@ -782,7 +822,7 @@
     const winner = activeAll[Math.floor(Math.random() * activeAll.length)];
     if (state.reduceMotion || activeAll.length === 1) {
       if (sfx()) sfx().playRouletteWin();
-      launchGame(winner.id);
+      launchGame(winner.id, { fromRoulette: true });
       return;
     }
 
@@ -791,7 +831,7 @@
     const nameEl = $('#rouletteName');
     const metaEl = $('#rouletteMeta');
     if (!modal || !artEl || !nameEl) {
-      launchGame(winner.id);
+      launchGame(winner.id, { fromRoulette: true });
       return;
     }
 
@@ -817,7 +857,7 @@
         if (sfx()) sfx().playRouletteWin();
         rouletteTimer = setTimeout(() => {
           modal.classList.remove('open');
-          launchGame(winner.id);
+          launchGame(winner.id, { fromRoulette: true });
         }, 420);
       }
     };
@@ -826,15 +866,25 @@
   }
 
   // =========================================================================
-  // 7. WIDOK STATYSTYK, ODZNAK I REKORDÓW
+  // 7. WIDOK STATYSTYK: RANGA GLOBALNA, UNIWERSALNE REKORDY I 104 ODZNAKI
   // =========================================================================
   function renderStatsView() {
     const eng = engine();
     if (!eng) return;
 
     const all = eng.Storage.getAllStats();
-    const badges = eng.Storage.evaluateBadges();
-    const unlockedCount = badges.filter((b) => b.unlocked).length;
+    const badgeEval = eng.Storage.getBadgesState();
+    const rankInfo = eng.Storage.getRankInfo(badgeEval);
+    const rApi = ranksApi();
+    const bApi = badgesApi();
+
+    // 1. Panel Rangi Globalnej
+    const heroEl = $('#statsRankHero');
+    if (heroEl && rApi) {
+      heroEl.innerHTML = rApi.renderStatsHeroHtml(rankInfo, badgeEval);
+    }
+
+    // 2. Główne kafelki KPI
     const distinctPlayed = Object.values(all.perGame).filter((g) => g && g.played > 0).length;
     const winRate = all.totalPlayed > 0 ? Math.round((all.totalWon / all.totalPlayed) * 100) : 0;
 
@@ -843,21 +893,88 @@
     if ($('#kpiTotalWon')) $('#kpiTotalWon').textContent = String(all.totalWon);
     if ($('#kpiWinRate')) $('#kpiWinRate').textContent = `Skuteczność: ${winRate}%`;
     if ($('#kpiTotalTime')) $('#kpiTotalTime').textContent = eng.formatDurationShort(all.totalTimeSec);
-    if ($('#kpiBadgesCount')) $('#kpiBadgesCount').textContent = `${unlockedCount} / ${badges.length}`;
+    if ($('#kpiStreakInfo')) {
+      $('#kpiStreakInfo').textContent = `Seria: ${all.currentWinStreak || 0} · Rekord: ${all.bestWinStreak || 0}`;
+    }
+    if ($('#kpiBadgesCount')) {
+      $('#kpiBadgesCount').textContent = `${badgeEval.unlockedCount} / ${badgeEval.totalCount}`;
+    }
+    if ($('#kpiBadgesSub')) {
+      $('#kpiBadgesSub').textContent = `Tajne: ${badgeEval.secretUnlocked}/${badgeEval.secretTotal} · +${badgeEval.earnedPR} PR`;
+    }
 
-    const badgesEl = $('#statsBadgesGrid');
-    if (badgesEl) {
-      badgesEl.innerHTML = badges.map((b) => `
-        <div class="mg-badge-card ${b.unlocked ? 'is-unlocked' : ''}">
-          <div class="mg-badge-art">${art() ? art().renderBadge(b.id, b.unlocked) : ''}</div>
-          <div>
-            <div style="font-size:0.84rem;font-weight:800;">${esc(b.name)}</div>
-            <div class="mg-muted-sm" style="margin-top:2px;">${esc(b.desc)}</div>
-          </div>
+    // 3. Uniwersalne rekordy globalne (niezależne od konkretnej gry)
+    const uniStrip = $('#statsUniversalStrip');
+    if (uniStrip) {
+      const sumBest = badgeEval.ctx ? badgeEval.ctx.sumBestScores : 0;
+      const fastStr = all.fastestWinSec ? eng.formatTime(all.fastestWinSec) : '—';
+      const items = [
+        { label: 'Najdłuższa passa', value: String(all.bestWinStreak || 0), note: `Obecna: ${all.currentWinStreak || 0}` },
+        { label: 'Dni z rzędu',      value: String(all.bestDayStreak || 0), note: `Aktywna: ${all.currentDayStreak || 0}` },
+        { label: 'Czyste wygrane',   value: String(all.cleanWins || 0),     note: 'Bez Pomocy i Cofnij' },
+        { label: 'Pobite rekordy',   value: String(all.recordsBroken || 0), note: 'Nowe życiówki' },
+        { label: 'Najszybsza gra',   value: fastStr,                        note: 'Najkrótsza wygrana' },
+        { label: 'Suma rekordów',    value: sumBest.toLocaleString('pl-PL'), note: 'Punkty ze wszystkich gier' }
+      ];
+      uniStrip.innerHTML = items.map((it) => `
+        <div class="mg-uni-item">
+          <span>${esc(it.label)}</span>
+          <strong>${esc(it.value)}</strong>
+          <small>${esc(it.note)}</small>
         </div>
       `).join('');
     }
 
+    // 4. Sekcja odznak z filtrami (jawne + WYŁĄCZNIE odkryte tajne)
+    if ($('#statsBadgesHint')) {
+      $('#statsBadgesHint').textContent = `Jawne: ${badgeEval.publicUnlocked}/${badgeEval.publicTotal} · Odkryte tajne: ${badgeEval.secretUnlocked}/${badgeEval.secretTotal}`;
+    }
+
+    $$('#statsBadgeFilters [data-bflt]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.bflt === state.statsUI.filter);
+    });
+    if ($('#statsBadgeScope')) $('#statsBadgeScope').value = state.statsUI.scope;
+
+    const badgesEl = $('#statsBadgesGrid');
+    if (badgesEl) {
+      if (bApi) {
+        const list = bApi.filterVisible(badgeEval, state.statsUI);
+        if (list.length) {
+          badgesEl.innerHTML = list.map((b) => bApi.renderBadgeCardHtml(b)).join('');
+        } else {
+          const emptyMsg = state.statsUI.filter === 'secret'
+            ? 'Nie odkryto jeszcze żadnego tajnego osiągnięcia w tym filtrze — graj dalej, aby je ujawniać.'
+            : 'Brak odznak spełniających wybrane filtry.';
+          badgesEl.innerHTML = `<div class="mg-empty" style="grid-column:1 / -1;">${esc(emptyMsg)}</div>`;
+        }
+      } else {
+        badgesEl.innerHTML = badgeEval.all.map((b) => `
+          <div class="mg-badge-card ${b.unlocked ? 'is-unlocked' : ''}">
+            <div class="mg-badge-art">${art() ? art().renderBadge(b.id, b.unlocked) : ''}</div>
+            <div>
+              <div style="font-size:0.84rem;font-weight:800;">${esc(b.name)}</div>
+              <div class="mg-muted-sm" style="margin-top:2px;">${esc(b.desc)}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // Dyskretna stopka o ukrytych osiągnięciach (bez listowania ich nazw)
+    const teaserEl = $('#statsSecretTeaser');
+    if (teaserEl) {
+      if (badgeEval.secretHiddenRemaining > 0) {
+        teaserEl.style.display = 'flex';
+        teaserEl.innerHTML = `
+          <span class="mb-secret-dot" aria-hidden="true"></span>
+          <span>Poza powyższą listą czeka jeszcze <strong>${badgeEval.secretHiddenRemaining}</strong> ukrytych osiągnięć. Pozostają niewidoczne, aby nie zaśmiecać listy, i odblokowują się automatycznie podczas gry.</span>
+        `;
+      } else {
+        teaserEl.style.display = 'none';
+      }
+    }
+
+    // 5. Tabela rekordów według gier
     const recEl = $('#statsRecordsList');
     if (recEl) {
       const rows = state.games
@@ -891,8 +1008,49 @@
   }
 
   // =========================================================================
-  // 8. MODALE: ZASADY GRY, DIAGNOSTYKA SILNIKA I BACKUP JSON
+  // 8. MODALE: DRABINKA 28 RANG, AWANS RANGI, ZASADY, DIAGNOSTYKA I BACKUP
   // =========================================================================
+  function openRankLadderModal() {
+    const eng = engine();
+    const rApi = ranksApi();
+    const modal = $('#rankLadderModal');
+    const body = $('#rankLadderBody');
+    if (!eng || !rApi || !modal || !body) return;
+
+    const rankInfo = eng.Storage.getRankInfo();
+    body.innerHTML = rApi.renderLadderModalHtml(rankInfo);
+    modal.classList.add('open');
+    if (sfx()) sfx().playClick();
+  }
+
+  function openRankUpModal(detail) {
+    const rApi = ranksApi();
+    const modal = $('#rankUpModal');
+    if (!rApi || !modal || !detail || !detail.toRank) return;
+
+    const r = detail.toRank;
+    if ($('#rankUpEmblem')) $('#rankUpEmblem').innerHTML = rApi.renderRankIcon(r, { size: 112 });
+    if ($('#rankUpTitle')) {
+      $('#rankUpTitle').textContent = r.name;
+      $('#rankUpTitle').style.color = r.primary;
+    }
+    if ($('#rankUpSub')) {
+      const fromName = detail.fromRank ? detail.fromRank.name : '';
+      $('#rankUpSub').textContent = fromName
+        ? `Awans z ${fromName} na ${r.name} · Łącznie ${detail.pr.toLocaleString('pl-PL')} PR.`
+        : `Osiągnięto rangę ${r.name} · ${detail.pr.toLocaleString('pl-PL')} PR.`;
+    }
+
+    const box = modal.querySelector('.mr-rankup-box');
+    if (box) {
+      box.style.setProperty('--mr-acc', r.primary);
+      box.style.setProperty('--mr-glow', r.glow);
+    }
+
+    modal.classList.add('open');
+    if (sfx()) sfx().playNewRecord();
+  }
+
   function openRulesModal(gameId, allowPlayBtn = true) {
     const game = state.gameMap.get(String(gameId || '').toLowerCase());
     if (!game) return;
@@ -942,11 +1100,15 @@
     const sound = sfx();
     const soundSt = sound ? sound.getStatus() : { supported: false, contextState: 'brak', enabled: false, volumePct: 0 };
     const themesOk = Boolean(window.MECEPY_THEMES && window.MECEPY_THEMES.THEMES);
+    const rApi = ranksApi();
+    const bApi = badgesApi();
 
     const modules = [
       { name: 'GameEngine (SDK)', ok: Boolean(eng), note: eng ? `v${eng.VERSION}` : 'Brak' },
       { name: 'GameArt (SVG)',    ok: Boolean(art()), note: art() ? 'Wektorowe SVG' : 'Brak' },
       { name: 'GameSound (Audio)', ok: soundSt.supported, note: `${soundSt.enabled ? 'WŁ' : 'WYŁ'} · ${soundSt.volumePct}%` },
+      { name: 'rangi.js',         ok: Boolean(rApi), note: rApi ? `${rApi.RANKS.length} rang SVG` : 'Brak' },
+      { name: 'odznaki.js',       ok: Boolean(bApi), note: bApi ? `${bApi.BADGE_DEFS.length} odznak` : 'Brak' },
       { name: 'gry-lista.js',     ok: Array.isArray(window.GRY_LISTA), note: `${state.games.length} wpisów` },
       { name: 'motywy.js',        ok: themesOk, note: themesOk ? `${Object.keys(window.MECEPY_THEMES.THEMES).length} motywów` : 'Tryb bazowy' },
       { name: 'Załadowane gry',   ok: true, note: eng ? `${eng.listRegistered().length} w pamięci` : '0' }
@@ -977,6 +1139,7 @@
   function exportBackup() {
     const eng = engine();
     if (!eng) return;
+    eng.Storage.recordMetaEvent('jsonExport');
     const data = eng.Storage.exportData();
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(`mecepy-gry-backup-${stamp}.json`, JSON.stringify(data, null, 2));
@@ -1001,7 +1164,7 @@
         renderLibraryGrid();
         if (state.view === 'stats') renderStatsView();
         if (sfx()) sfx().playSuccess();
-        showToast('Przywrócono rekordy, ulubione i zapisane partie z kopii zapasowej.', 'ok');
+        showToast('Przywrócono rekordy, rangę, ulubione i zapisane partie z kopii zapasowej.', 'ok');
       } catch (err) {
         if (sfx()) sfx().playError();
         showToast(`Błąd importu kopii: ${err.message}`, 'error');
@@ -1040,7 +1203,6 @@
   // 9. PODPIĘCIE ZDARZEŃ I SKRÓTÓW KLAWISZOWYCH
   // =========================================================================
   function bindEvents() {
-    // Nasłuch na zdarzenia emitowane z engine.js
     window.addEventListener('mg:toast', (e) => {
       if (e.detail && e.detail.msg) showToast(e.detail.msg, e.detail.type || 'info');
     });
@@ -1049,12 +1211,49 @@
       if (state.view === 'library') renderResumeStrip();
       else if (state.view === 'stats') renderStatsView();
     });
+    window.addEventListener('mg:badges-unlocked', (e) => {
+      const list = (e.detail && Array.isArray(e.detail.badges)) ? e.detail.badges : [];
+      if (!list.length) return;
+      if (sfx()) sfx().playSuccess();
+      const toShow = list.slice(0, 2);
+      toShow.forEach((b, idx) => {
+        setTimeout(() => showAchievementToast(b), idx * 450);
+      });
+      if (list.length > 2) {
+        setTimeout(() => showToast(`Odblokowano jeszcze ${list.length - 2} kolejnych odznak!`, 'ok'), 950);
+      }
+      renderRailRankCard();
+    });
+    window.addEventListener('mg:rank-up', (e) => {
+      if (e.detail && e.detail.toRank) {
+        setTimeout(() => openRankUpModal(e.detail), 420);
+      }
+      renderRailRankCard();
+    });
     window.addEventListener('hashchange', checkInitialHash);
 
     // Delegacja kliknięć w całym dokumencie
     document.addEventListener('click', (e) => {
       const navBtn = e.target.closest('.mg-rail-btn[data-view], .mg-mobile-nav button[data-view]');
       if (navBtn) { switchView(navBtn.dataset.view); return; }
+
+      if (e.target.closest('#railRankCard')) {
+        switchView('stats');
+        return;
+      }
+
+      if (e.target.closest('#btnOpenRankLadder')) {
+        openRankLadderModal();
+        return;
+      }
+
+      const bflt = e.target.closest('#statsBadgeFilters [data-bflt]');
+      if (bflt) {
+        state.statsUI.filter = bflt.dataset.bflt;
+        if (sfx()) sfx().playTabSwitch();
+        renderStatsView();
+        return;
+      }
 
       const bAct = e.target.closest('#bnavActionBtn');
       if (bAct) {
@@ -1138,6 +1337,14 @@
         renderLibraryGrid();
       }
     });
+
+    if ($('#statsBadgeScope')) {
+      $('#statsBadgeScope').addEventListener('change', (e) => {
+        state.statsUI.scope = e.target.value;
+        if (sfx()) sfx().playClick();
+        renderStatsView();
+      });
+    }
 
     // Przełączniki w doku
     if ($('#btnSoundToggle')) {
@@ -1243,7 +1450,7 @@
     if ($('#btnResetAllStats')) {
       $('#btnResetAllStats').addEventListener('click', () => {
         if (!engine()) return;
-        const ok = window.confirm('Czy na pewno chcesz wyczyścić wszystkie rekordy, statystyki i zapisane partie?');
+        const ok = window.confirm('Czy na pewno chcesz wyczyścić wszystkie rekordy, statystyki, rangę i zapisane partie?');
         if (!ok) return;
         engine().Storage.resetStatsAndSessions();
         if (sfx()) sfx().playWarn();
@@ -1325,6 +1532,8 @@
     // Modale
     if ($('#btnCloseRulesModal')) $('#btnCloseRulesModal').addEventListener('click', closeAllModals);
     if ($('#btnCloseDiagModal')) $('#btnCloseDiagModal').addEventListener('click', closeAllModals);
+    if ($('#btnCloseRankLadder')) $('#btnCloseRankLadder').addEventListener('click', closeAllModals);
+    if ($('#btnCloseRankUp')) $('#btnCloseRankUp').addEventListener('click', closeAllModals);
     if ($('#btnRulesPlay')) {
       $('#btnRulesPlay').addEventListener('click', () => {
         if (state.rulesTargetId) launchGame(state.rulesTargetId);
@@ -1393,7 +1602,6 @@
 
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      // Hasło "motyw" odblokowuje ukryty selektor motywów
       if (e.key && e.key.length === 1 && /[a-z]/i.test(e.key)) {
         state.typedBuffer = (state.typedBuffer + e.key.toLowerCase()).slice(-10);
         if (state.typedBuffer.endsWith('motyw')) {
@@ -1433,6 +1641,12 @@
     }
 
     buildGamesIndex();
+
+    // Cicha inicjalizacja stanu bazowego rang i odznak (brak spamu powiadomień na starcie)
+    if (engine() && typeof engine().Storage.syncProgress === 'function') {
+      engine().Storage.syncProgress({ notify: false });
+    }
+
     applyReduceMotion();
     syncSoundUI();
     syncHiddenThemeUI();
@@ -1461,6 +1675,7 @@
     launchGame,
     exitStage: exitStageToLibrary,
     openRulesModal,
+    openRankLadderModal,
     openDiagnosticsModal,
     refreshLibrary: () => {
       buildGamesIndex();
