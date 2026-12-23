@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#090b10" />
   <title>MECEPY GRY — Konsola Gier Solo</title>
-  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, łamigłówki, zapisy partii i motywy." />
+  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, łamigłówki, system 28 rang, 104 odznaki, zapisy partii i motywy." />
   <meta name="author" content="Mecepy" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body class="mg-boot">
   <noscript>
     <div style="position:fixed;inset:0;z-index:9999;background:#090b10;color:#f3f5f9;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif;text-align:center;">
       <div style="max-width:440px;background:#121622;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:22px;">
         <h2 style="margin:0 0 10px;font-size:1.1rem;">Włącz JavaScript, aby uruchomić MECEPY GRY</h2>
-        <p style="margin:0;font-size:0.86rem;line-height:1.5;color:#a7b1c4;">Silnik gier, zapis rekordów, dźwięki oraz biblioteka kartridży wymagają aktywnego JavaScript.</p>
+        <p style="margin:0;font-size:0.86rem;line-height:1.5;color:#a7b1c4;">Silnik gier, zapis rekordów, rangi, dźwięki oraz biblioteka kartridży wymagają aktywnego JavaScript.</p>
       </div>
     </div>
   </noscript>
@@ -139,6 +139,9 @@
         </div>
       </div>
 
+      <!-- KARTA RANGI GLOBALNEJ W DOKU -->
+      <button type="button" class="mr-rail-card" id="railRankCard" title="Przejdź do rangi, rekordów i odznak"></button>
+
       <footer class="mg-rail-foot">
         <span>MECEPY GRY · Płaska struktura</span>
       </footer>
@@ -179,7 +182,7 @@
           <div class="mg-resume-row" id="mgResumeList"></div>
         </section>
 
-        <!-- PASEK WYSZUKIWANIA I KATEGORII (SPÓJNY Z DOKIEM, NIE Z BAREM) -->
+        <!-- PASEK WYSZUKIWANIA I KATEGORII -->
         <div class="mg-filter-deck">
           <div class="mg-search-field">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -236,18 +239,22 @@
         <div class="mg-cartridge-grid" id="libGrid"></div>
       </section>
 
-      <!-- WIDOK 2: STATYSTYKI I REKORDY -->
+      <!-- WIDOK 2: RANGA, STATYSTYKI, ODZNAKI I REKORDY -->
       <section class="mg-view" id="view-stats" aria-labelledby="statsHeading">
         <div class="mg-hero-strip">
           <div>
             <p class="mg-eyebrow">Dziennik gracza</p>
-            <h2 class="mg-heading" id="statsHeading">Statystyki, odznaki i rekordy</h2>
+            <h2 class="mg-heading" id="statsHeading">Ranga globalna, odznaki i rekordy</h2>
           </div>
           <div class="mg-hero-actions">
             <button type="button" class="mg-btn mg-btn-ghost" id="btnStatsExport">Eksportuj .json</button>
           </div>
         </div>
 
+        <!-- PANEL RANGI GLOBALNEJ (28 POZIOMÓW) -->
+        <div id="statsRankHero"></div>
+
+        <!-- GŁÓWNE KPI -->
         <div class="mg-metrics-strip">
           <div class="mg-metric-box">
             <span>Rozegrane partie</span>
@@ -262,23 +269,53 @@
           <div class="mg-metric-box">
             <span>Czas w grach</span>
             <strong id="kpiTotalTime">0m</strong>
-            <small>Łączny czas netto</small>
+            <small id="kpiStreakInfo">Seria: 0 · Rekord: 0</small>
           </div>
           <div class="mg-metric-box">
             <span>Odznaki</span>
-            <strong id="kpiBadgesCount">0 / 6</strong>
-            <small>Odblokowane</small>
+            <strong id="kpiBadgesCount">0 / 104</strong>
+            <small id="kpiBadgesSub">Tajne: 0/74 · +0 PR</small>
           </div>
         </div>
 
+        <!-- UNIWERSALNE REKORDY GLOBALNE -->
+        <section class="mg-surface-card">
+          <div class="mg-card-head">
+            <h3>Uniwersalne rekordy konsoli</h3>
+            <span>Wspólne statystyki ze wszystkich obecnych i przyszłych gier</span>
+          </div>
+          <div class="mg-uni-strip" id="statsUniversalStrip"></div>
+        </section>
+
+        <!-- SYSTEM 104 ODZNAK (30 JAWNYCH + 74 UKRYTE TAJNE) -->
         <section class="mg-surface-card">
           <div class="mg-card-head">
             <h3>Odznaki konsoli</h3>
-            <span id="statsBadgesHint">Zdobywane podczas rozgrywki</span>
+            <span id="statsBadgesHint">Jawne i odkryte tajne osiągnięcia</span>
           </div>
+
+          <div class="mb-filter-bar">
+            <div class="mb-filter-tabs" id="statsBadgeFilters" role="tablist" aria-label="Filtr statusu odznak">
+              <button type="button" class="mb-filter-tab active" data-bflt="all">Wszystkie widoczne</button>
+              <button type="button" class="mb-filter-tab" data-bflt="unlocked">Zdobyte</button>
+              <button type="button" class="mb-filter-tab" data-bflt="locked">Do zdobycia</button>
+              <button type="button" class="mb-filter-tab" data-bflt="secret">Odkryte tajne</button>
+            </div>
+
+            <select id="statsBadgeScope" class="mg-select mg-input-sm" aria-label="Zakres odznak">
+              <option value="all">Zakres: wszystkie</option>
+              <option value="universal">Tylko uniwersalne</option>
+              <option value="pasjans">Pasjans</option>
+              <option value="saper">Saper</option>
+              <option value="2048">2048</option>
+            </select>
+          </div>
+
           <div class="mg-badges-grid" id="statsBadgesGrid"></div>
+          <div class="mb-secret-teaser" id="statsSecretTeaser" style="display:none;"></div>
         </section>
 
+        <!-- REKORDY PER GRA -->
         <section class="mg-surface-card">
           <div class="mg-card-head">
             <h3>Rekordy według gier</h3>
@@ -422,6 +459,29 @@
     </div>
   </div>
 
+  <div class="mg-modal-backdrop" id="rankLadderModal" role="dialog" aria-modal="true" aria-labelledby="rankLadderTitle">
+    <div class="mg-modal-box mg-modal-xl">
+      <div class="mg-modal-head">
+        <div>
+          <h2 id="rankLadderTitle">Drabinka 28 rang globalnych</h2>
+          <p class="mg-muted-sm">Punkty PR zdobywasz we wszystkich grach konsoli oraz za odblokowywanie odznak.</p>
+        </div>
+        <button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" id="btnCloseRankLadder">Zamknij</button>
+      </div>
+      <div id="rankLadderBody"></div>
+    </div>
+  </div>
+
+  <div class="mg-modal-backdrop" id="rankUpModal" role="dialog" aria-modal="true" aria-labelledby="rankUpTitle">
+    <div class="mg-modal-box mr-rankup-box">
+      <span class="mg-eyebrow">Awans na wyższą rangę</span>
+      <div class="mr-rankup-emblem" id="rankUpEmblem"></div>
+      <h3 class="mr-rankup-title" id="rankUpTitle">Nowa ranga</h3>
+      <p class="mr-rankup-sub" id="rankUpSub">Gratulacje awansu!</p>
+      <button type="button" class="mg-btn mg-btn-primary" id="btnCloseRankUp">Świetnie</button>
+    </div>
+  </div>
+
   <div class="mg-modal-backdrop" id="rouletteModal" role="dialog" aria-modal="true" aria-label="Losowanie gry">
     <div class="mg-modal-box mg-roulette-box">
       <span class="mg-eyebrow">Losowanie kartridża</span>
@@ -459,10 +519,12 @@
   <div class="mg-toast-host" id="mgToastHost" aria-live="polite"></div>
 
   <script src="../motywy.js" defer onerror="this.dataset.missing='1'"></script>
-  <script src="art-svg.js?v=2"></script>
-  <script src="sound.js?v=2"></script>
-  <script src="engine.js?v=2"></script>
-  <script src="gry-lista.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="art-svg.js?v=4"></script>
+  <script src="sound.js?v=4"></script>
+  <script src="rangi.js?v=4"></script>
+  <script src="odznaki.js?v=4"></script>
+  <script src="engine.js?v=4"></script>
+  <script src="gry-lista.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
