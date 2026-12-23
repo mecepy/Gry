@@ -1,5 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Uniwersalny Silnik Gier Solo (SDK: window.GameEngine)
+   Plik: engine.js (Etap 3/4 — integracja z rangi.js oraz odznaki.js)
    Moduły: Cards, Grid, Loop, Canvas, Input, History, Storage, Theme, FX, Stage
    Zero zależności zewnętrznych · Zero emoji · Pełne sprzątanie zasobów
    ========================================================================== */
@@ -10,10 +11,11 @@
 
   const registry = new Map(); // id -> game module definition
   const $ = (sel, root = document) => root.querySelector(sel);
-  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   function sfx() { return window.GameSound || null; }
   function art() { return window.GameArt || null; }
+  function ranksApi() { return window.MecepyRanks || null; }
+  function badgesApi() { return window.MecepyBadges || null; }
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -39,6 +41,23 @@
     const hrs = Math.floor(mins / 60);
     const remM = mins % 60;
     return remM > 0 ? `${hrs}h ${remM}m` : `${hrs}h`;
+  }
+
+  function localDateKey(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function diffCalendarDays(prevKey, nextKey) {
+    if (!prevKey || !nextKey) return null;
+    const a = String(prevKey).split('-').map(Number);
+    const b = String(nextKey).split('-').map(Number);
+    if (a.length !== 3 || b.length !== 3) return null;
+    const utcA = Date.UTC(a[0], a[1] - 1, a[2]);
+    const utcB = Date.UTC(b[0], b[1] - 1, b[2]);
+    return Math.round((utcB - utcA) / 86400000);
   }
 
   function isReducedMotion() {
@@ -146,11 +165,10 @@
     return copy;
   }
 
-  // Walidacja dokładania na kolumnę (Pasjans Klondike / FreeCell / Pająk)
   function canStackTableau(movingCard, targetCard, mode = 'alternate') {
     if (!movingCard) return false;
     if (!targetCard) {
-      if (mode === 'klondike') return movingCard.value === 13; // tylko Król na puste pole
+      if (mode === 'klondike') return movingCard.value === 13;
       return true;
     }
     if (!targetCard.faceUp) return false;
@@ -160,7 +178,6 @@
     return isOppositeColor(movingCard, targetCard);
   }
 
-  // Walidacja dokładania na stos bazowy (od Asa do Króla w tym samym kolorze)
   function canStackFoundation(card, topCard) {
     if (!card) return false;
     if (!topCard) return card.value === 1;
@@ -288,7 +305,6 @@
     return result;
   }
 
-  // Obsługa lewego kliku, prawego kliku oraz long-press na telefonie (np. flagi w Saperze)
   function bindCellPointer(el, opts = {}) {
     if (!el) return () => {};
     const onPrimary = typeof opts.onPrimary === 'function' ? opts.onPrimary : null;
@@ -604,28 +620,112 @@
   const History = Object.freeze({ create: createHistory });
 
   // =========================================================================
-  // 7. ZAPIS, REKORDY, SESJE I ODZNAKI (GameEngine.Storage)
+  // 7. ZAPIS, REKORDY, SESJE, ODZNAKI (104) I RANGI (28) (GameEngine.Storage)
   // =========================================================================
-  const BADGES = Object.freeze([
-    { id: 'first_play', name: 'Pierwszy ruch',       desc: 'Rozegraj swoją pierwszą partię w dowolnej grze.',     check: (s) => s.totalPlayed >= 1 },
-    { id: 'first_win',  name: 'Pierwsze zwycięstwo', desc: 'Wygraj swoją pierwszą grę solo.',                     check: (s) => s.totalWon >= 1 },
-    { id: 'wins_5',     name: 'Seria zwycięstw',     desc: 'Zdobądź łącznie 5 wygranych partii.',                 check: (s) => s.totalWon >= 5 },
-    { id: 'explorer',   name: 'Odkrywca kartridży',  desc: 'Zagraj w co najmniej 3 różne gry z biblioteki.',      check: (s) => Object.keys(s.perGame).filter((k) => s.perGame[k].played > 0).length >= 3 },
-    { id: 'time_30',    name: 'Pół godziny przy stole', desc: 'Spędź łącznie 30 minut w aktywnej rozgrywce.',     check: (s) => s.totalTimeSec >= 1800 },
-    { id: 'master_25',  name: 'Mistrz konsoli',      desc: 'Wygraj łącznie 25 partii w dowolnych grach.',         check: (s) => s.totalWon >= 25 }
+  const LEGACY_BADGES = Object.freeze([
+    { id: 'first_play', name: 'Pierwszy Krok',       desc: 'Rozegraj swoją pierwszą partię w dowolnej grze.',   check: (s) => s.totalPlayed >= 1 },
+    { id: 'first_win',  name: 'Pierwsze Zwycięstwo', desc: 'Wygraj swoją pierwszą grę solo.',                   check: (s) => s.totalWon >= 1 },
+    { id: 'wins_5',     name: 'Pięć Pucharów',       desc: 'Zdobądź łącznie 5 wygranych partii.',               check: (s) => s.totalWon >= 5 },
+    { id: 'explorer',   name: 'Odkrywca Kartridży',  desc: 'Zagraj w co najmniej 3 różne gry z biblioteki.',    check: (s) => Object.keys(s.perGame).filter((k) => s.perGame[k].played > 0).length >= 3 },
+    { id: 'time_30',    name: 'Pół Godziny przy Stole', desc: 'Spędź łącznie 30 minut w aktywnej rozgrywce.',   check: (s) => s.totalTimeSec >= 1800 },
+    { id: 'master_25',  name: 'Mistrz Konsoli',      desc: 'Wygraj łącznie 25 partii w dowolnych grach.',       check: (s) => s.totalWon >= 25 }
   ]);
+
+  function defaultStats() {
+    return {
+      totalPlayed: 0,
+      totalWon: 0,
+      totalTimeSec: 0,
+      perGame: {},
+      // Globalne statystyki postępu, czystej gry, serii i rangi (v1.2)
+      matchPR: 0,
+      prMigrated: false,
+      currentWinStreak: 0,
+      bestWinStreak: 0,
+      currentLossStreak: 0,
+      comeback3Wins: 0,
+      comeback5Wins: 0,
+      winStreakGames: [],
+      crossGameWinStreak: 0,
+      recordsBroken: 0,
+      cleanWins: 0,
+      fastestWinSec: null,
+      longestWinSec: 0,
+      maxMovesWin: 0,
+      nightGames: 0,
+      morningGames: 0,
+      weekendWins: 0,
+      lastPlayDay: '',
+      currentDayStreak: 0,
+      bestDayStreak: 0,
+      todayDay: '',
+      todayGames: 0,
+      todayWins: 0,
+      maxGamesInDay: 0,
+      maxWinsInDay: 0,
+      rouletteWins: 0,
+      jsonExports: 0
+    };
+  }
 
   function defaultData() {
     return {
-      version: 1,
-      stats: { totalPlayed: 0, totalWon: 0, totalTimeSec: 0, perGame: {} },
+      version: 2,
+      stats: defaultStats(),
       sessions: {},
       favorites: [],
-      prefs: { reduceMotion: false, density: 'standard' }
+      prefs: { reduceMotion: false, density: 'standard' },
+      progressMeta: {
+        initialized: false,
+        unlockedBadges: [],
+        lastRankId: 'bronze_1'
+      }
     };
   }
 
   let store = null;
+
+  function hydrateStats(rawStats) {
+    const base = defaultStats();
+    if (!rawStats || typeof rawStats !== 'object') return base;
+
+    base.totalPlayed = Number(rawStats.totalPlayed) || 0;
+    base.totalWon = Number(rawStats.totalWon) || 0;
+    base.totalTimeSec = Number(rawStats.totalTimeSec) || 0;
+    base.perGame = (rawStats.perGame && typeof rawStats.perGame === 'object') ? rawStats.perGame : {};
+
+    base.matchPR = Number(rawStats.matchPR) || 0;
+    base.prMigrated = Boolean(rawStats.prMigrated);
+    base.currentWinStreak = Number(rawStats.currentWinStreak) || 0;
+    base.bestWinStreak = Number(rawStats.bestWinStreak) || 0;
+    base.currentLossStreak = Number(rawStats.currentLossStreak) || 0;
+    base.comeback3Wins = Number(rawStats.comeback3Wins) || 0;
+    base.comeback5Wins = Number(rawStats.comeback5Wins) || 0;
+    base.winStreakGames = Array.isArray(rawStats.winStreakGames) ? rawStats.winStreakGames.map(String) : [];
+    base.crossGameWinStreak = Number(rawStats.crossGameWinStreak) || 0;
+    base.recordsBroken = Number(rawStats.recordsBroken) || 0;
+    base.cleanWins = Number(rawStats.cleanWins) || 0;
+    base.fastestWinSec = (rawStats.fastestWinSec !== null && rawStats.fastestWinSec !== undefined && Number(rawStats.fastestWinSec) > 0)
+      ? Number(rawStats.fastestWinSec)
+      : null;
+    base.longestWinSec = Number(rawStats.longestWinSec) || 0;
+    base.maxMovesWin = Number(rawStats.maxMovesWin) || 0;
+    base.nightGames = Number(rawStats.nightGames) || 0;
+    base.morningGames = Number(rawStats.morningGames) || 0;
+    base.weekendWins = Number(rawStats.weekendWins) || 0;
+    base.lastPlayDay = String(rawStats.lastPlayDay || '');
+    base.currentDayStreak = Number(rawStats.currentDayStreak) || 0;
+    base.bestDayStreak = Number(rawStats.bestDayStreak) || 0;
+    base.todayDay = String(rawStats.todayDay || '');
+    base.todayGames = Number(rawStats.todayGames) || 0;
+    base.todayWins = Number(rawStats.todayWins) || 0;
+    base.maxGamesInDay = Number(rawStats.maxGamesInDay) || 0;
+    base.maxWinsInDay = Number(rawStats.maxWinsInDay) || 0;
+    base.rouletteWins = Number(rawStats.rouletteWins) || 0;
+    base.jsonExports = Number(rawStats.jsonExports) || 0;
+
+    return base;
+  }
 
   function loadAll() {
     if (store) return store;
@@ -633,16 +733,18 @@
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
       if (raw && typeof raw === 'object') {
-        if (raw.stats && typeof raw.stats === 'object') {
-          base.stats.totalPlayed = Number(raw.stats.totalPlayed) || 0;
-          base.stats.totalWon = Number(raw.stats.totalWon) || 0;
-          base.stats.totalTimeSec = Number(raw.stats.totalTimeSec) || 0;
-          base.stats.perGame = (raw.stats.perGame && typeof raw.stats.perGame === 'object') ? raw.stats.perGame : {};
-        }
+        base.stats = hydrateStats(raw.stats);
         if (raw.sessions && typeof raw.sessions === 'object') base.sessions = raw.sessions;
         if (Array.isArray(raw.favorites)) base.favorites = raw.favorites.map(String);
         if (raw.prefs && typeof raw.prefs === 'object') {
           base.prefs = Object.assign(base.prefs, raw.prefs);
+        }
+        if (raw.progressMeta && typeof raw.progressMeta === 'object') {
+          base.progressMeta.initialized = Boolean(raw.progressMeta.initialized);
+          base.progressMeta.unlockedBadges = Array.isArray(raw.progressMeta.unlockedBadges)
+            ? Array.from(new Set(raw.progressMeta.unlockedBadges.map(String)))
+            : [];
+          base.progressMeta.lastRankId = String(raw.progressMeta.lastRankId || 'bronze_1');
         }
       }
     } catch (e) {}
@@ -650,12 +752,27 @@
     return store;
   }
 
-  function saveAll() {
+  function saveAll(silent = false) {
     if (!store) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     } catch (e) {}
-    window.dispatchEvent(new CustomEvent('mg:storage-changed'));
+    if (!silent) {
+      window.dispatchEvent(new CustomEvent('mg:storage-changed'));
+    }
+  }
+
+  function ensureBaselinePR(stats) {
+    if (stats.prMigrated) return;
+    if ((stats.totalPlayed || 0) > 0 && (stats.matchPR || 0) === 0) {
+      const won = Number(stats.totalWon) || 0;
+      const played = Number(stats.totalPlayed) || 0;
+      const losses = Math.max(0, played - won);
+      const mins = Math.floor((Number(stats.totalTimeSec) || 0) / 60);
+      const recBroken = Number(stats.recordsBroken) || 0;
+      stats.matchPR = Math.max(0, won * 55 + losses * 10 + Math.min(2400, mins * 4) + recBroken * 35);
+    }
+    stats.prMigrated = true;
   }
 
   function ensureGameEntry(gameId) {
@@ -673,8 +790,116 @@
     return db.stats.perGame[gameId];
   }
 
+  function getBadgesState() {
+    const db = loadAll();
+    const bApi = badgesApi();
+    if (bApi && typeof bApi.evaluateAll === 'function') {
+      return bApi.evaluateAll(db.stats, new Set(db.favorites));
+    }
+    const all = LEGACY_BADGES.map((b) => ({
+      id: b.id,
+      name: b.name,
+      desc: b.desc,
+      tier: 'bronze',
+      tierLabel: 'Brąz',
+      tierColor: '#d98a4e',
+      pr: 25,
+      scope: 'universal',
+      scopeLabel: 'Uniwersalne',
+      icon: 'star',
+      secret: false,
+      unlocked: Boolean(b.check(db.stats)),
+      progress: null
+    }));
+    const unlockedCount = all.filter((x) => x.unlocked).length;
+    return {
+      all,
+      visible: all,
+      totalCount: all.length,
+      unlockedCount,
+      publicTotal: all.length,
+      publicUnlocked: unlockedCount,
+      secretTotal: 0,
+      secretUnlocked: 0,
+      secretHiddenRemaining: 0,
+      earnedPR: unlockedCount * 25,
+      maxPR: all.length * 25,
+      ctx: null
+    };
+  }
+
+  function getRankInfo(precomputedBadges = null) {
+    const db = loadAll();
+    const badgeEval = precomputedBadges || getBadgesState();
+    const rApi = ranksApi();
+    if (rApi && typeof rApi.computeTotalPR === 'function' && typeof rApi.getRankForPR === 'function') {
+      const totalPR = rApi.computeTotalPR(db.stats, badgeEval.earnedPR);
+      return rApi.getRankForPR(totalPR);
+    }
+    return {
+      pr: badgeEval.earnedPR,
+      current: { index: 0, id: 'bronze_1', name: 'Brąz I', primary: '#d98a4e', minPR: 0 },
+      next: null,
+      progressPct: 100,
+      neededPR: 0,
+      isMax: true
+    };
+  }
+
+  // Wykrywa nowo odblokowane odznaki i awans na wyższą rangę (bez spamu przy pierwszym uruchomieniu)
+  function syncProgress({ notify = true, gainedPR = 0 } = {}) {
+    const db = loadAll();
+    const badgeEval = getBadgesState();
+    const rankInfo = getRankInfo(badgeEval);
+    const unlockedNow = badgeEval.all.filter((b) => b.unlocked);
+
+    if (!db.progressMeta.initialized) {
+      db.progressMeta.unlockedBadges = unlockedNow.map((b) => b.id);
+      db.progressMeta.lastRankId = rankInfo.current.id;
+      db.progressMeta.initialized = true;
+      saveAll(true);
+      return { newBadges: [], rankUp: null, badgeEval, rankInfo };
+    }
+
+    const prevSet = new Set(db.progressMeta.unlockedBadges);
+    const newBadges = unlockedNow.filter((b) => !prevSet.has(b.id));
+
+    const rApi = ranksApi();
+    const prevRank = (rApi && rApi.RANK_MAP && rApi.RANK_MAP.get(db.progressMeta.lastRankId)) || null;
+    const isRankUp = Boolean(prevRank && rankInfo.current.index > prevRank.index);
+
+    let changed = false;
+    if (newBadges.length > 0) {
+      newBadges.forEach((b) => prevSet.add(b.id));
+      db.progressMeta.unlockedBadges = Array.from(prevSet);
+      changed = true;
+    }
+    if (db.progressMeta.lastRankId !== rankInfo.current.id) {
+      db.progressMeta.lastRankId = rankInfo.current.id;
+      changed = true;
+    }
+
+    if (changed) saveAll(true);
+
+    const rankUpPayload = isRankUp
+      ? { fromRank: prevRank, toRank: rankInfo.current, pr: rankInfo.pr, gainedPR }
+      : null;
+
+    if (notify) {
+      if (newBadges.length > 0) {
+        window.dispatchEvent(new CustomEvent('mg:badges-unlocked', { detail: { badges: newBadges } }));
+      }
+      if (rankUpPayload) {
+        window.dispatchEvent(new CustomEvent('mg:rank-up', { detail: rankUpPayload }));
+      }
+    }
+
+    return { newBadges, rankUp: rankUpPayload, badgeEval, rankInfo };
+  }
+
   function recordStart(gameId) {
     const db = loadAll();
+    ensureBaselinePR(db.stats);
     const g = ensureGameEntry(gameId);
     g.played += 1;
     g.lastPlayed = Date.now();
@@ -683,20 +908,33 @@
     return g;
   }
 
-  function recordFinish(gameId, { won = false, score = 0, timeSec = 0, scoreMode = 'high' } = {}) {
+  function recordFinish(gameId, {
+    won = false,
+    score = 0,
+    timeSec = 0,
+    moves = 0,
+    scoreMode = 'high',
+    difficulty = 2,
+    cleanWin = false,
+    fromRoulette = false
+  } = {}) {
     const db = loadAll();
+    const s = db.stats;
+    ensureBaselinePR(s);
+
     const g = ensureGameEntry(gameId);
     const cleanTime = Math.max(0, Math.round(Number(timeSec) || 0));
+    const cleanMoves = Math.max(0, Math.round(Number(moves) || 0));
     const cleanScore = Number.isFinite(Number(score)) ? Number(score) : 0;
 
     g.totalTime += cleanTime;
     g.lastPlayed = Date.now();
-    db.stats.totalTimeSec += cleanTime;
+    s.totalTimeSec += cleanTime;
 
     let isNewRecord = false;
     if (won) {
       g.won += 1;
-      db.stats.totalWon += 1;
+      s.totalWon += 1;
       if (cleanTime > 0 && (g.bestTime === null || cleanTime < g.bestTime)) {
         g.bestTime = cleanTime;
         if (scoreMode === 'time') isNewRecord = true;
@@ -715,9 +953,113 @@
       }
     }
 
+    if (isNewRecord) {
+      s.recordsBroken += 1;
+    }
+
+    // Serie zwycięstw, powroty po serii porażek, wielobój między grami
+    if (won) {
+      if (s.currentLossStreak >= 5) s.comeback5Wins += 1;
+      if (s.currentLossStreak >= 3) s.comeback3Wins += 1;
+      s.currentLossStreak = 0;
+
+      s.currentWinStreak += 1;
+      if (s.currentWinStreak > s.bestWinStreak) s.bestWinStreak = s.currentWinStreak;
+
+      if (!Array.isArray(s.winStreakGames)) s.winStreakGames = [];
+      if (s.winStreakGames.indexOf(gameId) < 0) s.winStreakGames.push(gameId);
+      if (s.winStreakGames.length > s.crossGameWinStreak) {
+        s.crossGameWinStreak = s.winStreakGames.length;
+      }
+
+      if (cleanWin) s.cleanWins += 1;
+      if (fromRoulette) s.rouletteWins += 1;
+
+      if (cleanTime > 0 && (s.fastestWinSec === null || cleanTime < s.fastestWinSec)) {
+        s.fastestWinSec = cleanTime;
+      }
+      if (cleanTime > s.longestWinSec) s.longestWinSec = cleanTime;
+      if (cleanMoves > s.maxMovesWin) s.maxMovesWin = cleanMoves;
+    } else {
+      s.currentWinStreak = 0;
+      s.winStreakGames = [];
+      s.currentLossStreak += 1;
+    }
+
+    // Statystyki kalendarzowe (dni z rzędu, partie/wygrane w dniu, noc/poranek/weekend)
+    const isGenuineMatch = won || cleanTime >= 10 || cleanMoves >= 3;
+    if (isGenuineMatch) {
+      const now = new Date();
+      const today = localDateKey(now);
+      const hour = now.getHours();
+      const dow = now.getDay();
+
+      if (hour >= 0 && hour < 5) s.nightGames += 1;
+      else if (hour >= 5 && hour < 8) s.morningGames += 1;
+      if (won && (dow === 0 || dow === 6)) s.weekendWins += 1;
+
+      if (s.lastPlayDay !== today) {
+        const gap = diffCalendarDays(s.lastPlayDay, today);
+        if (gap === 1) s.currentDayStreak = (s.currentDayStreak || 0) + 1;
+        else s.currentDayStreak = 1;
+        s.lastPlayDay = today;
+        if (s.currentDayStreak > s.bestDayStreak) s.bestDayStreak = s.currentDayStreak;
+      }
+
+      if (s.todayDay !== today) {
+        s.todayDay = today;
+        s.todayGames = 0;
+        s.todayWins = 0;
+      }
+      s.todayGames += 1;
+      if (won) s.todayWins += 1;
+      if (s.todayGames > s.maxGamesInDay) s.maxGamesInDay = s.todayGames;
+      if (s.todayWins > s.maxWinsInDay) s.maxWinsInDay = s.todayWins;
+    }
+
+    // Punkty Rangi (PR) za ukończoną partię
+    const rApi = ranksApi();
+    const matchPRGain = (rApi && typeof rApi.calcMatchPR === 'function')
+      ? rApi.calcMatchPR({
+          won,
+          timeSec: cleanTime,
+          moves: cleanMoves,
+          difficulty,
+          cleanWin,
+          winStreak: s.currentWinStreak,
+          isNewRecord
+        })
+      : 0;
+    s.matchPR = (s.matchPR || 0) + matchPRGain;
+
     delete db.sessions[gameId];
-    saveAll();
-    return { isNewRecord, gameStats: g, allStats: db.stats };
+    saveAll(true);
+
+    const progress = syncProgress({ notify: true, gainedPR: matchPRGain });
+    window.dispatchEvent(new CustomEvent('mg:storage-changed'));
+
+    return {
+      isNewRecord,
+      matchPRGain,
+      newBadges: progress.newBadges,
+      rankUp: progress.rankUp,
+      rankInfo: progress.rankInfo,
+      gameStats: g,
+      allStats: db.stats
+    };
+  }
+
+  function recordMetaEvent(eventName) {
+    const db = loadAll();
+    const s = db.stats;
+    if (eventName === 'jsonExport') {
+      s.jsonExports = (s.jsonExports || 0) + 1;
+      saveAll(true);
+      syncProgress({ notify: true });
+      window.dispatchEvent(new CustomEvent('mg:storage-changed'));
+    } else if (eventName === 'sync') {
+      syncProgress({ notify: true });
+    }
   }
 
   function saveSession(gameId, payload) {
@@ -729,6 +1071,9 @@
       score: Number(payload.score) || 0,
       moves: Number(payload.moves) || 0,
       timeSec: Math.max(0, Math.round(Number(payload.timeSec) || 0)),
+      usedUndo: Boolean(payload.usedUndo),
+      usedHint: Boolean(payload.usedHint),
+      fromRoulette: Boolean(payload.fromRoulette),
       summary: String(payload.summary || ''),
       data: payload.data
     };
@@ -759,30 +1104,27 @@
     const added = idx < 0;
     if (added) db.favorites.push(gameId);
     else db.favorites.splice(idx, 1);
-    saveAll();
+    saveAll(true);
+    syncProgress({ notify: true });
+    window.dispatchEvent(new CustomEvent('mg:storage-changed'));
     return added;
   }
 
   function evaluateBadges() {
-    const stats = loadAll().stats;
-    return BADGES.map((b) => ({
-      id: b.id,
-      name: b.name,
-      desc: b.desc,
-      unlocked: Boolean(b.check(stats))
-    }));
+    return getBadgesState().all;
   }
 
   function exportData() {
     const db = loadAll();
     return {
       app: 'MECEPY_GRY',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       stats: db.stats,
       sessions: db.sessions,
       favorites: db.favorites,
-      prefs: db.prefs
+      prefs: db.prefs,
+      progressMeta: db.progressMeta
     };
   }
 
@@ -792,34 +1134,50 @@
     }
     const next = defaultData();
     if (obj.stats && typeof obj.stats === 'object') {
-      next.stats.totalPlayed = Number(obj.stats.totalPlayed) || 0;
-      next.stats.totalWon = Number(obj.stats.totalWon) || 0;
-      next.stats.totalTimeSec = Number(obj.stats.totalTimeSec) || 0;
-      next.stats.perGame = (obj.stats.perGame && typeof obj.stats.perGame === 'object') ? obj.stats.perGame : {};
+      next.stats = hydrateStats(obj.stats);
     }
     if (obj.sessions && typeof obj.sessions === 'object') next.sessions = obj.sessions;
     if (Array.isArray(obj.favorites)) next.favorites = obj.favorites.map(String);
     if (obj.prefs && typeof obj.prefs === 'object') next.prefs = Object.assign(next.prefs, obj.prefs);
+    if (obj.progressMeta && typeof obj.progressMeta === 'object') {
+      next.progressMeta.initialized = Boolean(obj.progressMeta.initialized);
+      next.progressMeta.unlockedBadges = Array.isArray(obj.progressMeta.unlockedBadges)
+        ? Array.from(new Set(obj.progressMeta.unlockedBadges.map(String)))
+        : [];
+      next.progressMeta.lastRankId = String(obj.progressMeta.lastRankId || 'bronze_1');
+    }
     store = next;
-    saveAll();
+    saveAll(true);
+    syncProgress({ notify: false });
+    window.dispatchEvent(new CustomEvent('mg:storage-changed'));
     return store;
   }
 
   function resetStatsAndSessions() {
     const db = loadAll();
-    db.stats = { totalPlayed: 0, totalWon: 0, totalTimeSec: 0, perGame: {} };
+    db.stats = defaultStats();
+    db.stats.prMigrated = true;
     db.sessions = {};
+    db.progressMeta = {
+      initialized: true,
+      unlockedBadges: [],
+      lastRankId: 'bronze_1'
+    };
     saveAll();
   }
 
   const Storage = Object.freeze({
-    BADGES,
+    BADGES: LEGACY_BADGES,
     loadAll,
     saveAll,
     getGameStats: (id) => loadAll().stats.perGame[id] || { played: 0, won: 0, bestScore: null, bestTime: null, totalTime: 0, lastPlayed: 0 },
     getAllStats: () => loadAll().stats,
+    getBadgesState,
+    getRankInfo,
+    syncProgress,
     recordStart,
     recordFinish,
+    recordMetaEvent,
     saveSession,
     loadSession,
     clearSession,
@@ -961,12 +1319,14 @@
     score: 0,
     moves: 0,
     timeSec: 0,
+    usedUndo: false,
+    usedHint: false,
+    fromRoulette: false,
     paused: false,
     ended: false,
     timerId: null,
     cleanups: [],
-    startedRecorded: false,
-    onExitCallback: null
+    startedRecorded: false
   };
 
   function runCleanups() {
@@ -1017,7 +1377,7 @@
     setOverlay('#stageLoadingOverlay', open);
   }
 
-  function buildGameContext(meta, mod) {
+  function buildGameContext(meta) {
     const boardEl = $('#stageBoard');
     const subbarEl = $('#stageSubbar');
     const undoBtn = $('#btnStageUndo');
@@ -1039,7 +1399,6 @@
       fx: FX,
       theme: Theme,
 
-      // Zarządzanie zasobami (wszystko sprzątane automatycznie przy wyjściu/restarcie)
       addCleanup(fn) {
         if (typeof fn === 'function') stageState.cleanups.push(fn);
       },
@@ -1061,7 +1420,6 @@
         stageState.cleanups.push(() => target.removeEventListener(ev, fn, opts));
       },
 
-      // Metryki i pasek gry
       getScore: () => stageState.score,
       setScore(val) {
         stageState.score = Math.round(Number(val) || 0);
@@ -1109,13 +1467,15 @@
         if (hintBtn) hintBtn.disabled = !avail;
       },
 
-      // Zapis i wznawianie sesji
       saveSession(data, summary = '') {
         if (stageState.ended) return;
         Storage.saveSession(meta.id, {
           score: stageState.score,
           moves: stageState.moves,
           timeSec: stageState.timeSec,
+          usedUndo: stageState.usedUndo,
+          usedHint: stageState.usedHint,
+          fromRoulette: stageState.fromRoulette,
           summary,
           data
         });
@@ -1127,7 +1487,6 @@
         Storage.clearSession(meta.id);
       },
 
-      // Powiadomienie i zakończenia
       toast(msg, type = 'info') {
         window.dispatchEvent(new CustomEvent('mg:toast', { detail: { msg, type } }));
       },
@@ -1151,19 +1510,31 @@
     updateStageHud();
 
     const mode = stageState.meta.rekordTryb || 'high';
+    const cleanWin = Boolean(won && !stageState.usedUndo && !stageState.usedHint);
     const res = Storage.recordFinish(stageState.meta.id, {
       won,
       score: stageState.score,
       timeSec: stageState.timeSec,
       moves: stageState.moves,
-      scoreMode: mode
+      scoreMode: mode,
+      difficulty: stageState.meta.trudnosc || 2,
+      cleanWin,
+      fromRoulette: stageState.fromRoulette
     });
 
     if ($('#stageEndArt') && art()) {
       $('#stageEndArt').innerHTML = art().renderOverlayArt(won ? 'win' : 'lose');
     }
     if ($('#stageEndBadge')) {
-      $('#stageEndBadge').style.display = res.isNewRecord ? 'inline-flex' : 'none';
+      if (res.isNewRecord) {
+        $('#stageEndBadge').textContent = res.matchPRGain > 0 ? `NOWY REKORD · +${res.matchPRGain} PR` : 'NOWY REKORD';
+        $('#stageEndBadge').style.display = 'inline-flex';
+      } else if (res.matchPRGain > 0) {
+        $('#stageEndBadge').textContent = `+${res.matchPRGain} PR (${res.rankInfo.current.name})`;
+        $('#stageEndBadge').style.display = 'inline-flex';
+      } else {
+        $('#stageEndBadge').style.display = 'none';
+      }
     }
     if ($('#stageEndTitle')) {
       $('#stageEndTitle').textContent = opts.title || (won ? 'Wygrana!' : 'Koniec partii');
@@ -1207,6 +1578,9 @@
     stageState.score = 0;
     stageState.moves = 0;
     stageState.timeSec = 0;
+    stageState.usedUndo = false;
+    stageState.usedHint = false;
+    stageState.fromRoulette = Boolean(opts.fromRoulette);
     stageState.paused = false;
     stageState.ended = false;
     stageState.startedRecorded = false;
@@ -1228,6 +1602,9 @@
       stageState.score = Number(saved.score) || 0;
       stageState.moves = Number(saved.moves) || 0;
       stageState.timeSec = Number(saved.timeSec) || 0;
+      stageState.usedUndo = Boolean(saved.usedUndo);
+      stageState.usedHint = Boolean(saved.usedHint);
+      stageState.fromRoulette = Boolean(saved.fromRoulette || opts.fromRoulette);
     } else {
       Storage.recordStart(meta.id);
       stageState.startedRecorded = true;
@@ -1236,7 +1613,7 @@
     updateStageHud();
     startStopwatch();
 
-    const ctx = buildGameContext(meta, mod);
+    const ctx = buildGameContext(meta);
     stageState.ctx = ctx;
 
     try {
@@ -1260,6 +1637,9 @@
               score: stageState.score,
               moves: stageState.moves,
               timeSec: stageState.timeSec,
+              usedUndo: stageState.usedUndo,
+              usedHint: stageState.usedHint,
+              fromRoulette: stageState.fromRoulette,
               summary: pack.summary || '',
               data: pack.data
             });
@@ -1279,11 +1659,17 @@
     if ($('#stageBoard')) $('#stageBoard').innerHTML = '';
     if ($('#stageSubbar')) { $('#stageSubbar').style.display = 'none'; $('#stageSubbar').innerHTML = ''; }
 
+    const hadGame = Boolean(stageState.meta);
     stageState.meta = null;
     stageState.module = null;
     stageState.ctx = null;
     stageState.paused = false;
     stageState.ended = false;
+
+    // Wychwytuje odznaki zdobyte w trakcie sesji (np. ukończenie lekcji Akademii)
+    if (hadGame) {
+      Storage.syncProgress({ notify: true });
+    }
   }
 
   function pauseGame() {
@@ -1317,6 +1703,7 @@
   function triggerUndo() {
     if (!stageState.module || stageState.paused || stageState.ended) return;
     if (typeof stageState.module.undo === 'function') {
+      stageState.usedUndo = true;
       stageState.module.undo();
       if (sfx()) sfx().playUndo();
     }
@@ -1325,12 +1712,12 @@
   function triggerHint() {
     if (!stageState.module || stageState.paused || stageState.ended) return;
     if (typeof stageState.module.hint === 'function') {
+      stageState.usedHint = true;
       stageState.module.hint();
       if (sfx()) sfx().playHint();
     }
   }
 
-  // Zapis stanu gry przy zamknięciu karty przeglądarki
   window.addEventListener('beforeunload', () => {
     if (stageState.meta && stageState.module && !stageState.ended && typeof stageState.module.getSaveData === 'function') {
       try {
@@ -1340,6 +1727,9 @@
             score: stageState.score,
             moves: stageState.moves,
             timeSec: stageState.timeSec,
+            usedUndo: stageState.usedUndo,
+            usedHint: stageState.usedHint,
+            fromRoulette: stageState.fromRoulette,
             summary: pack.summary || '',
             data: pack.data
           });
@@ -1367,7 +1757,7 @@
   // EKSPORT GLOBALNY
   // =========================================================================
   window.GameEngine = Object.freeze({
-    VERSION: '1.0',
+    VERSION: '1.2',
     register,
     getModule,
     hasModule,
