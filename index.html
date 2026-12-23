@@ -3,23 +3,47 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="theme-color" content="#090b10" />
   <title>MECEPY GRY — Konsola Gier Solo</title>
-  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, łamigłówki, system 28 rang, 104 odznaki, zapisy partii i motywy." />
+  <meta name="description" content="MECEPY GRY — autorska konsola gier jednoosobowych w przeglądarce: karty, plansze, łamigłówki, silnik GameEngine v2.0, 28 rang globalnych, 104 odznaki i zapisy partii." />
   <meta name="author" content="Mecepy" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MECEPY GRY — Konsola Gier Solo" />
+  <meta property="og:description" content="Autorska konsola gier jednoosobowych w przeglądarce z silnikiem GameEngine v2.0, systemem 28 rang globalnych i 104 odznakami." />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23090b10'/%3E%3Crect x='4' y='7' width='24' height='18' rx='4.5' fill='%23f97316' fill-opacity='0.18' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='8' y1='12' x2='24' y2='12' stroke='%23f97316' stroke-opacity='0.5' stroke-width='1.5'/%3E%3Cline x1='9.5' y1='18.5' x2='14.5' y2='18.5' stroke='%23f97316' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='12' y1='16' x2='12' y2='21' stroke='%23f97316' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='19.5' cy='17.2' r='1.4' fill='%23f97316'/%3E%3Ccircle cx='22.5' cy='19.8' r='1.4' fill='%23f97316'/%3E%3C/svg%3E" />
+
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        if (localStorage.getItem('mecepy_themes_disabled') === '1') {
+          root.dataset.themeSync = 'off';
+        }
+        var raw = localStorage.getItem('mecepy_gry_data_v1');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.prefs && parsed.prefs.reduceMotion) {
+            root.dataset.reduceMotion = 'on';
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body class="mg-boot">
   <noscript>
     <div style="position:fixed;inset:0;z-index:9999;background:#090b10;color:#f3f5f9;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif;text-align:center;">
       <div style="max-width:440px;background:#121622;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:22px;">
         <h2 style="margin:0 0 10px;font-size:1.1rem;">Włącz JavaScript, aby uruchomić MECEPY GRY</h2>
-        <p style="margin:0;font-size:0.86rem;line-height:1.5;color:#a7b1c4;">Silnik gier, zapis rekordów, rangi, dźwięki oraz biblioteka kartridży wymagają aktywnego JavaScript.</p>
+        <p style="margin:0;font-size:0.86rem;line-height:1.5;color:#a7b1c4;">Silnik gier GameEngine v2.0, zapis rekordów, rangi, dźwięki oraz biblioteka kartridży wymagają aktywnego JavaScript.</p>
       </div>
     </div>
   </noscript>
@@ -106,7 +130,7 @@
               <span class="mg-season-dot" aria-hidden="true"></span>
               <span id="sidebarThemeName">Obsidian Arcade</span>
             </button>
-            <input type="search" id="popThemeSearch" class="mg-input mg-input-sm" placeholder="Szukaj motywu..." autocomplete="off" style="display:none;" />
+            <input type="search" id="popThemeSearch" class="mg-input mg-input-sm" placeholder="Szukaj motywu..." aria-label="Szukaj motywu" autocomplete="off" style="display:none;" />
             <div class="mg-theme-list" id="popThemeList" style="display:none;"></div>
           </div>
 
@@ -115,7 +139,7 @@
               <span>Głośność audio</span>
               <strong id="prefSoundVolVal">65%</strong>
             </div>
-            <input type="range" id="prefSoundVol" class="mg-slider" min="0" max="100" step="5" value="65" />
+            <input type="range" id="prefSoundVol" class="mg-slider" min="0" max="100" step="5" value="65" aria-label="Głośność audio" />
 
             <label class="mg-check-row" for="prefReduceMotion">
               <input type="checkbox" id="prefReduceMotion" />
@@ -126,7 +150,7 @@
           <div class="mg-setting-block">
             <div class="mg-setting-head">
               <span>Kopia zapasowa (.json)</span>
-              <span class="mg-diag-tag" id="diagQuickBadge">SDK OK</span>
+              <span class="mg-diag-tag" id="diagQuickBadge">SDK v2.0</span>
             </div>
             <div class="mg-two-btns">
               <button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" id="btnExportBackup">Eksport</button>
@@ -140,15 +164,15 @@
       </div>
 
       <!-- KARTA RANGI GLOBALNEJ W DOKU -->
-      <button type="button" class="mr-rail-card" id="railRankCard" title="Przejdź do rangi, rekordów i odznak"></button>
+      <button type="button" class="mr-rail-card" id="railRankCard" title="Przejdź do rangi, rekordów i odznak" aria-label="Ranga globalna i dziennik gracza"></button>
 
       <footer class="mg-rail-foot">
-        <span>MECEPY GRY · Płaska struktura</span>
+        <span>MECEPY GRY · GameEngine v2.0</span>
       </footer>
     </aside>
 
     <!-- GŁÓWNA PRZESTRZEŃ KONSOLI -->
-    <div class="mg-workspace">
+    <main class="mg-workspace" id="mgWorkspace">
       <!-- KOTWICA MOTYWÓW SEZONOWYCH Z ../motywy.js -->
       <section class="page-header mg-theme-banner" id="seasonBanner" aria-label="Motyw sezonowy">
         <div class="mg-theme-banner-inner">
@@ -166,7 +190,7 @@
             <h2 class="mg-heading" id="libHeading">Wybierz kartridż i zacznij partię</h2>
           </div>
           <div class="mg-hero-actions">
-            <button type="button" class="mg-btn mg-btn-primary" id="btnRandomGame" title="Skrót: R">
+            <button type="button" class="mg-btn mg-btn-primary" id="btnRandomGame" title="Losuj grę z biblioteki (skrót: R)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
               <span>Losuj grę</span>
             </button>
@@ -186,8 +210,8 @@
         <div class="mg-filter-deck">
           <div class="mg-search-field">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="search" id="libSearch" class="mg-input" placeholder="Filtruj gry po tytule lub tagu..." autocomplete="off" />
-            <span class="mg-counter-tag" id="libSearchBadge">0</span>
+            <input type="search" id="libSearch" class="mg-input" placeholder="Filtruj gry po tytule lub tagu..." aria-label="Filtruj gry po tytule lub tagu" autocomplete="off" />
+            <span class="mg-counter-tag" id="libSearchBadge" aria-label="Liczba pasujących gier">0</span>
             <kbd class="mg-kbd" aria-hidden="true">/</kbd>
           </div>
 
@@ -209,30 +233,30 @@
             </select>
 
             <div class="mg-view-toggle" id="libDensitySeg" role="group" aria-label="Gęstość siatki">
-              <button type="button" class="active" data-density="standard" title="Kartridże standardowe">
-                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+              <button type="button" class="active" data-density="standard" title="Kartridże standardowe" aria-label="Widok standardowy">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
               </button>
-              <button type="button" data-density="compact" title="Kartridże zwarte">
-                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>
+              <button type="button" data-density="compact" title="Kartridże zwarte" aria-label="Widok zwarty">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>
               </button>
             </div>
           </div>
         </div>
 
         <div class="mg-cat-tabs" id="libCatRibbon" role="tablist" aria-label="Gatunki gier">
-          <button type="button" class="mg-tab active" data-cat="all">Wszystkie <span data-cat-count="all">0</span></button>
-          <button type="button" class="mg-tab" data-cat="karciane">Karciane <span data-cat-count="karciane">0</span></button>
-          <button type="button" class="mg-tab" data-cat="logiczne">Logiczne <span data-cat-count="logiczne">0</span></button>
-          <button type="button" class="mg-tab" data-cat="planszowe">Planszowe <span data-cat-count="planszowe">0</span></button>
-          <button type="button" class="mg-tab" data-cat="arcade">Arcade <span data-cat-count="arcade">0</span></button>
-          <button type="button" class="mg-tab" data-cat="liczbowe">Liczbowe <span data-cat-count="liczbowe">0</span></button>
+          <button type="button" class="mg-tab active" role="tab" data-cat="all">Wszystkie <span data-cat-count="all">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="karciane">Karciane <span data-cat-count="karciane">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="logiczne">Logiczne <span data-cat-count="logiczne">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="planszowe">Planszowe <span data-cat-count="planszowe">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="arcade">Arcade <span data-cat-count="arcade">0</span></button>
+          <button type="button" class="mg-tab" role="tab" data-cat="liczbowe">Liczbowe <span data-cat-count="liczbowe">0</span></button>
         </div>
 
         <div class="mg-active-filters" id="libActivePills" style="display:none;"></div>
 
         <div class="mg-meta-line">
-          <span id="libResultsInfo">Rejestr gotowy</span>
-          <span>Skróty: <strong>/</strong> szukaj · <strong>R</strong> losuj · <strong>P</strong> pauza</span>
+          <span id="libResultsInfo" aria-live="polite">Rejestr gotowy</span>
+          <span>Skróty: <strong>/</strong> szukaj · <strong>R</strong> losuj · <strong>P</strong> pauza · <strong>Ctrl+K</strong> filtr</span>
         </div>
 
         <!-- SIATKA KARTRIDŻY + AUTOMATYCZNY KAFELEK „KOLEJNA GRA W PRZYGOTOWANIU” -->
@@ -296,10 +320,10 @@
 
           <div class="mb-filter-bar">
             <div class="mb-filter-tabs" id="statsBadgeFilters" role="tablist" aria-label="Filtr statusu odznak">
-              <button type="button" class="mb-filter-tab active" data-bflt="all">Wszystkie widoczne</button>
-              <button type="button" class="mb-filter-tab" data-bflt="unlocked">Zdobyte</button>
-              <button type="button" class="mb-filter-tab" data-bflt="locked">Do zdobycia</button>
-              <button type="button" class="mb-filter-tab" data-bflt="secret">Odkryte tajne</button>
+              <button type="button" class="mb-filter-tab active" role="tab" data-bflt="all">Wszystkie widoczne</button>
+              <button type="button" class="mb-filter-tab" role="tab" data-bflt="unlocked">Zdobyte</button>
+              <button type="button" class="mb-filter-tab" role="tab" data-bflt="locked">Do zdobycia</button>
+              <button type="button" class="mb-filter-tab" role="tab" data-bflt="secret">Odkryte tajne</button>
             </div>
 
             <select id="statsBadgeScope" class="mg-select mg-input-sm" aria-label="Zakres odznak">
@@ -325,7 +349,7 @@
         </section>
       </section>
 
-      <!-- WIDOK 3: SCENA GRY (UNIWERSALNA DLA PLIKÓW gra-*.js) -->
+      <!-- WIDOK 3: SCENA GRY (UNIWERSALNA DLA PLIKÓW gra-*.js I SDK v2.0) -->
       <section class="mg-view" id="view-stage" aria-labelledby="stageGameTitle">
         <div class="mg-stage-header">
           <div class="mg-stage-left">
@@ -347,23 +371,23 @@
           </div>
 
           <div class="mg-stage-tools">
-            <button type="button" class="mg-icon-btn" id="btnStageUndo" title="Cofnij ruch (Ctrl+Z)" disabled>
-              <svg viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStageUndo" title="Cofnij ruch (Ctrl+Z)" aria-label="Cofnij ruch" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
             </button>
-            <button type="button" class="mg-icon-btn" id="btnStageHint" title="Podpowiedź (H)" disabled>
-              <svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStageHint" title="Podpowiedź (H)" aria-label="Podpowiedź" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
             </button>
-            <button type="button" class="mg-icon-btn" id="btnStageRules" title="Zasady gry">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStageRules" title="Zasady gry" aria-label="Zasady gry">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             </button>
-            <button type="button" class="mg-icon-btn" id="btnStagePause" title="Pauza (P)">
-              <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStagePause" title="Pauza (P)" aria-label="Pauza">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
             </button>
-            <button type="button" class="mg-icon-btn" id="btnStageRestart" title="Restart">
-              <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStageRestart" title="Restart" aria-label="Restart partii">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             </button>
-            <button type="button" class="mg-icon-btn" id="btnStageFullscreen" title="Pełny ekran">
-              <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <button type="button" class="mg-icon-btn" id="btnStageFullscreen" title="Pełny ekran" aria-label="Pełny ekran">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             </button>
           </div>
         </div>
@@ -374,7 +398,7 @@
           <div class="mg-stage-board" id="stageBoard"></div>
           <canvas class="mg-fx-canvas" id="stageFxCanvas" aria-hidden="true"></canvas>
 
-          <div class="mg-overlay" id="stageLoadingOverlay">
+          <div class="mg-overlay" id="stageLoadingOverlay" role="status" aria-live="polite">
             <div class="mg-overlay-box">
               <div class="mg-spinner" aria-hidden="true"></div>
               <h3 id="stageLoadingText">Ładowanie modułu gry...</h3>
@@ -411,33 +435,34 @@
 
         <div class="mg-touch-pad" id="stageTouchControls" style="display:none;" aria-label="Sterowanie dotykowe">
           <div class="mg-dpad">
-            <button type="button" class="mg-dpad-btn mg-dpad-up" data-dpad="up" aria-label="Góra"><svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg></button>
-            <button type="button" class="mg-dpad-btn mg-dpad-left" data-dpad="left" aria-label="Lewo"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
-            <button type="button" class="mg-dpad-btn mg-dpad-center" data-dpad="action" aria-label="Akcja"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></button>
-            <button type="button" class="mg-dpad-btn mg-dpad-right" data-dpad="right" aria-label="Prawo"><svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
-            <button type="button" class="mg-dpad-btn mg-dpad-down" data-dpad="down" aria-label="Dół"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
+            <button type="button" class="mg-dpad-btn mg-dpad-up" data-dpad="up" aria-label="Góra"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg></button>
+            <button type="button" class="mg-dpad-btn mg-dpad-left" data-dpad="left" aria-label="Lewo"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <button type="button" class="mg-dpad-btn mg-dpad-center" data-dpad="action" aria-label="Akcja"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg></button>
+            <button type="button" class="mg-dpad-btn mg-dpad-right" data-dpad="right" aria-label="Prawo"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
+            <button type="button" class="mg-dpad-btn mg-dpad-down" data-dpad="down" aria-label="Dół"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
           </div>
+          <div class="mg-joystick-host" id="stageJoystickHost" style="display:none;" aria-label="Wirtualny joystick analogowy"></div>
           <div class="mg-touch-side">
             <button type="button" class="mg-btn mg-btn-ghost" data-dpad="action">Akcja</button>
             <button type="button" class="mg-btn mg-btn-ghost" data-dpad="secondary">Obrót / Tryb</button>
           </div>
         </div>
       </section>
-    </div>
+    </main>
   </div>
 
   <!-- DOLNA NAWIGACJA MOBILNA -->
   <nav class="mg-mobile-nav" aria-label="Nawigacja mobilna">
     <button type="button" class="active" data-view="library">
-      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="12" y="4" width="5" height="16" rx="1.5"/><rect x="19" y="7" width="3" height="13" rx="1"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="12" y="4" width="5" height="16" rx="1.5"/><rect x="19" y="7" width="3" height="13" rx="1"/></svg>
       <span>Kartridże</span>
     </button>
     <button type="button" data-view="stats">
-      <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.8L12 16.1l-5.3 2.8 1-5.8L3.5 9l5.9-.7L12 3Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.8L12 16.1l-5.3 2.8 1-5.8L3.5 9l5.9-.7L12 3Z"/></svg>
       <span>Rekordy</span>
     </button>
     <button type="button" id="bnavActionBtn" data-bnav-action="random">
-      <svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
       <span id="bnavActionLabel">Losuj</span>
     </button>
   </nav>
@@ -496,7 +521,7 @@
       <div class="mg-modal-head">
         <div>
           <h2 id="diagTitle">Diagnostyka silnika i audio</h2>
-          <p class="mg-muted-sm">Stan modułów, rejestru gier oraz test syntezatora Web Audio API.</p>
+          <p class="mg-muted-sm">Stan modułów GameEngine v2.0, rejestru gier oraz test syntezatora Web Audio API.</p>
         </div>
         <button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" id="btnCloseDiagModal">Zamknij</button>
       </div>
@@ -516,15 +541,15 @@
     </div>
   </div>
 
-  <div class="mg-toast-host" id="mgToastHost" aria-live="polite"></div>
+  <div class="mg-toast-host" id="mgToastHost" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="../motywy.js" defer onerror="this.dataset.missing='1'"></script>
-  <script src="art-svg.js?v=4"></script>
-  <script src="sound.js?v=4"></script>
-  <script src="rangi.js?v=4"></script>
-  <script src="odznaki.js?v=4"></script>
-  <script src="engine.js?v=4"></script>
-  <script src="gry-lista.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="art-svg.js?v=5"></script>
+  <script src="sound.js?v=5"></script>
+  <script src="rangi.js?v=5"></script>
+  <script src="odznaki.js?v=5"></script>
+  <script src="engine.js?v=5"></script>
+  <script src="gry-lista.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
