@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Saper Edycja Taktyczna: Główny Kontroler Modułu
-   Plik: gra-saper.js (Etap 3/4)
+   Plik: gra-saper.js
    Rejestracja: GameEngine.register('saper', ...)
    Zależności ładowane automatycznie (płaska struktura):
      - gra-saper-silnik.js
@@ -32,7 +32,7 @@
       }
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=1`;
+      script.src = isLocal ? filename : `${filename}?v=5`;
       script.async = false;
       script.dataset.msDep = filename;
       script.onload = () => {
@@ -80,6 +80,9 @@
       shopOpen: true,
       hintHighlight: null, // { targetId, action, clueIds }
       hintTimer: null,
+      hoveredCellId: -1,
+      hoverCenterEl: null,
+      hexHoverEls: [],
       freezeLastSec: 0,
       rootEl: null,
       contentEl: null,
@@ -143,6 +146,145 @@
         ctrl.hintTimer = null;
       }
       ctrl.hintHighlight = null;
+    }
+
+    // =======================================================================
+    // PODŚWIETLENIE SĄSIEDZTWA 3x3 NA PC (WYŁĄCZNIE KURSOR MYSZY)
+    // =======================================================================
+    function clearHoverPreview(resetId = true) {
+      if (resetId) ctrl.hoveredCellId = -1;
+      if (ctrl.hoverCenterEl) {
+        ctrl.hoverCenterEl.classList.remove('is-hover-center');
+        ctrl.hoverCenterEl = null;
+      }
+      if (ctrl.hexHoverEls.length) {
+        for (let i = 0; i < ctrl.hexHoverEls.length; i++) {
+          ctrl.hexHoverEls[i].classList.remove('is-hex-nb-hover');
+        }
+        ctrl.hexHoverEls = [];
+      }
+      if (ctrl.contentEl) {
+        const frame = ctrl.contentEl.querySelector('.ms-hover-frame');
+        if (frame) frame.classList.remove('is-visible', 'is-gadget');
+      }
+    }
+
+    function updateHoverPreview(cellId, instant = false) {
+      if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st || !ctrl.contentEl) return;
+      const st = ctrl.st;
+      if (st.won || st.lost || ctrl.sectorAwaitingNext) {
+        clearHoverPreview(true);
+        return;
+      }
+
+      const boardHost = ctrl.contentEl.querySelector('#msBoardHost');
+      if (!boardHost) return;
+
+      // Saper Hex: podświetlenie 6 sąsiednich sześciokątów
+      if (st.topology === 'hex') {
+        clearHoverPreview(false);
+        const nb = st.neighbors && st.neighbors[cellId];
+        if (!nb) {
+          ctrl.hoveredCellId = -1;
+          return;
+        }
+        ctrl.hoveredCellId = cellId;
+        for (let i = 0; i < nb.length; i++) {
+          const poly = boardHost.querySelector(`[data-cell-id="${nb[i]}"] .ms-hex-poly`);
+          if (poly) {
+            poly.classList.add('is-hex-nb-hover');
+            ctrl.hexHoverEls.push(poly);
+          }
+        }
+        return;
+      }
+
+      // Siatki kwadratowe (Klasyczny, No-Guess, Tutorial, MECEPY SEKTOR, Kostka 3D)
+      const gridEl = boardHost.querySelector('.ms-grid');
+      const frameEl = gridEl ? gridEl.querySelector('.ms-hover-frame') : null;
+      const centerEl = gridEl ? gridEl.querySelector(`[data-cell-id="${cellId}"]`) : null;
+      if (!gridEl || !frameEl || !centerEl) {
+        clearHoverPreview(true);
+        return;
+      }
+
+      if (ctrl.hoverCenterEl && ctrl.hoverCenterEl !== centerEl) {
+        ctrl.hoverCenterEl.classList.remove('is-hover-center');
+      }
+      centerEl.classList.add('is-hover-center');
+      ctrl.hoverCenterEl = centerEl;
+      ctrl.hoveredCellId = cellId;
+
+      const gRows = Number(gridEl.dataset.gridRows) || st.rows;
+      const gCols = Number(gridEl.dataset.gridCols) || st.cols;
+      const r = Number(centerEl.dataset.r);
+      const c = Number(centerEl.dataset.c);
+
+      let minR = Math.max(0, r - 1);
+      let maxR = Math.min(gRows - 1, r + 1);
+      let minC = Math.max(0, c - 1);
+      let maxC = Math.min(gCols - 1, c + 1);
+      let isGadget = false;
+
+      // Podgląd dokładnego zasięgu uzbrojonego gadżetu w MECEPY SEKTOR
+      if (st.mode === 'sector' && st.armedGadget) {
+        isGadget = true;
+        if (st.armedGadget === 'sonar') {
+          minR = Math.max(0, r - 2);
+          maxR = Math.min(gRows - 1, r + 2);
+          minC = Math.max(0, c - 2);
+          maxC = Math.min(gCols - 1, c + 2);
+        } else if (st.armedGadget === 'drone') {
+          minR = r;
+          maxR = r;
+          minC = 0;
+          maxC = gCols - 1;
+        } else if (st.armedGadget === 'pliers') {
+          minR = r;
+          maxR = r;
+          minC = c;
+          maxC = c;
+        }
+      }
+
+      const firstEl = gridEl.querySelector(`[data-r="${minR}"][data-c="${minC}"]`);
+      const lastEl = gridEl.querySelector(`[data-r="${maxR}"][data-c="${maxC}"]`);
+      if (!firstEl || !lastEl) return;
+
+      const pad = 2;
+      const left = firstEl.offsetLeft - pad;
+      const top = firstEl.offsetTop - pad;
+      const width = (lastEl.offsetLeft + lastEl.offsetWidth) - firstEl.offsetLeft + pad * 2;
+      const height = (lastEl.offsetTop + lastEl.offsetHeight) - firstEl.offsetTop + pad * 2;
+
+      const wasVisible = frameEl.classList.contains('is-visible');
+      if (instant) {
+        frameEl.classList.add('is-instant');
+        frameEl.style.left = `${left}px`;
+        frameEl.style.top = `${top}px`;
+        frameEl.style.width = `${width}px`;
+        frameEl.style.height = `${height}px`;
+        frameEl.classList.toggle('is-gadget', isGadget);
+        frameEl.classList.add('is-visible');
+        void frameEl.offsetWidth;
+        frameEl.classList.remove('is-instant');
+      } else if (!wasVisible) {
+        frameEl.classList.add('is-instant');
+        frameEl.style.left = `${left}px`;
+        frameEl.style.top = `${top}px`;
+        frameEl.style.width = `${width}px`;
+        frameEl.style.height = `${height}px`;
+        frameEl.classList.toggle('is-gadget', isGadget);
+        void frameEl.offsetWidth;
+        frameEl.classList.remove('is-instant');
+        frameEl.classList.add('is-visible');
+      } else {
+        frameEl.style.left = `${left}px`;
+        frameEl.style.top = `${top}px`;
+        frameEl.style.width = `${width}px`;
+        frameEl.style.height = `${height}px`;
+        frameEl.classList.toggle('is-gadget', isGadget);
+      }
     }
 
     function getSessionSummary(st) {
@@ -223,7 +365,7 @@
           ? `<button type="button" class="mg-btn ${meta.tutorialGuard ? 'mg-btn-primary' : 'mg-btn-ghost'} mg-btn-xs" data-ms-cmd="toggleGuard" title="Chroni przed przypadkowym kliknięciem w minę podczas nauki">
                ${meta.tutorialGuard ? 'Ochrona lekcji: WŁ' : 'Ochrona lekcji: WYŁ'}
              </button>`
-          : `<button type="button" class="mg-btn ${meta.questionMarks ? 'mg-btn-ghost' : 'mg-btn-ghost'} mg-btn-xs" data-ms-cmd="toggleQMark" title="Czy prawy klik ma wstawiać znak zapytania ? po fladze">
+          : `<button type="button" class="mg-btn mg-btn-ghost mg-btn-xs" data-ms-cmd="toggleQMark" title="Czy prawy klik ma wstawiać znak zapytania ? po fladze">
                ${meta.questionMarks ? 'Znaki ?: WŁ' : 'Znaki ?: WYŁ'}
              </button>`;
 
@@ -303,6 +445,7 @@
     // =======================================================================
     function openLauncher() {
       clearHintHighlight();
+      clearHoverPreview(true);
       ctrl.screen = 'launcher';
       ctrl.sectorAwaitingNext = false;
       updateStageHeader();
@@ -327,6 +470,7 @@
 
     function startMode(cfg) {
       clearHintHighlight();
+      clearHoverPreview(true);
       ctrl.screen = 'playing';
       ctrl.sectorAwaitingNext = false;
       ctrl.tool = 'reveal';
@@ -364,6 +508,7 @@
       }
 
       clearHintHighlight();
+      clearHoverPreview(true);
       ctrl.screen = 'playing';
       ctrl.sectorAwaitingNext = false;
       ctrl.tool = 'reveal';
@@ -440,6 +585,7 @@
     }
 
     function buildRectGridHtml(st, cellsSlice, cols, borderColor, tutorialStep) {
+      const rows = Math.max(1, Math.round(cellsSlice.length / Math.max(1, cols)));
       const sz = computeCellPx(cols, st.topology === 'cube');
       const iconSize = Math.max(14, Math.round(sz.px * 0.58));
       const rad = sz.px <= 26 ? 5 : 7;
@@ -464,13 +610,14 @@
         if (hl) cls.push(hl);
 
         const sonarAttr = c.sonarValue !== null ? ` data-sonar="5x5:${c.sonarValue}"` : '';
-        return `<button type="button" class="${cls.join(' ')}" data-cell-id="${c.id}"${sonarAttr}>${renderCellContentHtml(c, iconSize)}</button>`;
+        return `<button type="button" class="${cls.join(' ')}" data-cell-id="${c.id}" data-r="${c.r}" data-c="${c.c}"${sonarAttr}>${renderCellContentHtml(c, iconSize)}</button>`;
       }).join('');
 
       const bStyle = borderColor ? `--ms-board-border:${core.esc(borderColor)};` : '';
       return `
-        <div class="ms-grid" style="--ms-cell:${sz.px}px;--ms-gap:${sz.gap}px;--ms-rad:${rad}px;grid-template-columns:repeat(${cols},var(--ms-cell));${bStyle}">
+        <div class="ms-grid" data-grid-rows="${rows}" data-grid-cols="${cols}" style="--ms-cell:${sz.px}px;--ms-gap:${sz.gap}px;--ms-rad:${rad}px;grid-template-columns:repeat(${cols},var(--ms-cell));${bStyle}">
           ${items}
+          <div class="ms-hover-frame" aria-hidden="true"></div>
         </div>
       `;
     }
@@ -721,13 +868,15 @@
     // =======================================================================
     function renderPlayingView() {
       if (ctrl.destroyed || ctrl.screen !== 'playing' || !ctrl.st || !ctrl.contentEl) return;
+      ctrl.hoverCenterEl = null;
+      ctrl.hexHoverEls = [];
+
       const st = ctrl.st;
       const remMines = logic.getRemainingMines(st);
       const prog = logic.getProgressStats(st);
       const tutStep = st.mode === 'tutorial' ? logic.getTutorialStep(st) : null;
       const diffCfg = st.mode === 'sector' ? core.SECTOR_DIFF_MAP.get(st.sectorDiff) : null;
 
-      // Górny pasek HUD wewnątrz gry
       const hudExtra = st.mode === 'sector'
         ? `
           <div class="ms-hud-item"><span>Sektor</span><strong style="color:var(--mg-accent,#f97316);">#${st.sector} · ${core.esc(diffCfg ? diffCfg.label : '')}</strong></div>
@@ -786,6 +935,10 @@
 
       bindPlayingDomEvents(tutStep);
       syncEngineHud();
+
+      if (ctrl.hoveredCellId >= 0 && !st.won && !st.lost && !ctrl.sectorAwaitingNext) {
+        updateHoverPreview(ctrl.hoveredCellId, true);
+      }
     }
 
     function bindPlayingDomEvents(tutStep) {
@@ -805,6 +958,7 @@
       host.querySelectorAll('[data-cube-face]').forEach((b) => {
         b.addEventListener('click', () => {
           if (ctrl.st && ctrl.st.topology === 'cube') {
+            clearHoverPreview(true);
             ctrl.st.activeFace = b.dataset.cubeFace;
             if (ctx.sound) ctx.sound.playTabSwitch();
             renderPlayingView();
@@ -816,6 +970,7 @@
       const nextSecBtn = host.querySelector('#btnNextSector');
       if (nextSecBtn) {
         nextSecBtn.addEventListener('click', () => {
+          clearHoverPreview(true);
           ctrl.sectorAwaitingNext = false;
           ctrl.st = logic.advanceSector(ctrl.st);
           ctrl.history.clear();
@@ -895,7 +1050,7 @@
         });
       });
 
-      // Delegacja kliknięć, prawego kliku, long-press (telefon) i inspekcji (Tutorial) na planszy
+      // Delegacja kliknięć, prawego kliku, long-press (telefon), hover 3x3 (PC) i inspekcji (Tutorial)
       const boardHost = host.querySelector('#msBoardHost');
       if (boardHost) {
         let lpTimer = null;
@@ -914,6 +1069,7 @@
         });
 
         boardHost.addEventListener('touchstart', (e) => {
+          clearHoverPreview(true);
           if (!e.touches || e.touches.length !== 1) return;
           const el = e.target.closest('[data-cell-id]');
           if (!el) return;
@@ -943,17 +1099,30 @@
           handlePrimaryOnCell(Number(el.dataset.cellId));
         });
 
-        if (ctrl.st.mode === 'tutorial') {
-          boardHost.addEventListener('pointerover', (e) => {
-            const el = e.target.closest('[data-cell-id]');
-            if (!el) return;
-            const cid = Number(el.dataset.cellId);
-            if (ctrl.st.inspectedId === cid) return;
+        boardHost.addEventListener('pointerover', (e) => {
+          const el = e.target.closest('[data-cell-id]');
+          if (!el) {
+            if (e.pointerType === 'mouse' && !e.target.closest('.ms-grid, .ms-hex-svg')) {
+              clearHoverPreview(true);
+            }
+            return;
+          }
+          const cid = Number(el.dataset.cellId);
+
+          if (ctrl.st && ctrl.st.mode === 'tutorial' && ctrl.st.inspectedId !== cid) {
             ctrl.st.inspectedId = cid;
             const box = host.querySelector('#msMentorInspect');
             if (box) box.textContent = logic.inspectCell(ctrl.st, cid);
-          });
-        }
+          }
+
+          if (e.pointerType === 'mouse') {
+            updateHoverPreview(cid, false);
+          }
+        });
+
+        boardHost.addEventListener('pointerleave', () => {
+          clearHoverPreview(true);
+        });
       }
     }
 
@@ -1040,7 +1209,6 @@
     }
 
     function handleActionOutcome(res) {
-      const st = ctrl.st;
       playResultSound(res);
 
       if (res.shieldUsed) ctx.fx.shake(ctrl.rootEl);
@@ -1048,7 +1216,11 @@
 
       if (res.sectorCleared) {
         ctrl.sectorAwaitingNext = true;
+        clearHoverPreview(true);
         ctx.fx.confetti({ count: 60 });
+      }
+      if (res.lost || res.won) {
+        clearHoverPreview(true);
       }
 
       renderPlayingView();
@@ -1076,7 +1248,6 @@
 
       ctx.clearSession();
 
-      // W Tutorialu zostawiamy możliwość kliknięcia "Następna lekcja" bez zasłaniania ekranu, jeśli to nie Egzamin
       if (st.mode === 'tutorial' && st.option !== 'exam') {
         ctx.fx.confetti({ count: 70 });
         ctx.toast('Lekcja ukończona! Kliknij przycisk poniżej planszy, aby przejść do kolejnego etapu.', 'ok');
@@ -1156,6 +1327,7 @@
     function flashHintOnBoard(hint, durationMs = 1500) {
       clearHintHighlight();
       if (ctrl.st && ctrl.st.topology === 'cube' && hint.face && hint.face !== ctrl.st.activeFace) {
+        clearHoverPreview(true);
         ctrl.st.activeFace = hint.face;
       }
       ctrl.hintHighlight = {
@@ -1174,6 +1346,7 @@
       if (!ctrl.st || ctrl.st.won || ctrl.st.lost || ctrl.sectorAwaitingNext) return;
       const st = ctrl.st;
       if (st.topology === 'cube' && step.face && step.face !== st.activeFace) {
+        clearHoverPreview(true);
         st.activeFace = step.face;
       }
       pushUndoSnapshot();
@@ -1210,7 +1383,6 @@
         return;
       }
 
-      // Auto-ruch: krótkie podświetlenie (w tym obrót Kostki 3D) -> automatyczne wykonanie ruchu
       flashHintOnBoard(hint, 380);
       ctx.setTimeout(() => {
         if (!ctrl.destroyed && ctrl.screen === 'playing' && ctrl.st && !ctrl.st.won && !ctrl.st.lost) {
@@ -1248,6 +1420,7 @@
 
         if (nextFace) {
           e.preventDefault();
+          clearHoverPreview(true);
           ctrl.st.activeFace = nextFace;
           if (ctx.sound) ctx.sound.playTabSwitch();
           renderPlayingView();
@@ -1287,6 +1460,7 @@
       ctx.addCleanup(() => {
         ctrl.destroyed = true;
         clearHintHighlight();
+        clearHoverPreview(true);
         clearTimeout(ctrl.resizeTimer);
         core.closeGuideModal();
       });
@@ -1319,6 +1493,7 @@
       unmount() {
         ctrl.destroyed = true;
         clearHintHighlight();
+        clearHoverPreview(true);
       }
     };
   }
