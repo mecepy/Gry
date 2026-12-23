@@ -1,11 +1,11 @@
 /* ==========================================================================
-   MECEPY GRY — System 104 Odznak (74 Uniwersalne + 30 Dedykowanych)
-   Plik: odznaki.js (Etap 2/4)
+   MECEPY GRY — System 114 Odznak (74 Uniwersalne + 40 Dedykowanych)
+   Plik: odznaki.js
    Architektura:
-     - 30 odznak jawnych (z paskami postępu)
-     - 74 odznaki tajne (ukryte do momentu odblokowania — zero zaśmiecania UI)
+     - 32 odznaki jawne (z paskami postępu)
+     - 82 odznaki tajne (ukryte do momentu odblokowania — zero zaśmiecania UI)
      - 4 rangi odznak: Brąz (+25 PR), Srebro (+60 PR), Złoto (+130 PR), Platyna (+250 PR)
-     - Automatyczny odczyt meta-danych Pasjansa, Sapera i 2048 z localStorage
+     - Automatyczny odczyt meta-danych Pasjansa, Sapera, 2048 i Kolonii Króla
    Zero emoji · 100% SVG · Eksport globalny: window.MecepyBadges
    ========================================================================== */
 (function () {
@@ -22,7 +22,8 @@
     universal: { id: 'universal', label: 'Uniwersalne' },
     pasjans:   { id: 'pasjans',   label: 'Pasjans' },
     saper:     { id: 'saper',     label: 'Saper' },
-    '2048':    { id: '2048',      label: '2048' }
+    '2048':    { id: '2048',      label: '2048' },
+    kolonia:   { id: 'kolonia',   label: 'Kolonia Króla' }
   });
 
   function esc(str) {
@@ -55,7 +56,7 @@
   }
 
   // =========================================================================
-  // 1. KONTEKST EWALUACJI (UNIWERSALNY + ODCZYT META-DANYCH ISTNIEJĄCYCH GIER)
+  // 1. KONTEKST EWALUACJI (UNIWERSALNY + ODCZYT META-DANYCH WSZYSTKICH GIER)
   // =========================================================================
   function buildEvalContext(stats, favorites, gamesList) {
     const s = stats || {};
@@ -104,7 +105,7 @@
       ? favorites.size
       : (Array.isArray(favorites) ? favorites.length : 0);
 
-    // Odczyt zapisów specyficznych dla 3 obecnych kartridży
+    // Odczyt zapisów specyficznych dla 4 kartridży
     const pas = readJsonLS('mecepy_pasjans_meta_v1');
     const pasStats = (pas.stats && typeof pas.stats === 'object') ? pas.stats : {};
     const pasDone = Array.isArray(pas.academyDone) ? pas.academyDone.length : 0;
@@ -115,6 +116,11 @@
     const f2 = readJsonLS('mecepy_2048_meta_v1');
     const f2Stats = (f2.stats && typeof f2.stats === 'object') ? f2.stats : {};
     const f2Done = Array.isArray(f2.academyDone) ? f2.academyDone.length : 0;
+
+    const kolRec = readJsonLS('mecepy_kolonia_records_v1');
+    const kolTut = readJsonLS('mecepy_kolonia_tutorial_progress_v1');
+    const kolPerGame = perGame.kolonia || {};
+    const kolBestScore = Math.max(Number(kolRec.bestScore) || 0, Number(kolPerGame.bestScore) || 0);
 
     let f2MaxTile = 0;
     Object.values(f2Stats).forEach((m) => {
@@ -168,16 +174,24 @@
       comeback3Wins: Number(s.comeback3Wins) || 0,
       comeback5Wins: Number(s.comeback5Wins) || 0,
 
-      // Konteksty 3 kartridży
+      // Konteksty 4 kartridży
       pas: { stats: pasStats, academyDone: pasDone },
       sap: { stats: sapStats, best3BVs: sapBest3BVs },
-      f2:  { stats: f2Stats, academyDone: f2Done, maxTile: f2MaxTile }
+      f2:  { stats: f2Stats, academyDone: f2Done, maxTile: f2MaxTile },
+      kol: {
+        bestWave: Math.max(0, Number(kolRec.bestWave) || 0),
+        totalWavesCleared: Math.max(0, Number(kolRec.totalWavesCleared) || 0),
+        totalKills: Math.max(0, Number(kolRec.totalKills) || 0),
+        totalBlocksBuilt: Math.max(0, Number(kolRec.totalBlocksBuilt) || 0),
+        bestScore: kolBestScore,
+        tutorialDone: Boolean(kolTut.completed)
+      }
     };
   }
 
   // =========================================================================
-  // 2. DEFINICJA 104 ODZNAK (74 UNIWERSALNE + 30 DEDYKOWANYCH)
-  //    30 JAWNYCH (secret: false) · 74 TAJNE (secret: true)
+  // 2. DEFINICJA 114 ODZNAK (74 UNIWERSALNE + 40 DEDYKOWANYCH)
+  //    32 JAWNYCH (secret: false) · 82 TAJNE (secret: true)
   // =========================================================================
   const BADGE_DEFS = Object.freeze([
     // --- A. ODKRYWCA I BIBLIOTEKA (10: 4 jawne, 6 tajnych) ---
@@ -302,11 +316,23 @@
     { id: 'f2_hex_512',        name: 'Sześć Osi Fuzji',         desc: 'Zbuduj kafelek co najmniej 512 w trybie 2048 Hex.',                          tier: 'silver',   scope: '2048',      icon: 'grid',     secret: true,  check: (c) => ((c.f2.stats.hex && c.f2.stats.hex.bestTile) || 0) >= 512 },
     { id: 'f2_cube_512',       name: 'Wielowymiarowa Fuzja',    desc: 'Zbuduj kafelek co najmniej 512 w Sześcianie 3x3x3.',                         tier: 'gold',     scope: '2048',      icon: 'cube',     secret: true,  check: (c) => ((c.f2.stats.cube && c.f2.stats.cube.bestTile) || 0) >= 512 },
     { id: 'f2_fusion_15k',     name: 'Alchemik Fuzji',          desc: 'Zdobądź co najmniej 15 000 pkt w trybie MECEPY FUZJA.',                      tier: 'gold',     scope: '2048',      icon: 'bolt',     secret: true,  check: (c) => ((c.f2.stats.fusion && c.f2.stats.fusion.bestScore) || 0) >= 15000 },
-    { id: 'f2_fusion_40k',     name: 'Władca Osobliwości',      desc: 'Zdobądź co najmniej 40 000 pkt w trybie MECEPY FUZJA.',                      tier: 'platinum', scope: '2048',      icon: 'crown',    secret: true,  check: (c) => ((c.f2.stats.fusion && c.f2.stats.fusion.bestScore) || 0) >= 40000 }
+    { id: 'f2_fusion_40k',     name: 'Władca Osobliwości',      desc: 'Zdobądź co najmniej 40 000 pkt w trybie MECEPY FUZJA.',                      tier: 'platinum', scope: '2048',      icon: 'crown',    secret: true,  check: (c) => ((c.f2.stats.fusion && c.f2.stats.fusion.bestScore) || 0) >= 40000 },
+
+    // --- K. DEDYKOWANE: ŚREDNIOWIECZNA KOLONIA KRÓLA (10: 2 jawne, 8 tajnych) ---
+    { id: 'kol_wave_1',        name: 'Pierwsza Obrona Murów',   desc: 'Odeprzyj pierwszą falę najeźdźców w Średniowiecznej Kolonii Króla.',         tier: 'bronze',   scope: 'kolonia',   icon: 'castle',   secret: false, check: (c) => c.kol.bestWave >= 1 || c.kol.totalWavesCleared >= 1, progress: (c) => prog(Math.max(c.kol.bestWave, c.kol.totalWavesCleared), 1, 'fala') },
+    { id: 'kol_wave_5',        name: 'Kasztelan Bastionu',      desc: 'Odeprzyj co najmniej 5 fal i przeżyj pierwszy szturm bossa w jednej grze.',  tier: 'silver',   scope: 'kolonia',   icon: 'castle',   secret: false, check: (c) => c.kol.bestWave >= 5, progress: (c) => prog(c.kol.bestWave, 5, 'fal') },
+    { id: 'kol_tutorial',      name: 'Absolwent Poligonu',      desc: 'Ukończ wszystkie lekcje interaktywnego tutorialu Kolonii Króla.',            tier: 'bronze',   scope: 'kolonia',   icon: 'cap',      secret: true,  check: (c) => c.kol.tutorialDone },
+    { id: 'kol_wave_10',       name: 'Niezłomna Cytadela',      desc: 'Odeprzyj co najmniej 10 fal w jednej kampanii Kolonii Króla.',               tier: 'gold',     scope: 'kolonia',   icon: 'shield',   secret: true,  check: (c) => c.kol.bestWave >= 10 },
+    { id: 'kol_wave_20',       name: 'Legenda Korony',          desc: 'Przetrwaj 20 fal i przechytrz w pełni rozwinięte adaptacyjne AI wrogów.',    tier: 'platinum', scope: 'kolonia',   icon: 'crown',    secret: true,  check: (c) => c.kol.bestWave >= 20 },
+    { id: 'kol_kills_100',     name: 'Strażnik Wschodniej Bramy', desc: 'Pokonaj łącznie 100 najeźdźców pod murami swoich kolonii.',                tier: 'bronze',   scope: 'kolonia',   icon: 'target',   secret: true,  check: (c) => c.kol.totalKills >= 100 },
+    { id: 'kol_kills_500',     name: 'Młot na Oblężników',      desc: 'Pokonaj łącznie 500 najeźdźców w historii swoich kampanii.',                 tier: 'gold',     scope: 'kolonia',   icon: 'flame',    secret: true,  check: (c) => c.kol.totalKills >= 500 },
+    { id: 'kol_builder_50',    name: 'Królewski Budowniczy',    desc: 'Wznieś łącznie 50 konstrukcji obronnych lub budynków kolonii.',              tier: 'silver',   scope: 'kolonia',   icon: 'castle',   secret: true,  check: (c) => c.kol.totalBlocksBuilt >= 50 },
+    { id: 'kol_score_5k',      name: 'Złoty Skarbiec',          desc: 'Osiągnij wynik co najmniej 5 000 pkt w pojedynczej kampanii Kolonii.',       tier: 'silver',   scope: 'kolonia',   icon: 'medal',    secret: true,  check: (c) => c.kol.bestScore >= 5000 },
+    { id: 'kol_score_20k',     name: 'Imperator Twierdzy',      desc: 'Osiągnij wynik co najmniej 20 000 pkt w pojedynczej kampanii Kolonii.',      tier: 'platinum', scope: 'kolonia',   icon: 'crown',    secret: true,  check: (c) => c.kol.bestScore >= 20000 }
   ]);
 
   // =========================================================================
-  // 3. WEKTOROWE IKONY ODZNAK (16 SYMBOLI + 4 KSZTAŁTY RANG)
+  // 3. WEKTOROWE IKONY ODZNAK (26 SYMBOLI + 4 KSZTAŁTY RANG)
   // =========================================================================
   const ICON_PATHS = Object.freeze({
     play:     '<polygon points="20,16 32,24 20,32" fill="currentColor"/>',
@@ -316,6 +342,7 @@
     flame:    '<path d="M24 13c2.5 3.6 7.5 6.4 7.5 12.2A7.5 7.5 0 0 1 24 33a7.5 7.5 0 0 1-7.5-7.8c0-3 1.7-5.5 3.5-7.4 0 2.2 1.2 3.4 2.2 3.8-.5-3.1.8-6.2 1.8-8.6Z" fill="currentColor"/>',
     bolt:     '<polygon points="25.5,12.5 16.5,25 23,25 22,35.5 31.5,22.5 24.8,22.5" fill="currentColor"/>',
     shield:   '<path d="M24 13l9 3.6v6.4c0 5-3.7 8.8-9 10.5-5.3-1.7-9-5.5-9-10.5v-6.4L24 13Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><polyline points="20 23.5 22.8 26.3 28.5 20.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+    castle:   '<path d="M14 34V18h4v-4h3v4h6v-4h3v4h4v16H14Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M21 34v-7a3 3 0 0 1 6 0v7" fill="none" stroke="currentColor" stroke-width="1.9"/>',
     compass:  '<circle cx="24" cy="24" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="24,16.5 27,24 24,31.5 21,24" fill="currentColor"/>',
     clock:    '<circle cx="24" cy="24" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><polyline points="24 18.5 24 24 28.5 26.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     calendar: '<rect x="15" y="16" width="18" height="16" rx="2.8" fill="none" stroke="currentColor" stroke-width="2"/><line x1="15" y1="21.5" x2="33" y2="21.5" stroke="currentColor" stroke-width="1.8"/><line x1="20" y1="13.5" x2="20" y2="17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="28" y1="13.5" x2="28" y2="17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -372,7 +399,7 @@
   }
 
   // =========================================================================
-  // 4. EWALUACJA WSZYSTKICH 104 ODZNAK + WIDOCZNOŚĆ (JAWNE + ODKRYTE TAJNE)
+  // 4. EWALUACJA WSZYSTKICH 114 ODZNAK + WIDOCZNOŚĆ (JAWNE + ODKRYTE TAJNE)
   // =========================================================================
   function evaluateAll(stats, favorites, gamesList) {
     const ctx = buildEvalContext(stats, favorites, gamesList);
@@ -448,7 +475,6 @@
       return true;
     });
 
-    // Sortowanie: odblokowane tajne -> odblokowane jawne (wyższa ranga pierwsza) -> jawne w toku (wyższy % postępu)
     const tierOrder = { platinum: 4, gold: 3, silver: 2, bronze: 1 };
     list.sort((a, b) => {
       if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
