@@ -4,8 +4,8 @@
    Zawartość: 9 dywizji x 3 podrangi (I/II/III) + ranga szczytowa MECEPY GLOBAL,
    28 unikalnych wielowarstwowych emblematów SVG (zero emoji), anty-exploitowy
    kalkulator Punktów Rangi (PR) przeliczany przez czas aktywnej gry z limitem
-   PR/min, dziennikiem godzinnym per gra i premią za granie w wiele tytułów,
-   oraz galeria całej drabinki.
+   PR/min, blokadą duplikatów sesji (sessionId), dziennikiem godzinnym per gra
+   i premią za granie w wiele tytułów, oraz galeria całej drabinki.
    Eksport globalny: window.MecepyRanks
    ========================================================================== */
 (function () {
@@ -15,7 +15,7 @@
 
   // Konfiguracja anty-exploitowego naliczania PR (ochrona przed farmieniem w krótkich sesjach)
   const PR_FAIRNESS_CONFIG = Object.freeze({
-    MIN_LOSS_SEC:               30,    // Porażka poniżej 30s = 0 PR (blokuje spam-restart np. w 2048)
+    MIN_LOSS_SEC:               30,    // Porażka poniżej 30s = 0 PR (blokuje spam-restart)
     MIN_LOSS_MOVES:             8,     // Porażka poniżej 8 ruchów = 0 PR (blokuje AFK / brak gry)
     MIN_WIN_SEC_FULL_GUARD:     15,    // Bardzo szybka wygrana (<15s) dostaje silne tłumienie czasowe
     WARMUP_FULL_SEC:            120,   // Pełny mnożnik czasowy od 2 minut ciągłej rozgrywki
@@ -27,7 +27,8 @@
     SINGLE_GAME_HOUR_HARDCAP:   620,   // Powyżej 620 PR/h w jednej grze: 0 PR (inna gra ma osobny limit)
     DIVERSITY_BONUS_2_GAMES:    1.15,  // +15% PR za granie w min. 2 różne gry w ciągu 24h
     DIVERSITY_BONUS_3_GAMES:    1.25,  // +25% PR za granie w min. 3 różne gry w ciągu 24h
-    MAX_LEDGER_ENTRIES:         160
+    MAX_LEDGER_ENTRIES:         160,
+    MAX_SETTLED_SESSIONS:       200
   });
 
   let svgSeq = 0;
@@ -512,16 +513,21 @@
   }
 
   // =========================================================================
-  // 4. DZIENNIK ANTY-EXPLOITOWY PR (PUNKTY/CZAS, LIMIT GODZINNY, WIELOGROWOŚĆ)
+  // 4. DZIENNIK ANTY-EXPLOITOWY PR (PUNKTY/CZAS, SESSION ID, LIMIT GODZINNY)
   // =========================================================================
   function loadPrLedger() {
     try {
       const raw = JSON.parse(localStorage.getItem(PR_LEDGER_STORAGE_KEY) || '{}');
       return {
-        entries: Array.isArray(raw.entries) ? raw.entries.slice(-PR_FAIRNESS_CONFIG.MAX_LEDGER_ENTRIES) : []
+        entries: Array.isArray(raw.entries)
+          ? raw.entries.slice(-PR_FAIRNESS_CONFIG.MAX_LEDGER_ENTRIES)
+          : [],
+        settledSessions: Array.isArray(raw.settledSessions)
+          ? raw.settledSessions.map(String).slice(-PR_FAIRNESS_CONFIG.MAX_SETTLED_SESSIONS)
+          : []
       };
     } catch (e) {
-      return { entries: [] };
+      return { entries: [], settledSessions: [] };
     }
   }
 
@@ -530,10 +536,19 @@
       const trimmed = {
         entries: Array.isArray(ledger.entries)
           ? ledger.entries.slice(-PR_FAIRNESS_CONFIG.MAX_LEDGER_ENTRIES)
+          : [],
+        settledSessions: Array.isArray(ledger.settledSessions)
+          ? Array.from(new Set(ledger.settledSessions.map(String))).slice(-PR_FAIRNESS_CONFIG.MAX_SETTLED_SESSIONS)
           : []
       };
       localStorage.setItem(PR_LEDGER_STORAGE_KEY, JSON.stringify(trimmed));
     } catch (e) {}
+  }
+
+  function isSessionSettled(sessionId) {
+    if (!sessionId) return false;
+    const ledger = loadPrLedger();
+    return ledger.settledSessions.indexOf(String(sessionId)) >= 0;
   }
 
   function summarizePrWindow(gameId, nowMs = Date.now(), ledgerOverride = null) {
@@ -569,18 +584,29 @@
     };
   }
 
-  function recordPrPayout(gameId, prAmount, timeSec = 0, score = 0) {
+  function recordPrPayout(gameId, prAmount, timeSec = 0, score = 0, sessionId = null) {
     const cleanPR = Math.max(0, Math.round(Number(prAmount) || 0));
-    if (cleanPR <= 0) return;
+    const sid = sessionId ? String(sessionId) : null;
+    if (cleanPR <= 0 && !sid) return;
+
     const gid = String(gameId || 'generic').toLowerCase();
     const ledger = loadPrLedger();
-    ledger.entries.push({
-      ts: Date.now(),
-      gameId: gid,
-      pr: cleanPR,
-      sec: Math.max(0, Math.round(Number(timeSec) || 0)),
-      score: Math.max(0, Math.round(Number(score) || 0))
-    });
+
+    if (sid) {
+      if (ledger.settledSessions.indexOf(sid) >= 0) return;
+      ledger.settledSessions.push(sid);
+    }
+
+    if (cleanPR > 0) {
+      ledger.entries.push({
+        ts: Date.now(),
+        gameId: gid,
+        pr: cleanPR,
+        sec: Math.max(0, Math.round(Number(timeSec) || 0)),
+        score: Math.max(0, Math.round(Number(score) || 0))
+      });
+    }
+
     savePrLedger(ledger);
   }
 
@@ -637,21 +663,9 @@
     };
   }
 
-  /**
-   * Uniwersalny, anty-exploitowy kalkulator PR za pojedynczą partię.
-   *
-   * Zasady:
-   * - Zamiast wypłacać płaskie PR niezależnie od czasu (co pozwalało nabijać
-   *   poziomy w 2048 szybkim losowym klikaniem), PR jest skalowane przez czas
-   *   aktywnej gry (punkty/czas) i podlega twardemu limitowi PR/min.
-   * - Porażki poniżej 30s lub 8 ruchów dają 0 PR.
-   * - Krótkie sesje (< 2 min) podlegają krzywej rozgrzewkowej; długa, realna
-   *   rozgrywka odblokowuje pełne tempo i wysokie nagrody.
-   * - Jedna gra ma limit godzinny (420 miękki / 620 twardy PR/h); zmiana gry
-   *   w konsoli odblokowuje świeży limit oraz premię wielogrowości (+15%/+25%).
-   */
   function evaluateMatchPR({
     gameId = 'generic',
+    sessionId = null,
     won = false,
     score = 0,
     timeSec = 0,
@@ -661,12 +675,21 @@
     winStreak = 0,
     isNewRecord = false
   } = {}) {
+    if (sessionId && isSessionSettled(sessionId)) {
+      return {
+        pr: 0,
+        note: 'Ta partia została już wcześniej rozliczona.',
+        capped: true,
+        duplicate: true
+      };
+    }
+
     const cleanTime = Math.max(0, Math.floor(Number(timeSec) || 0));
     const cleanMoves = Math.max(0, Math.floor(Number(moves) || 0));
     const cleanScore = Math.max(0, Number(score) || 0);
     const gid = String(gameId || 'generic').toLowerCase();
 
-    // 1. Blokada natychmiastowych porażek / spamu kliknięć (np. losowe ruchy w 2048)
+    // 1. Blokada natychmiastowych porażek / spamu kliknięć lub resetów
     if (!won && (cleanTime < PR_FAIRNESS_CONFIG.MIN_LOSS_SEC || cleanMoves < PR_FAIRNESS_CONFIG.MIN_LOSS_MOVES)) {
       return {
         pr: 0,
@@ -698,7 +721,6 @@
       if (cleanWin) rawPR += 18 * warmupFactor;
       if (winStreak >= 2) rawPR += Math.min(36, (winStreak - 1) * 7) * warmupFactor;
     } else {
-      // Długa, ambitna porażka (np. 15 min w 2048 albo późna fala w Kolonii) nadal uczciwie nagradza czas
       rawPR += Math.min(95, activeMin * 9.5 * diffMult * scoreTempoFactor * warmupFactor);
     }
 
@@ -706,7 +728,7 @@
       rawPR += 26 * warmupFactor;
     }
 
-    // 5. Twardy sufit tempa PR na minutę gry (nie można zdobyć fortuny w 20 sekund)
+    // 5. Twardy sufit tempa PR na minutę gry
     const minuteCeiling = Math.max(
       won ? 8 : 2,
       Math.round(activeMin * PR_FAIRNESS_CONFIG.MAX_PR_PER_MIN * Math.max(0.45, warmupFactor))
@@ -755,24 +777,25 @@
     };
   }
 
-  // Zgodność 100% wsteczna: zwraca liczbę całkowitą PR
   function calcMatchPR(opts = {}) {
     return evaluateMatchPR(opts).pr;
   }
 
+  // Zabezpieczenie anty-exploitowe: po migracji zawsze bierzemy zapisane matchPR (nawet jeśli wynosi 0)
+  // i nigdy nie przyznajemy darmowych PR za liczbę porażek / resetów.
   function computeTotalPR(stats, badgePR = 0) {
     if (!stats) return Math.max(0, Math.round(badgePR || 0));
     const storedMatchPR = Number(stats.matchPR);
-    const hasRecordedMatchPR = Number.isFinite(storedMatchPR) && storedMatchPR > 0;
+    const hasValidStored = Number.isFinite(storedMatchPR) && storedMatchPR >= 0;
 
-    let baseFromGames = hasRecordedMatchPR ? storedMatchPR : 0;
-    if (!hasRecordedMatchPR) {
+    let baseFromGames = 0;
+    if (stats.prMigrated || (hasValidStored && storedMatchPR > 0)) {
+      baseFromGames = hasValidStored ? storedMatchPR : 0;
+    } else {
       const won = Number(stats.totalWon) || 0;
-      const played = Number(stats.totalPlayed) || 0;
-      const losses = Math.max(0, played - won);
       const mins = Math.floor((Number(stats.totalTimeSec) || 0) / 60);
       const recBroken = Number(stats.recordsBroken) || 0;
-      baseFromGames = won * 55 + losses * 10 + Math.min(2400, mins * 4) + recBroken * 35;
+      baseFromGames = won * 55 + Math.min(2400, mins * 4) + recBroken * 35;
     }
 
     return Math.max(0, Math.round(baseFromGames + (Number(badgePR) || 0)));
@@ -879,6 +902,7 @@
     RANK_MAP,
     PR_FAIRNESS_CONFIG,
     loadPrLedger,
+    isSessionSettled,
     recordPrPayout,
     clearPrLedger,
     getPrFairnessStatus,
