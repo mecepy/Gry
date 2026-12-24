@@ -5986,6 +5986,10 @@
     { id: 'master_25',  name: 'Mistrz Konsoli',         desc: 'Wygraj łącznie 25 partii w dowolnych grach.',       check: (s) => s.totalWon >= 25 }
   ]);
 
+  function createSessionId(gameId) {
+    return `${String(gameId || 'g').toLowerCase()}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   function defaultStats() {
     return {
       totalPlayed: 0,
@@ -5993,7 +5997,7 @@
       totalTimeSec: 0,
       perGame: {},
       matchPR: 0,
-      prMigrated: false,
+      prMigrated: true,
       currentWinStreak: 0,
       bestWinStreak: 0,
       currentLossStreak: 0,
@@ -6116,15 +6120,14 @@
     }
   }
 
+  // Migracja jednorazowa bez premiowania porażek/resetów
   function ensureBaselinePR(stats) {
     if (stats.prMigrated) return;
-    if ((stats.totalPlayed || 0) > 0 && (stats.matchPR || 0) === 0) {
+    if ((stats.totalWon || 0) > 0 && (stats.matchPR || 0) === 0) {
       const won = Number(stats.totalWon) || 0;
-      const played = Number(stats.totalPlayed) || 0;
-      const losses = Math.max(0, played - won);
       const mins = Math.floor((Number(stats.totalTimeSec) || 0) / 60);
       const recBroken = Number(stats.recordsBroken) || 0;
-      stats.matchPR = Math.max(0, won * 55 + losses * 10 + Math.min(2400, mins * 4) + recBroken * 35);
+      stats.matchPR = Math.max(0, won * 55 + Math.min(2400, mins * 4) + recBroken * 35);
     }
     stats.prMigrated = true;
   }
@@ -6202,6 +6205,7 @@
 
   function syncProgress({ notify = true, gainedPR = 0 } = {}) {
     const db = loadAll();
+    ensureBaselinePR(db.stats);
     const badgeEval = getBadgesState();
     const rankInfo = getRankInfo(badgeEval);
     const unlockedNow = badgeEval.all.filter((b) => b.unlocked);
@@ -6261,8 +6265,14 @@
     return g;
   }
 
-  function addMatchPR(gameId, prAmount, { timeSec = 0, score = 0, notify = true } = {}) {
+  function addMatchPR(gameId, prAmount, { timeSec = 0, score = 0, sessionId = null, notify = true } = {}) {
     const cleanPR = Math.max(0, Math.round(Number(prAmount) || 0));
+    const rApi = ranksApi();
+
+    if (sessionId && rApi && typeof rApi.isSessionSettled === 'function' && rApi.isSessionSettled(sessionId)) {
+      return { addedPR: 0, duplicate: true, newBadges: [], rankUp: null, rankInfo: getRankInfo() };
+    }
+
     if (cleanPR <= 0) {
       return { addedPR: 0, newBadges: [], rankUp: null, rankInfo: getRankInfo() };
     }
@@ -6272,9 +6282,8 @@
     ensureBaselinePR(s);
     s.matchPR = (s.matchPR || 0) + cleanPR;
 
-    const rApi = ranksApi();
     if (rApi && typeof rApi.recordPrPayout === 'function') {
-      rApi.recordPrPayout(gameId, cleanPR, timeSec, score);
+      rApi.recordPrPayout(gameId, cleanPR, timeSec, score, sessionId);
     }
 
     saveAll(true);
@@ -6290,6 +6299,7 @@
   }
 
   function recordFinish(gameId, {
+    sessionId = null,
     won = false,
     score = 0,
     timeSec = 0,
@@ -6297,16 +6307,41 @@
     scoreMode = 'high',
     difficulty = 2,
     cleanWin = false,
-    fromRoulette = false
+    fromRoulette = false,
+    playedAlreadyCounted = true
   } = {}) {
     const db = loadAll();
     const s = db.stats;
     ensureBaselinePR(s);
 
+    const rApi = ranksApi();
+    if (sessionId && rApi && typeof rApi.isSessionSettled === 'function' && rApi.isSessionSettled(sessionId)) {
+      delete db.sessions[gameId];
+      saveAll(true);
+      return {
+        isNewRecord: false,
+        matchPRGain: 0,
+        prNote: 'Ta partia została już wcześniej rozliczona.',
+        prCapped: true,
+        duplicate: true,
+        newBadges: [],
+        rankUp: null,
+        rankInfo: getRankInfo(),
+        gameStats: ensureGameEntry(gameId),
+        allStats: db.stats
+      };
+    }
+
     const g = ensureGameEntry(gameId);
     const cleanTime = Math.max(0, Math.round(Number(timeSec) || 0));
     const cleanMoves = Math.max(0, Math.round(Number(moves) || 0));
     const cleanScore = Number.isFinite(Number(score)) ? Number(score) : 0;
+    const isGenuineMatch = won || cleanTime >= 15 || cleanMoves >= 3;
+
+    if (!playedAlreadyCounted && isGenuineMatch) {
+      g.played += 1;
+      s.totalPlayed += 1;
+    }
 
     g.totalTime += cleanTime;
     g.lastPlayed = Date.now();
@@ -6360,13 +6395,12 @@
       }
       if (cleanTime > s.longestWinSec) s.longestWinSec = cleanTime;
       if (cleanMoves > s.maxMovesWin) s.maxMovesWin = cleanMoves;
-    } else {
+    } else if (isGenuineMatch) {
       s.currentWinStreak = 0;
       s.winStreakGames = [];
       s.currentLossStreak += 1;
     }
 
-    const isGenuineMatch = won || cleanTime >= 10 || cleanMoves >= 3;
     if (isGenuineMatch) {
       const now = new Date();
       const today = localDateKey(now);
@@ -6396,11 +6430,11 @@
       if (s.todayWins > s.maxWinsInDay) s.maxWinsInDay = s.todayWins;
     }
 
-    // Anty-exploitowe wyliczenie PR przez czas i zapis do dziennika PR
-    const rApi = ranksApi();
+    // Anty-exploitowe wyliczenie PR przez czas i zamknięcie sessionId
     const prEval = (rApi && typeof rApi.evaluateMatchPR === 'function')
       ? rApi.evaluateMatchPR({
           gameId,
+          sessionId,
           won,
           score: cleanScore,
           timeSec: cleanTime,
@@ -6414,6 +6448,7 @@
           pr: (rApi && typeof rApi.calcMatchPR === 'function')
             ? rApi.calcMatchPR({
                 gameId,
+                sessionId,
                 won,
                 score: cleanScore,
                 timeSec: cleanTime,
@@ -6430,8 +6465,8 @@
 
     const matchPRGain = Math.max(0, Math.round(Number(prEval.pr) || 0));
     s.matchPR = (s.matchPR || 0) + matchPRGain;
-    if (matchPRGain > 0 && rApi && typeof rApi.recordPrPayout === 'function') {
-      rApi.recordPrPayout(gameId, matchPRGain, cleanTime, cleanScore);
+    if (rApi && typeof rApi.recordPrPayout === 'function' && (matchPRGain > 0 || sessionId)) {
+      rApi.recordPrPayout(gameId, matchPRGain, cleanTime, cleanScore, sessionId);
     }
 
     delete db.sessions[gameId];
@@ -6471,6 +6506,8 @@
     const db = loadAll();
     db.sessions[gameId] = {
       gameId,
+      sessionId: payload.sessionId || (stageState.meta && stageState.meta.id === gameId ? stageState.sessionId : createSessionId(gameId)),
+      playedCounted: Boolean(payload.playedCounted !== undefined ? payload.playedCounted : (stageState.meta && stageState.meta.id === gameId && stageState.playedCounted)),
       savedAt: Date.now(),
       score: Number(payload.score) || 0,
       moves: Number(payload.moves) || 0,
@@ -6726,6 +6763,8 @@
     meta: null,
     module: null,
     ctx: null,
+    sessionId: null,
+    playedCounted: false,
     score: 0,
     moves: 0,
     timeSec: 0,
@@ -6735,9 +6774,18 @@
     paused: false,
     ended: false,
     timerId: null,
-    cleanups: [],
-    startedRecorded: false
+    cleanups: []
   };
+
+  // Zalicza partię do licznika totalPlayed dopiero po realnej rozgrywce
+  // (min. 3 ruchy lub min. 15s przy niezerowej aktywności) — koniec z farmieniem przez F5/Restart!
+  function maybeCountGenuinePlay() {
+    if (!stageState.meta || stageState.playedCounted || stageState.ended) return;
+    const activePlay = stageState.moves >= 3 || (stageState.timeSec >= 15 && (stageState.moves >= 1 || stageState.score > 0));
+    if (!activePlay) return;
+    stageState.playedCounted = true;
+    Storage.recordStart(stageState.meta.id);
+  }
 
   function runCleanups() {
     for (let i = stageState.cleanups.length - 1; i >= 0; i--) {
@@ -6774,6 +6822,7 @@
       if (!stageState.meta || stageState.paused || stageState.ended || document.hidden) return;
       stageState.timeSec += 1;
       if ($('#stageTimeVal')) $('#stageTimeVal').textContent = formatTime(stageState.timeSec);
+      maybeCountGenuinePlay();
     }, 1000);
   }
 
@@ -6860,19 +6909,23 @@
       getScore: () => stageState.score,
       setScore(val) {
         stageState.score = Math.round(Number(val) || 0);
+        maybeCountGenuinePlay();
         updateStageHud();
       },
       addScore(delta) {
         stageState.score = Math.round(stageState.score + (Number(delta) || 0));
+        maybeCountGenuinePlay();
         updateStageHud();
       },
       getMoves: () => stageState.moves,
       setMoves(val) {
         stageState.moves = Math.max(0, Math.round(Number(val) || 0));
+        maybeCountGenuinePlay();
         updateStageHud();
       },
       incMoves(delta = 1) {
         stageState.moves = Math.max(0, stageState.moves + (Number(delta) || 1));
+        maybeCountGenuinePlay();
         updateStageHud();
       },
       getTime: () => stageState.timeSec,
@@ -6880,6 +6933,7 @@
         stageState.timeSec = Math.max(0, Math.round(Number(sec) || 0));
         updateStageHud();
       },
+      getSessionId: () => stageState.sessionId,
       setHudConfig({ showScore = true, showTime = true, showMoves = true, showBest = true } = {}) {
         if ($('#stageMetricScoreWrap')) $('#stageMetricScoreWrap').style.display = showScore ? '' : 'none';
         if ($('#stageMetricTimeWrap')) $('#stageMetricTimeWrap').style.display = showTime ? '' : 'none';
@@ -6908,6 +6962,8 @@
       saveSession(data, summary = '') {
         if (stageState.ended) return;
         Storage.saveSession(meta.id, {
+          sessionId: stageState.sessionId,
+          playedCounted: stageState.playedCounted,
           score: stageState.score,
           moves: stageState.moves,
           timeSec: stageState.timeSec,
@@ -6951,6 +7007,7 @@
     const mode = stageState.meta.rekordTryb || 'high';
     const cleanWin = Boolean(won && !stageState.usedUndo && !stageState.usedHint);
     const res = Storage.recordFinish(stageState.meta.id, {
+      sessionId: stageState.sessionId,
       won,
       score: stageState.score,
       timeSec: stageState.timeSec,
@@ -6958,7 +7015,8 @@
       scoreMode: mode,
       difficulty: stageState.meta.trudnosc || 2,
       cleanWin,
-      fromRoulette: stageState.fromRoulette
+      fromRoulette: stageState.fromRoulette,
+      playedAlreadyCounted: stageState.playedCounted
     });
 
     if ($('#stageEndArt') && art()) {
@@ -7026,7 +7084,8 @@
     stageState.fromRoulette = Boolean(opts.fromRoulette);
     stageState.paused = false;
     stageState.ended = false;
-    stageState.startedRecorded = false;
+    stageState.playedCounted = false;
+    stageState.sessionId = createSessionId(meta.id);
 
     if ($('#stageGameTitle')) $('#stageGameTitle').textContent = meta.nazwa || meta.id;
     if ($('#stageGameBadge')) $('#stageGameBadge').textContent = meta.kategoriaLabel || meta.kategoria || 'Solo';
@@ -7042,15 +7101,14 @@
 
     const saved = opts.resume ? Storage.loadSession(meta.id) : null;
     if (saved) {
+      stageState.sessionId = saved.sessionId || createSessionId(meta.id);
+      stageState.playedCounted = Boolean(saved.playedCounted);
       stageState.score = Number(saved.score) || 0;
       stageState.moves = Number(saved.moves) || 0;
       stageState.timeSec = Number(saved.timeSec) || 0;
       stageState.usedUndo = Boolean(saved.usedUndo);
       stageState.usedHint = Boolean(saved.usedHint);
       stageState.fromRoulette = Boolean(saved.fromRoulette || opts.fromRoulette);
-    } else {
-      Storage.recordStart(meta.id);
-      stageState.startedRecorded = true;
     }
 
     updateStageHud();
@@ -7077,6 +7135,8 @@
           const pack = stageState.module.getSaveData();
           if (pack && pack.data !== undefined) {
             Storage.saveSession(stageState.meta.id, {
+              sessionId: stageState.sessionId,
+              playedCounted: stageState.playedCounted,
               score: stageState.score,
               moves: stageState.moves,
               timeSec: stageState.timeSec,
@@ -7103,13 +7163,16 @@
     if ($('#stageSubbar')) { $('#stageSubbar').style.display = 'none'; $('#stageSubbar').innerHTML = ''; }
 
     const hadGame = Boolean(stageState.meta);
+    const wasPlayed = stageState.playedCounted;
     stageState.meta = null;
     stageState.module = null;
     stageState.ctx = null;
+    stageState.sessionId = null;
+    stageState.playedCounted = false;
     stageState.paused = false;
     stageState.ended = false;
 
-    if (hadGame) {
+    if (hadGame && wasPlayed) {
       Storage.syncProgress({ notify: true });
     }
   }
@@ -7166,6 +7229,8 @@
         const pack = stageState.module.getSaveData();
         if (pack && pack.data !== undefined) {
           Storage.saveSession(stageState.meta.id, {
+            sessionId: stageState.sessionId,
+            playedCounted: stageState.playedCounted,
             score: stageState.score,
             moves: stageState.moves,
             timeSec: stageState.timeSec,
