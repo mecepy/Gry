@@ -150,7 +150,7 @@
       plik: 'gra-kolonia.js',
       typ: 'module',
       rekordTryb: 'high',
-      aktywna: true,
+      aktywna: false,
       tagi: ['strategia', 'kolonia', 'tower defense', 'obrona', 'zamek', 'sredniowiecze', 'podziemia', 'ekonomia', 'ai', 'najemnicy', 'fizyka', 'zapis', 'tutorial'],
       sterowanie: 'Kamera: WASD, strzałki lub przeciąganie PPM; zoom kółkiem myszy. Tryby UI: 1 (Budowanie), 2 (Interakcje z ludźmi), 3 (Walka i Najemnicy). Klawisz R obraca konstrukcje. LPM buduje, kopie prostokątem albo chwyta i wyrywa obiekty/mieszkańców.',
       zasady: [
