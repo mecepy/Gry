@@ -1,6 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Zaawansowany Silnik AI i Walki
-   Plik: gra-kolonia-ai.js (Etap 3/4 — Dowódca + Mechaniki Poz. 5/7 + Krytyki)
+   Plik: gra-kolonia-ai.js (Etap 3/4 — Place Budowy + Formacje Zbrojne +
+   Rozdzielanie Jednostek + Fix Zacinania na Murach + Głębokie Kopalnie)
    Wymaga: window.KoloniaSilnik (gra-kolonia-silnik.js)
    Eksport globalny: window.KoloniaAI
    ========================================================================== */
@@ -10,7 +11,7 @@
   function S() { return window.KoloniaSilnik; }
 
   // =========================================================================
-  // 1. ANALIZA RZEK I LINII FRONTU
+  // 1. ANALIZA RZEK, FRONTU I PRZESTRZENI STANIA
   // =========================================================================
   function findUnbridgedWaterSpots(world) {
     const sil = S();
@@ -18,8 +19,8 @@
     for (let x = world.spawnX - 3; x >= world.kingX + 10; x--) {
       const sy = world.surfaceY[x];
       if (world.getTile(x, sy) !== sil.TILES.WATER) continue;
-      const stAt = sil.getStructureAt(world, x, sy);
-      const stAbove = sil.getStructureAt(world, x, sy - 1);
+      const stAt = sil.getActiveStructureAt(world, x, sy);
+      const stAbove = sil.getActiveStructureAt(world, x, sy - 1);
       const hasBridgeAt = Boolean(stAt && sil.BLOCK_MAP.get(stAt.defId) && sil.BLOCK_MAP.get(stAt.defId).isBridge);
       const hasBridgeAbove = Boolean(stAbove && sil.BLOCK_MAP.get(stAbove.defId) && sil.BLOCK_MAP.get(stAbove.defId).isBridge);
       if (!hasBridgeAt && !hasBridgeAbove) spots.push({ x, y: sy });
@@ -31,6 +32,7 @@
     const sil = S();
     let maxX = world.kingX + 12;
     world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = sil.BLOCK_MAP.get(st.defId);
       if (def && !def.isEnemyStruct && !def.autoOnly) {
         if (st.defId === 'wall_stone' || st.defId === 'wall_wood' || st.defId === 'gate_wood' || st.defId === 'tower_archer') {
@@ -41,8 +43,86 @@
     return maxX;
   }
 
+  // Znajduje najbliższe wolne pole w pobliżu obiektu (dla placu budowy i napraw)
+  function findStandableSpotNearStructure(world, st, unit, usedCols = null) {
+    const sil = S();
+    const candidates = [];
+    const left = Math.max(2, st.x - 2);
+    const right = Math.min(world.width - 3, st.x + st.w + 1);
+    const top = Math.max(2, st.y - st.h - 1);
+    const bot = Math.min(world.height - 3, st.y + 2);
+
+    for (let gx = left; gx <= right; gx++) {
+      for (let gy = top; gy <= bot; gy++) {
+        if (!sil.isStandable(world, gx, gy, 'ally')) continue;
+        // Dystans od prostokąta budowli
+        const rx = sil.clamp(gx, st.x, st.x + st.w - 1);
+        const ry = sil.clamp(gy, st.y - st.h + 1, st.y);
+        const dToSite = Math.hypot(gx - rx, gy - ry);
+        if (dToSite > 2.4) continue;
+        const usedPen = (usedCols && usedCols.has(`${gx},${gy}`)) ? 1.8 : 0;
+        const dToUnit = Math.hypot(gx - unit.x, gy - unit.y);
+        candidates.push({ x: gx, y: gy, score: dToSite * 1.4 + dToUnit * 0.65 + usedPen });
+      }
+    }
+
+    if (candidates.length === 0) {
+      const fx = sil.clamp(st.x - 1, 3, world.width - 4);
+      return { x: fx, y: world.surfaceY[fx] - 1 };
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    return candidates[0];
+  }
+
+  function distToStructureRect(st, x, y) {
+    const sil = S();
+    const rx = sil.clamp(x, st.x, st.x + st.w - 1);
+    const ry = sil.clamp(y, st.y - st.h + 1, st.y);
+    return Math.hypot(x - rx, y - ry);
+  }
+
+  // Delikatne rozsuwanie postaci stojących na tym samym bloku (bez zrzucania z krawędzi!)
+  function resolveEntitySpacing(list, world, dt, faction) {
+    const sil = S();
+    const n = list.length;
+    if (n < 2) return;
+
+    for (let i = 0; i < n; i++) {
+      const a = list[i];
+      if (!a || a.hp <= 0 || a.falling || a.isVehicle) continue;
+      const agy = Math.round(a.y);
+      if (sil.hasClimbableAt(world, Math.round(a.x), agy)) continue;
+
+      for (let j = i + 1; j < n; j++) {
+        const b = list[j];
+        if (!b || b.hp <= 0 || b.falling || b.isVehicle) continue;
+        if (Math.abs(a.y - b.y) > 0.45) continue;
+
+        const dx = b.x - a.x;
+        const adx = Math.abs(dx);
+        if (adx >= 0.64) continue;
+
+        const pushDir = adx < 0.02 ? (a.id < b.id ? 1 : -1) : Math.sign(dx);
+        const step = Math.min(0.32, (0.66 - adx) * 3.8 * dt);
+
+        const nextAx = a.x - pushDir * step * 0.5;
+        const nextBx = b.x + pushDir * step * 0.5;
+
+        const aCol = sil.clamp(Math.round(nextAx), 2, world.width - 3);
+        const bCol = sil.clamp(Math.round(nextBx), 2, world.width - 3);
+
+        if (a.orderMode !== 'hold' && sil.isStandable(world, aCol, agy, faction)) {
+          a.x = nextAx;
+        }
+        if (b.orderMode !== 'hold' && sil.isStandable(world, bCol, Math.round(b.y), faction)) {
+          b.x = nextBx;
+        }
+      }
+    }
+  }
+
   // =========================================================================
-  // 2. AUTONOMICZNE KOPANIE WARSTWOWE (Z 1 KRATKĄ PODŁOGI MIĘDZY POZIOMAMI)
+  // 2. AUTONOMICZNE KOPANIE WARSTWOWE (GŁĘBOKIE ŚWIATY + 15 BLOKÓW NATURALNYCH)
   // =========================================================================
   function isSafeTileToAutoDig(world, x, y) {
     const sil = S();
@@ -75,6 +155,21 @@
       if (sil.isStandable(world, raw[i].x, raw[i].y, faction)) out.push(raw[i]);
     }
     return out;
+  }
+
+  function tileMiningScore(tid) {
+    const sil = S();
+    const T = sil.TILES;
+    if (tid === T.ORE_CRYSTAL) return 280;
+    if (tid === T.ORE_GOLD) return 210;
+    if (tid === T.ORE_IRON) return 140;
+    if (tid === T.ORE_COPPER) return 115;
+    if (tid === T.ORE_COAL) return 85;
+    if (tid === T.GRANITE) return 44;
+    if (tid === T.CLAY || tid === T.MOSSY_STONE) return 36;
+    if (tid === T.STONE) return 30;
+    if (tid === T.GRAVEL) return 24;
+    return 14;
   }
 
   function planAutonomousMinerDig(session) {
@@ -140,6 +235,7 @@
       if (added > 0) return added;
     }
 
+    // Jeśli najgłębsza warstwa ma już >= 10 kratek szerokości, zejdź szybem o 2 kratki głębiej po bogatsze złoża!
     let deepestLayerWidth = 0;
     const deepestLayerY = baseSurfY + Math.floor(shaftDepth / 2) * 2;
     if (deepestLayerY >= baseSurfY + 6 && deepestLayerY <= deepestShaftY) {
@@ -173,19 +269,14 @@
         if (stands.length === 0) continue;
 
         const tid = world.getTile(x, y);
-        let score = 0;
-        if (tid === sil.TILES.ORE_GOLD) score += 200;
-        else if (tid === sil.TILES.ORE_IRON) score += 130;
-        else if (tid === sil.TILES.STONE) score += 32;
-        else score += 14;
+        let score = tileMiningScore(tid);
 
         const dir = x >= mainShaftX ? 1 : -1;
         const next1 = world.getTile(x + dir, y);
         const next2 = world.getTile(x + dir * 2, y);
-        if (next1 === sil.TILES.ORE_GOLD || next2 === sil.TILES.ORE_GOLD) score += 65;
-        else if (next1 === sil.TILES.ORE_IRON || next2 === sil.TILES.ORE_IRON) score += 40;
+        score += tileMiningScore(next1) * 0.25 + tileMiningScore(next2) * 0.12;
 
-        score += (y - baseSurfY) * 1.4 - Math.abs(x - mainShaftX) * 0.45;
+        score += (y - baseSurfY) * 1.6 - Math.abs(x - mainShaftX) * 0.42;
 
         if (score > bestScore) {
           bestScore = score;
@@ -248,7 +339,7 @@
         const path = sil.findPlatformPath(world, u.x, u.y, st.x, st.y, {
           faction: 'ally',
           allowPartial: false,
-          maxNodes: 720
+          maxNodes: 800
         });
         if (path && path.length > 0) {
           return { key: cand.key, ord: cand.ord, stand: st, path };
@@ -292,13 +383,98 @@
   }
 
   // =========================================================================
-  // 3. STANOWISKA NA MURACH / MOSTACH I LINIA WZROKU (LOS)
+  // 3. SYSTEM PRZYDZIAŁU PLACE BUDOWY (DZIELENIE PRACY + WSPÓLNA BUDOWA DUŻYCH)
+  // =========================================================================
+  function assignConstructionBuilders(session) {
+    const world = session.world;
+    const sites = [];
+    world.structures.forEach((st) => {
+      st.activeBuilders = 0;
+      if (st.underConstruction) sites.push(st);
+    });
+
+    const builders = session.units.filter((u) => (
+      u && u.hp > 0 && u.orderMode === 'auto' &&
+      (u.role === 'worker' || (u.role === 'engineer' && session.defense.phase === 'prep'))
+    ));
+
+    if (sites.length === 0) {
+      for (let i = 0; i < builders.length; i++) {
+        builders[i].assignedBuildUid = null;
+        builders[i].isBuildingNow = false;
+      }
+      return sites;
+    }
+
+    const siteMap = new Map(sites.map((s) => [s.uid, s]));
+    const assignedCount = new Map(sites.map((s) => [s.uid, 0]));
+
+    // Zachowaj obecne przydziały, jeśli plac nadal istnieje (stabilność bez biegania w tę i we w tę)
+    for (let i = 0; i < builders.length; i++) {
+      const b = builders[i];
+      if (b.assignedBuildUid && siteMap.has(b.assignedBuildUid)) {
+        assignedCount.set(b.assignedBuildUid, (assignedCount.get(b.assignedBuildUid) || 0) + 1);
+      } else {
+        b.assignedBuildUid = null;
+      }
+    }
+
+    // Jeśli jakiś plac ma 0 przypisanych robotników, a inny ma >= 2, przepnij nadmiarowego robotnika!
+    for (let s = 0; s < sites.length; s++) {
+      const emptySite = sites[s];
+      if ((assignedCount.get(emptySite.uid) || 0) > 0) continue;
+      let donor = null;
+      for (let i = 0; i < builders.length; i++) {
+        const b = builders[i];
+        if (b.assignedBuildUid && (assignedCount.get(b.assignedBuildUid) || 0) >= 2) {
+          donor = b;
+          break;
+        }
+      }
+      if (donor) {
+        assignedCount.set(donor.assignedBuildUid, assignedCount.get(donor.assignedBuildUid) - 1);
+        donor.assignedBuildUid = emptySite.uid;
+        assignedCount.set(emptySite.uid, 1);
+      }
+    }
+
+    // Przydziel wolnych budowniczych: najpierw nieobsadzone place, potem wspólna budowa największych/najbliższych!
+    for (let i = 0; i < builders.length; i++) {
+      const b = builders[i];
+      if (b.assignedBuildUid) continue;
+
+      let bestSite = null;
+      let bestScore = Infinity;
+      for (let s = 0; s < sites.length; s++) {
+        const st = sites[s];
+        const curCnt = assignedCount.get(st.uid) || 0;
+        const sizeWeight = (st.w * st.h) >= 4 ? -3.5 : 0; // Zachęta do wspólnego budowania dużych budowli
+        const dist = distToStructureRect(st, b.x, b.y);
+        // Główny priorytet: każdy plac dostaje najpierw 1 budowniczego (curCnt * 30), potem łączą siły na dużych!
+        const score = curCnt * 30 + sizeWeight + dist;
+        if (score < bestScore) {
+          bestScore = score;
+          bestSite = st;
+        }
+      }
+      if (bestSite) {
+        b.assignedBuildUid = bestSite.uid;
+        assignedCount.set(bestSite.uid, (assignedCount.get(bestSite.uid) || 0) + 1);
+      }
+    }
+
+    return sites;
+  }
+
+  // =========================================================================
+  // 4. AUTOMATYCZNE FORMACJE ZBROJNE (TARCZE Z PRZODU, STRZELCY Z TYŁU,
+  //    AUTOMATYCZNE PRZEGRUPOWANIE PO STRATACH I CZEKANIE NA WOLNIEJSZYCH!)
   // =========================================================================
   function isValidHighSpot(session, unit, sx, sy) {
     const sil = S();
     const world = session.world;
     if (!sil.isStandable(world, sx, sy, 'ally')) return false;
-    const below = sil.getStructureAt(world, sx, sy + 1);
+    const below = sil.getActiveStructureAt(world, sx, sy + 1);
     if (!below) return false;
     const bDef = sil.BLOCK_MAP.get(below.defId);
     if (!bDef || !bDef.standOnTop) return false;
@@ -322,6 +498,7 @@
     let best = null;
     let bestScore = -1e9;
     world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = sil.BLOCK_MAP.get(st.defId);
       if (!def || !def.standOnTop) return;
       if (st.defId !== 'wall_stone' && st.defId !== 'wall_wood' && st.defId !== 'tower_archer' && st.defId !== 'gate_wood' && st.defId !== 'bridge_wood') return;
@@ -372,8 +549,133 @@
     return best;
   }
 
+  function computeArmyFormation(session) {
+    const sil = S();
+    const world = session.world;
+    const isWave = session.defense.phase === 'active';
+
+    const autoCombat = [];
+    for (let i = 0; i < session.units.length; i++) {
+      const u = session.units[i];
+      if (!u || u.hp <= 0) continue;
+      u.formationRole = null;
+      u.formationSlot = null;
+      const d = sil.UNIT_MAP.get(u.role);
+      if (d && (d.group === 'army' || d.group === 'merc') && u.orderMode === 'auto' && !u.retreatingForHeal) {
+        autoCombat.push(u);
+      }
+    }
+
+    if (autoCombat.length === 0) return { anchorX: findFrontmostPlayerWallX(world) - 2, minAdvancingX: 0 };
+
+    // 1. Podział na szeregi (z automatyczną promocją po utracie tarczowników!)
+    const front = [];
+    const mid = [];
+    const back = [];
+
+    for (let i = 0; i < autoCombat.length; i++) {
+      const u = autoCombat[i];
+      if (u.role === 'paladin' || u.role === 'knight') front.push(u);
+      else if (u.role === 'pikeman' || u.role === 'commander' || u.role === 'merc_berserker') mid.push(u);
+      else back.push(u);
+    }
+
+    // Automatyczne przegrupowanie po stratach: jeśli padli wszyscy tarczownicy, 2. linia wchodzi na czoło!
+    if (front.length === 0 && mid.length > 0) {
+      // Priorytet na czoło: Dowódca / Berserker / Pikinier
+      mid.sort((a, b) => {
+        const w = (r) => (r === 'commander' ? 0 : (r === 'merc_berserker' ? 1 : 2));
+        return w(a.role) - w(b.role);
+      });
+      const promoteCount = Math.min(2, mid.length);
+      for (let k = 0; k < promoteCount; k++) front.push(mid.shift());
+    }
+
+    // Jeśli nadal brak frontu (np. sami strzelcy + inżynier), inżynier staje z przodu
+    if (front.length === 0 && back.length > 1) {
+      const engIdx = back.findIndex((x) => x.role === 'engineer');
+      if (engIdx >= 0) front.push(back.splice(engIdx, 1)[0]);
+    }
+
+    // Wyznacz pozycję kotwicy formacji
+    const frontWallX = findFrontmostPlayerWallX(world);
+    let anchorX = sil.clamp(frontWallX - 2, 16, world.spawnX - 10);
+
+    if (isWave && session.defense.enemies.length > 0) {
+      let leadEnemyX = Infinity;
+      for (let i = 0; i < session.defense.enemies.length; i++) {
+        const e = session.defense.enemies[i];
+        if (e && e.hp > 0 && e.x < leadEnemyX) leadEnemyX = e.x;
+      }
+      if (leadEnemyX < Infinity) {
+        // Jeśli wróg podchodzi bliżej niż linia muru albo daleko ostrzeliwuje (katapulta), formacja dopasowuje front!
+        if (leadEnemyX <= frontWallX + 4) {
+          anchorX = sil.clamp(Math.round(leadEnemyX - 1), world.kingX + 5, world.spawnX - 8);
+        } else {
+          anchorX = sil.clamp(frontWallX - 1, 16, world.spawnX - 10);
+        }
+      }
+    }
+
+    const usedX = new Set();
+    const pickFreeSlot = (preferredX, stepDir = -1) => {
+      for (let off = 0; off <= 14; off++) {
+        const candX = sil.clamp(preferredX + stepDir * off, world.kingX + 4, world.spawnX - 8);
+        if (usedX.has(candX)) continue;
+        const gy = world.surfaceY[candX] - 1;
+        if (sil.isStandable(world, candX, gy, 'ally')) {
+          usedX.add(candX);
+          return { x: candX, y: gy };
+        }
+      }
+      const fx = sil.clamp(preferredX, world.kingX + 4, world.spawnX - 8);
+      return { x: fx, y: world.surfaceY[fx] - 1 };
+    };
+
+    // Przydziel unikalne, niepokrywające się kolumny: FRONT -> MID -> BACK
+    front.sort((a, b) => a.id - b.id);
+    for (let i = 0; i < front.length; i++) {
+      const u = front[i];
+      u.formationRole = 'front';
+      u.formationSlot = pickFreeSlot(anchorX - i, -1);
+    }
+
+    mid.sort((a, b) => (a.role === 'commander' ? -1 : 1) - (b.role === 'commander' ? -1 : 1));
+    const midBaseX = anchorX - Math.max(1, front.length) - 1;
+    for (let i = 0; i < mid.length; i++) {
+      const u = mid[i];
+      u.formationRole = 'mid';
+      u.formationSlot = pickFreeSlot(midBaseX - i, -1);
+    }
+
+    back.sort((a, b) => a.id - b.id);
+    const backBaseX = midBaseX - mid.length - 2;
+    for (let i = 0; i < back.length; i++) {
+      const u = back[i];
+      u.formationRole = 'back';
+      u.formationSlot = pickFreeSlot(backBaseX - i, -1);
+    }
+
+    // Wylicz pozycję najwolniejszej maszerującej jednostki naziemnej w formacji (do synchronizacji marszu!)
+    let slowestMovingX = Infinity;
+    let slowestSpeed = Infinity;
+    for (let i = 0; i < autoCombat.length; i++) {
+      const u = autoCombat[i];
+      const gx = sil.clamp(Math.round(u.x), 0, world.width - 1);
+      const onWall = u.y < world.surfaceY[gx] - 1.5;
+      if (onWall) continue;
+      const st = sil.getUnitEffectiveStats(u);
+      if (u.formationSlot && u.x < u.formationSlot.x - 1.5) {
+        if (st.speed < slowestSpeed) slowestSpeed = st.speed;
+        if (u.x < slowestMovingX) slowestMovingX = u.x;
+      }
+    }
+
+    return { anchorX, slowestMovingX, slowestSpeed, hasFormation: autoCombat.length >= 2 };
+  }
+
   // =========================================================================
-  // 4. LISTA ZADAŃ AI (TASK QUEUE)
+  // 5. LISTA ZADAŃ AI (TASK QUEUE)
   // =========================================================================
   function buildUnitTaskQueue(session, u) {
     const sil = S();
@@ -388,6 +690,13 @@
 
     if ((u.buffTimer || 0) > 0 && u.role !== 'commander') {
       tasks.push({ label: 'Pod wpływem Aury Dowódcy (+atak, +pancerz, +ruch)', status: 'queued' });
+    }
+    if (u.formationRole === 'front') {
+      tasks.push({ label: 'Formacja: 1. linia tarcz (blokuje wrogie strzały)', status: 'queued' });
+    } else if (u.formationRole === 'mid') {
+      tasks.push({ label: 'Formacja: 2. linia wsparcia (przegrupuje się po stratach)', status: 'queued' });
+    } else if (u.formationRole === 'back') {
+      tasks.push({ label: 'Formacja: tylna linia ogniowa (chroniona przez tarcze)', status: 'queued' });
     }
 
     if (u.orderMode === 'move') {
@@ -407,16 +716,18 @@
       let manualDigs = 0;
       session.world.digOrders.forEach((o) => { if (!o.auto) manualDigs++; });
       if (manualDigs > 0) tasks.push({ label: `Priorytet: ręczne wykopy gracza (${manualDigs})`, status: 'queued' });
-      tasks.push({ label: 'Głębokie tunele warstwowe (1 kratka podłogi)', status: 'queued' });
+      tasks.push({ label: 'Głębokie tunele warstwowe (kryształy, złoto, miedź, węgiel)', status: 'queued' });
       tasks.push({ label: 'Auto-drabiny w szybie i pochodnie w ciemności', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski kilofem', status: 'standby' });
     } else if (u.role === 'worker') {
+      const sites = sil.getActiveBuildSiteCount(session);
+      if (sites > 0) tasks.push({ label: `Wznoszenie placów budowy (${sites} w kolejce)`, status: 'queued' });
       let dmgCount = 0;
       session.world.structures.forEach((st) => {
         const b = sil.BLOCK_MAP.get(st.defId);
-        if (st.hp < st.maxHp && b && !b.autoOnly && !b.isEnemyStruct) dmgCount++;
+        if (!st.underConstruction && st.hp < st.maxHp && b && !b.autoOnly && !b.isEnemyStruct) dmgCount++;
       });
-      tasks.push({ label: dmgCount > 0 ? `Naprawa uszkodzonych murów (${dmgCount})` : 'Gotowość do naprawy murów', status: 'queued' });
+      tasks.push({ label: dmgCount > 0 ? `Naprawa uszkodzonych murów (${dmgCount})` : 'Gotowość do budowy i napraw', status: 'queued' });
       tasks.push({ label: 'Pomoc przy ręcznych wykopach i tartakach', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski młotem', status: 'standby' });
     } else if (u.role === 'farmer') {
@@ -426,17 +737,17 @@
       const lvl = u.level || 1;
       const rad = (6.5 + (lvl - 1) * 0.5).toFixed(1);
       tasks.push({ label: `Aura Dowodzenia (${rad} pól): +${22 + (lvl - 1) * 3}% ataku i +${2 + Math.floor((lvl - 1) / 2)} pancerza`, status: 'queued' });
-      tasks.push({ label: isWave ? 'Okrzyk Bojowy (leczenie morale co 7.5s)' : 'Przewodzi garnizonowi przy bramie', status: 'queued' });
-      tasks.push({ label: 'Odwrót po leczenie <28% HP (powrót >68% HP)', status: 'standby' });
+      tasks.push({ label: isWave ? 'Okrzyk Bojowy (leczenie morale co 7.5s)' : 'Przewodzi formacji zbrojnej', status: 'queued' });
+      tasks.push({ label: 'Odwrót po leczenie <28% HP', status: 'standby' });
     } else if (u.role === 'engineer') {
-      tasks.push({ label: isWave ? 'Granaty prochowe (+60% w maszyny)' : 'Szybka naprawa murów i mostów (2.2x)', status: 'queued' });
+      tasks.push({ label: isWave ? 'Granaty prochowe (+60% w maszyny)' : 'Szybkie budowanie i naprawa (2.2x)', status: 'queued' });
       tasks.push({ label: 'Taktyczny odwrót <28% HP', status: 'standby' });
     } else if (def.range > 3) {
       tasks.push({ label: 'Zajmowanie murów i mostów (+25% zasięgu)', status: 'queued' });
-      tasks.push({ label: isWave ? 'Ostrzał widocznych celów (LOS)' : 'Spokojna warta strzelecka', status: 'queued' });
+      tasks.push({ label: isWave ? 'Ostrzał widocznych celów (LOS)' : 'Warta strzelecka w szyku', status: 'queued' });
       tasks.push({ label: 'Odwrót po leczenie <28% HP', status: 'standby' });
     } else {
-      tasks.push({ label: isWave ? 'Przechwytywanie wrogów i maszyn' : 'Warta przy bramie', status: 'queued' });
+      tasks.push({ label: isWave ? 'Przechwytywanie wrogów i osłona strzelców' : 'Warta w szyku obronnym', status: 'queued' });
       if (u.role === 'paladin') tasks.push({ label: 'Aura leczenia dla sojuszników', status: 'queued' });
       if (u.role === 'pikeman') tasks.push({ label: 'Bonus +80% w kawalerię i pojazdy', status: 'queued' });
       tasks.push({ label: 'Odwrót <28% HP (powrót >68% HP)', status: 'standby' });
@@ -446,16 +757,22 @@
   }
 
   // =========================================================================
-  // 5. POMOCNICY WALKI (KRYTYKI POZ. 4–7, AURA DOWÓDCY, THORNS MURÓW)
+  // 6. POMOCNICY WALKI (BLOK TARCZĄ, KRYTYKI, AURA DOWÓDCY, THORNS MURÓW)
   // =========================================================================
   function damageUnit(session, unit, rawDmg, callbacks, opts = {}) {
     const sil = S();
     if (!unit || unit.hp <= 0) return;
     const st = sil.getUnitEffectiveStats(unit);
     const effArmor = opts.armorPierce ? st.armor * 0.4 : st.armor;
-    const finalDmg = Math.max(2, Math.round(rawDmg - effArmor * 0.6));
+    let finalDmg = Math.max(2, Math.round(rawDmg - effArmor * 0.6));
+    if (opts.shieldBlocked) {
+      finalDmg = Math.max(1, Math.round(finalDmg * (opts.armorPierce ? 0.6 : 0.35)));
+    }
     unit.hp -= finalDmg;
-    if (callbacks.onHit) callbacks.onHit(unit.x, unit.y, finalDmg, '#f87171', false);
+    if (opts.shieldBlocked && callbacks.onShieldBlock) {
+      callbacks.onShieldBlock(unit.x, unit.y);
+    }
+    if (callbacks.onHit) callbacks.onHit(unit.x, unit.y, finalDmg, opts.shieldBlocked ? '#38bdf8' : '#f87171', false);
     if (unit.hp <= 0 && session.defense.phase === 'active') session.defense.waveAlliesLost += 1;
   }
 
@@ -502,6 +819,7 @@
       const eDef = sil.ENEMY_MAP.get(enemy.kind);
       if (eDef && eDef.explodeOnDeath) {
         session.world.structures.forEach((st) => {
+          if (st.underConstruction) return;
           const bDef = sil.BLOCK_MAP.get(st.defId);
           if (bDef && !bDef.autoOnly && !bDef.isEnemyStruct && Math.hypot(st.x - enemy.x, st.y - enemy.y) <= 2.4) {
             st.hp -= 55;
@@ -566,33 +884,58 @@
     let best = null;
     let bestD = 2.25;
     world.structures.forEach((st) => {
-      if (st.defId !== 'enemy_bridge') return;
+      if (st.defId !== 'enemy_bridge' || st.underConstruction) return;
       const d = Math.hypot(st.x - u.x, (st.y - 1) - u.y);
       if (d <= bestD) { bestD = d; best = st; }
     });
     return best;
   }
 
-  function findBlockingStructureInFrontOfEnemy(world, ex, ey) {
+  // NAPRAWA ZACINANIA SIĘ WROGÓW NA MURACH: szerokie wykrywanie każdej blokującej budowli przed wrogiem!
+  function findBlockingStructureInFrontOfEnemy(world, ex, ey, lookAhead = 1.65) {
     const sil = S();
-    const gx = Math.round(ex);
     const gy = Math.round(ey);
-    const checks = [[Math.floor(ex - 0.6), gy], [Math.floor(ex - 0.6), gy - 1], [gx - 1, gy], [gx - 1, gy - 1]];
-    for (let i = 0; i < checks.length; i++) {
-      const st = sil.getStructureAt(world, checks[i][0], checks[i][1]);
-      if (!st) continue;
-      const def = sil.BLOCK_MAP.get(st.defId);
-      if (def && !def.isEnemyStruct && def.solidForEnemy && !(def.isGate && st.isOpen)) return { st, def };
+    const startCol = Math.floor(ex);
+    const endCol = Math.floor(ex - lookAhead);
+    const rows = [gy, gy - 1, gy + 1];
+
+    for (let cx = startCol; cx >= endCol; cx--) {
+      for (let r = 0; r < rows.length; r++) {
+        const st = sil.getActiveStructureAt(world, cx, rows[r]);
+        if (!st) continue;
+        const def = sil.BLOCK_MAP.get(st.defId);
+        if (def && !def.isEnemyStruct && !def.autoOnly && def.solidForEnemy && !(def.isGate && st.isOpen)) {
+          return { st, def };
+        }
+      }
     }
     return null;
   }
 
+  // Bezpiecznik zatoru wroga: znajduje najbliższą blokującą budowlę gracza w zasięgu 3.5 pola
+  function findNearestBlockingWallForStuckEnemy(world, ex, ey) {
+    const sil = S();
+    let best = null;
+    let bestD = 3.6;
+    world.structures.forEach((st) => {
+      if (st.underConstruction) return;
+      const def = sil.BLOCK_MAP.get(st.defId);
+      if (!def || def.isEnemyStruct || def.autoOnly || !def.solidForEnemy || (def.isGate && st.isOpen)) return;
+      if (st.x > ex + 0.6) return; // tylko budowle na drodze w stronę Zamku
+      const d = distToStructureRect(st, ex, ey);
+      if (d < bestD) {
+        bestD = d;
+        best = { st, def };
+      }
+    });
+    return best;
+  }
+
   // =========================================================================
-  // 6. GŁÓWNE AI JEDNOSTEK GRACZA (Z DOWÓDCĄ I AURĄ DOWODZENIA)
+  // 7. GŁÓWNE AI JEDNOSTEK GRACZA (BUDOWANIE + FORMACJE + AURA + KOPANIE)
   // =========================================================================
   function applyCommanderAuras(session, dt, isWave, callbacks) {
     const units = session.units;
-    // Najpierw wygaszamy stare buffy, a potem odświeżamy od żywych Dowódców
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (!u || u.hp <= 0) continue;
@@ -626,7 +969,6 @@
         }
       }
 
-      // Okrzyk Bojowy Dowódcy co 7.5s podczas fali (leczy morale pobliskich obrońców!)
       cmd.warCryCd = Math.max(0, (cmd.warCryCd || 0) - dt);
       if (isWave && cmd.warCryCd <= 0 && (alliesInRange > 0 || cmd.hp < cmd.maxHp)) {
         cmd.warCryCd = 7.5;
@@ -714,8 +1056,11 @@
 
     if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, dt, callbacks);
 
-    // 1. Zastosuj aury Dowódców na początek klatki (by statystyki i prędkość działały od razu!)
+    // 1. Aury Dowódców, przydział budowniczych do placów budowy i aktualizacja formacji zbrojnej
     applyCommanderAuras(session, dt, isWave, callbacks);
+    const activeSites = !isWave ? assignConstructionBuilders(session) : [];
+    const formation = computeArmyFormation(session);
+    const usedBuilderSpots = new Set();
 
     let aliveSoldiers = 0;
     for (let i = 0; i < session.units.length; i++) {
@@ -736,6 +1081,8 @@
         session.units.splice(i, 1);
         continue;
       }
+
+      u.isBuildingNow = false;
 
       if (u.contractSec > 0) {
         u.contractSec -= dt;
@@ -759,7 +1106,6 @@
       u.stateLockTimer = Math.max(0, (u.stateLockTimer || 0) - dt);
       u.idleWaitTimer = Math.max(0, (u.idleWaitTimer || 0) - dt);
 
-      // Aura leczenia Paladyna
       if (uDef.auraHeal) {
         u.healPulseCd = Math.max(0, (u.healPulseCd || 0) - dt);
         if (u.healPulseCd <= 0) {
@@ -777,10 +1123,9 @@
         }
       }
 
-      // Regeneracja przy Warowni lub Koszarach (skalowana z poziomem Koszar Poz. 3–5!)
       let healRate = Math.abs(u.x - world.kingX) < 6 ? 8 : 0;
       world.structures.forEach((st) => {
-        if (st.defId !== 'barracks') return;
+        if (st.underConstruction || st.defId !== 'barracks') return;
         const bLvl = st.level || 1;
         const bRad = bLvl >= 4 ? 7.5 : 5.0;
         if (Math.hypot(u.x - (st.x + 1), u.y - st.y) < bRad) {
@@ -873,6 +1218,7 @@
           if (o && o.assignedUnitId === u.id) o.assignedUnitId = null;
           u.assignedDigKey = null;
         }
+        u.assignedBuildUid = null;
 
         const lastStand = Boolean(nearestEnemy && (aliveSoldiers === 0 || nearestDist <= 3.6 || nearestEnemy.x <= world.kingX + 14));
         if (lastStand && nearestEnemy) {
@@ -908,7 +1254,51 @@
         continue;
       }
 
-      // --- C. AUTO AI WOJSKA ---
+      // --- C. WZNOSZENIE PLACÓW BUDOWY (ROBOTNICY I INŻYNIEROWIE W CZASIE POKOJU!) ---
+      if (!isWave && activeSites.length > 0 && (u.role === 'worker' || u.role === 'engineer') && u.assignedBuildUid) {
+        const site = world.structures.get(u.assignedBuildUid);
+        if (site && site.underConstruction) {
+          const bDef = sil.BLOCK_MAP.get(site.defId);
+          const reach = (bDef && bDef.isBridge) ? 2.55 : 2.25;
+          const distToSite = distToStructureRect(site, u.x, u.y);
+
+          if (distToSite <= reach) {
+            u.vx = 0;
+            u.path = [];
+            u.facing = (site.x + site.w * 0.5) >= u.x ? 1 : -1;
+            u.isBuildingNow = true;
+            site.activeBuilders = (site.activeBuilders || 0) + 1;
+
+            const roleMult = u.role === 'engineer' ? (uDef.repairMult || 2.2) : 1.0;
+            const coopEff = site.activeBuilders === 1 ? 1.0 : 0.85;
+            const totalTime = Math.max(1.5, Number(site.buildTimeTotal) || 4.0);
+            const progDelta = ((roleMult * uStats.workMult * aura.workMult * coopEff) / totalTime) * dt;
+
+            site.buildProgress = Math.min(1, (site.buildProgress || 0) + progDelta);
+            site.hp = Math.max(site.hp, Math.round(site.maxHp * (0.25 + 0.75 * site.buildProgress)));
+            u.stateLabel = `Buduje: ${bDef ? bDef.name : 'budowlę'} (${Math.round(site.buildProgress * 100)}%)`;
+
+            if (site.buildProgress >= 1.0) {
+              sil.completeConstructionSite(session, site, callbacks);
+              u.assignedBuildUid = null;
+              u.isBuildingNow = false;
+            }
+          } else {
+            const stand = findStandableSpotNearStructure(world, site, u, usedBuilderSpots);
+            usedBuilderSpots.add(`${stand.x},${stand.y}`);
+            u.stateLabel = `Idzie budować: ${bDef ? bDef.name : 'obiekt'}`;
+            if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
+              sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 0.9 });
+            }
+            sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.06, 'ally');
+          }
+          continue;
+        } else {
+          u.assignedBuildUid = null;
+        }
+      }
+
+      // --- D. AUTO AI WOJSKA (Z FORMACJĄ ZBROJNĄ I CZEKANIEM NA WOLNIEJSZYCH!) ---
       if (isCombat) {
         if (u.contractSec <= 0) {
           if (!u.retreatingForHeal && u.hp < u.maxHp * 0.28 && (!nearestEnemy || nearestEnemy.x > world.kingX + 10)) {
@@ -921,7 +1311,7 @@
         if (u.retreatingForHeal) {
           let healX = world.kingX + 4;
           let healY = world.surfaceY[healX] - 1;
-          world.structures.forEach((st) => { if (st.defId === 'barracks') { healX = st.x + 1; healY = st.y; } });
+          world.structures.forEach((st) => { if (!st.underConstruction && st.defId === 'barracks') { healX = st.x + 1; healY = st.y; } });
           if (Math.hypot(u.x - healX, u.y - healY) > 1.8) {
             u.stateLabel = 'Odwrót po leczenie';
             if (u.repathTimer <= 0 || u.path.length === 0) sil.setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 1.0 });
@@ -937,6 +1327,7 @@
           let damaged = null;
           let dDist = Infinity;
           world.structures.forEach((st) => {
+            if (st.underConstruction) return;
             const bDef = sil.BLOCK_MAP.get(st.defId);
             if (st.hp < st.maxHp && bDef && !bDef.autoOnly && !bDef.isEnemyStruct) {
               const d = Math.hypot(st.x - u.x, st.y - u.y);
@@ -944,8 +1335,8 @@
             }
           });
           if (damaged) {
-            const stand = sil.findAdjacentStandable(world, damaged.x, damaged.y, 'ally') || { x: damaged.x - 1, y: damaged.y };
-            if (Math.hypot(u.x - stand.x, u.y - stand.y) <= 1.85) {
+            const stand = findStandableSpotNearStructure(world, damaged, u);
+            if (distToStructureRect(damaged, u.x, u.y) <= 2.1) {
               u.vx = 0;
               u.stateLabel = 'Naprawa inżynieryjna (2.2x)';
               damaged.hp = Math.min(damaged.maxHp, damaged.hp + 34 * (uDef.repairMult || 2.2) * uStats.workMult * aura.workMult * dt);
@@ -958,19 +1349,34 @@
           }
         }
 
+        // Prędkość marszu w formacji (czekanie na wolniejszych kolegów, jeśli nie ma bezpośredniego starcia!)
+        const getFormationMoveSpeed = (targetX) => {
+          if (
+            formation.hasFormation &&
+            !elevated &&
+            targetX > u.x + 1.2 &&
+            formation.slowestMovingX < Infinity &&
+            u.x > formation.slowestMovingX + 3.4 &&
+            (!nearestEnemy || nearestDist > 6.0)
+          ) {
+            return Math.min(uStats.speed, formation.slowestSpeed * 0.65);
+          }
+          return uStats.speed;
+        };
+
         if (isRanged) {
           const { bestVisible, nearestBlocked } = selectBestVisibleRangedTarget(session, u, effRange);
           if (bestVisible) {
             if (!elevated && nearestEnemy && nearestDist < 2.8 && nearestEnemy.x > u.x && u.stateLockTimer <= 0) {
-              u.stateLabel = 'Utrzymuje dystans';
+              u.stateLabel = 'Cofa się za tarczowników';
               u.stateLockTimer = 1.1;
-              const stepBackX = sil.clamp(Math.round(u.x - 3), world.kingX + 3, world.width - 4);
+              const stepBackX = sil.clamp(Math.round(u.x - 3.5), world.kingX + 3, world.width - 4);
               sil.setEntityTarget(u, world, stepBackX, world.surfaceY[stepBackX] - 1, 'ally', { repathInterval: 0.7 });
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             } else {
               u.vx = 0;
               u.facing = bestVisible.x >= u.x ? 1 : -1;
-              u.stateLabel = elevated ? 'Ostrzał z wysokości' : 'Ostrzał celu';
+              u.stateLabel = elevated ? 'Ostrzał z murów' : 'Ostrzał z tylnej linii';
             }
             if (u.atkCooldown <= 0) fireAllyProjectile(session, u, uStats, bestVisible, aura, elevated, callbacks);
           } else if (nearestBlocked) {
@@ -983,13 +1389,12 @@
                 const highSpot = findBestHighSpotForRanged(session, u, nearestBlocked);
                 if (highSpot && Math.hypot(u.x - highSpot.x, u.y - highSpot.y) > 0.8) {
                   sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.1 });
-                } else {
-                  const approachX = sil.clamp(Math.round(nearestBlocked.x - 5), world.kingX + 3, world.width - 5);
-                  sil.setEntityTarget(u, world, approachX, world.surfaceY[approachX] - 1, 'ally', { repathInterval: 0.9 });
+                } else if (u.formationSlot) {
+                  sil.setEntityTarget(u, world, u.formationSlot.x, u.formationSlot.y, 'ally', { repathInterval: 0.9 });
                 }
               }
             }
-            sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
+            sil.moveEntityAlongPath(u, world, dt, getFormationMoveSpeed(nearestBlocked.x), 'ally');
           } else {
             const highSpot = findBestHighSpotForRanged(session, u, nearestEnemy);
             if (highSpot && Math.hypot(u.x - highSpot.x, u.y - highSpot.y) > 0.75) {
@@ -998,13 +1403,13 @@
                 sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.3 });
               }
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
-            } else if (nearestEnemy) {
-              u.stateLabel = 'Zajmuje pozycję strzelecką';
-              if (u.repathTimer <= 0) {
-                const targetX = sil.clamp(Math.round(nearestEnemy.x - 9), world.kingX + 4, world.width - 6);
-                sil.setEntityTarget(u, world, targetX, world.surfaceY[targetX] - 1, 'ally', { repathInterval: 0.9 });
+            } else if (!elevated && u.formationSlot && Math.hypot(u.x - u.formationSlot.x, u.y - u.formationSlot.y) > 0.9) {
+              const spd = getFormationMoveSpeed(u.formationSlot.x);
+              u.stateLabel = spd < uStats.speed * 0.8 ? 'Czeka na formację' : 'Zajmuje tylną linię szyku';
+              if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
+                sil.setEntityTarget(u, world, u.formationSlot.x, u.formationSlot.y, 'ally', { repathInterval: 1.2 });
               }
-              sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
+              sil.moveEntityAlongPath(u, world, dt, spd, 'ally');
             } else {
               const nearBridge = findVeryCloseEnemyBridge(world, u);
               if (nearBridge) {
@@ -1021,20 +1426,23 @@
                   }
                 }
               } else {
-                u.stateLabel = elevated ? 'Warta na murach' : 'Warta strzelecka';
+                u.stateLabel = elevated ? 'Warta na murach' : 'Tylna linia formacji';
                 u.vx = 0;
                 u.facing = 1;
               }
             }
           }
         } else {
+          // Piechota (Tarczownicy 1. linia, Pikinierzy i Dowódca 2. linia)
           const meleeTarget = selectBestMeleeTarget(session, u, uDef);
-          if (meleeTarget) {
+          const engageDist = u.formationRole === 'front' ? 10.5 : 8.5;
+
+          if (meleeTarget && (Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y) <= engageDist || meleeTarget.x <= formation.anchorX + 6)) {
             const d = Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y);
             if (d <= effRange) {
               u.vx = 0;
               u.facing = meleeTarget.x >= u.x ? 1 : -1;
-              u.stateLabel = u.role === 'commander' ? 'Dowodzi w walce wręcz' : 'Walka wręcz';
+              u.stateLabel = u.role === 'commander' ? 'Dowodzi w walce wręcz' : (u.formationRole === 'front' ? 'Ściana tarcz — walka' : 'Walka wręcz');
               if (u.atkCooldown <= 0) {
                 const heavyBonus = (uDef.antiHeavyMult && (meleeTarget.isVehicle || meleeTarget.isCavalry)) ? uDef.antiHeavyMult : 1.0;
                 const isCrit = uStats.critChance > 0 && session.rng.chance(uStats.critChance);
@@ -1042,11 +1450,12 @@
                 damageEnemy(session, meleeTarget, Math.round(uStats.dmg * aura.atkMult * heavyBonus), u, callbacks, { isCrit });
               }
             } else {
-              u.stateLabel = u.role === 'commander' ? 'Prowadzi natarcie' : 'Szarżuje na wroga';
+              const spd = getFormationMoveSpeed(meleeTarget.x);
+              u.stateLabel = spd < uStats.speed * 0.8 ? 'Czeka na formację' : (u.role === 'commander' ? 'Prowadzi natarcie' : 'Szarżuje w szyku');
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 sil.setEntityTarget(u, world, meleeTarget.x, meleeTarget.y, 'ally', { repathInterval: 0.65 });
               }
-              sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
+              sil.moveEntityAlongPath(u, world, dt, spd, 'ally');
             }
           } else {
             const nearBridge = findVeryCloseEnemyBridge(world, u);
@@ -1066,17 +1475,16 @@
               continue;
             }
 
-            const frontX = findFrontmostPlayerWallX(world);
-            const guardX = sil.clamp(frontX - (u.role === 'commander' ? 2 : (2 + (u.id % 4))), 14, world.spawnX - 10);
-            const guardY = world.surfaceY[guardX] - 1;
-            if (Math.hypot(u.x - guardX, u.y - guardY) > 1.5) {
-              u.stateLabel = u.role === 'commander' ? 'Zajmuje punkt dowodzenia' : 'Zajmuje posterunek';
+            const slot = u.formationSlot || { x: sil.clamp(findFrontmostPlayerWallX(world) - 2, 14, world.spawnX - 10), y: world.surfaceY[20] - 1 };
+            if (Math.hypot(u.x - slot.x, u.y - slot.y) > 0.85) {
+              const spd = getFormationMoveSpeed(slot.x);
+              u.stateLabel = spd < uStats.speed * 0.8 ? 'Czeka na wolniejszych' : (u.formationRole === 'front' ? 'Ustawia ścianę tarcz' : 'Zajmuje miejsce w szyku');
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
-                sil.setEntityTarget(u, world, guardX, guardY, 'ally', { repathInterval: 1.4 });
+                sil.setEntityTarget(u, world, slot.x, slot.y, 'ally', { repathInterval: 1.2 });
               }
-              sil.moveEntityAlongPath(u, world, dt, uStats.speed * 0.85, 'ally');
+              sil.moveEntityAlongPath(u, world, dt, spd * 0.92, 'ally');
             } else {
-              u.stateLabel = u.role === 'commander' ? 'Dowodzi garnizonem' : 'Warta przy bramie';
+              u.stateLabel = u.role === 'commander' ? 'Dowodzi formacją' : (u.formationRole === 'front' ? 'Ściana tarcz (1. linia)' : 'Szyk bojowy (2. linia)');
               u.vx = 0;
               u.facing = 1;
             }
@@ -1085,7 +1493,7 @@
         continue;
       }
 
-      // --- D. AUTO AI CYWILÓW (GÓRNIK, ROBOTNIK, ROLNIK) ---
+      // --- E. AUTO AI CYWILÓW (GÓRNIK, ROBOTNIK, ROLNIK) ---
       if ((u.role === 'miner' || u.role === 'worker') && world.digOrders.size > 0) {
         let activeOrder = u.assignedDigKey ? world.digOrders.get(u.assignedDigKey) : null;
         if (activeOrder) {
@@ -1164,6 +1572,7 @@
         let damaged = null;
         let dDist = Infinity;
         world.structures.forEach((st) => {
+          if (st.underConstruction) return;
           const bDef = sil.BLOCK_MAP.get(st.defId);
           if (st.hp < st.maxHp && bDef && !bDef.autoOnly && !bDef.isEnemyStruct) {
             const d = Math.hypot(st.x - u.x, st.y - u.y);
@@ -1171,9 +1580,10 @@
           }
         });
         if (damaged) {
-          const stand = sil.findAdjacentStandable(world, damaged.x, damaged.y, 'ally') || { x: damaged.x - 1, y: damaged.y };
-          if (Math.hypot(u.x - stand.x, u.y - stand.y) <= 1.8) {
+          const stand = findStandableSpotNearStructure(world, damaged, u);
+          if (distToStructureRect(damaged, u.x, u.y) <= 2.1) {
             u.vx = 0;
+            u.isBuildingNow = true;
             u.stateLabel = 'Naprawia mury';
             damaged.hp = Math.min(damaged.maxHp, damaged.hp + 34 * uStats.workMult * aura.workMult * dt);
           } else {
@@ -1187,7 +1597,7 @@
 
       if (u.role === 'farmer') {
         let farm = null;
-        world.structures.forEach((st) => { if (!farm && st.defId === 'farm_wheat') farm = st; });
+        world.structures.forEach((st) => { if (!farm && !st.underConstruction && st.defId === 'farm_wheat') farm = st; });
         if (farm) {
           const slot = Math.floor((now * 0.2 + u.id) % farm.w);
           const fx = farm.x + slot;
@@ -1226,10 +1636,13 @@
         }
       }
     }
+
+    // Rozsuń sojuszników, żeby nie stali dokładnie na sobie
+    resolveEntitySpacing(session.units, world, dt, 'ally');
   }
 
   // =========================================================================
-  // 7. SYSTEM FAL I ADAPTACYJNE AI WROGÓW
+  // 8. SYSTEM FAL I ADAPTACYJNE AI WROGÓW
   // =========================================================================
   function updateEnemyAdaptationAfterWave(session) {
     const sil = S();
@@ -1388,16 +1801,19 @@
     const id = session.nextEnemyId++;
     const def = sil.ENEMY_MAP.get(kind) || sil.ENEMY_CATALOG[0];
     const hp = Math.round(def.hp * scaleHp);
+    const jitter = session.rng ? Number(session.rng.range(0.93, 1.07).toFixed(3)) : 1.0;
 
     return {
       id, kind: def.id, roleTag, x: sx, y: sy, vx: 0, vy: 0, falling: false, inWater: false,
       hp, maxHp: hp, dmg: Math.round(def.dmg * scaleDmg), armor: def.armor || 0,
       arrowResist: def.arrowResist || 0, armorPierce: Boolean(def.armorPierce),
-      speed: def.speed, range: def.range, structMult: def.structMult, reward: def.reward,
+      speed: Number((def.speed * jitter).toFixed(2)),
+      range: def.range, structMult: def.structMult, reward: def.reward,
       isVehicle: Boolean(def.isVehicle), isCavalry: Boolean(def.isCavalry),
       isHealer: Boolean(def.isHealer), isBridgeBuilder: Boolean(def.isBridgeBuilder),
       troopsInside: def.carriesTroops || 0, buildProgress: 0,
       slowTimer: 0, slowMult: 1.0,
+      stallTimer: 0, lastCheckX: sx,
       atkCooldown: 0, healCooldown: 2.0, fireAnim: 0, scaleHp, scaleDmg,
       path: [], pathNavVersion: 0, repathTimer: 0
     };
@@ -1440,7 +1856,7 @@
   }
 
   // =========================================================================
-  // 8. PĘTLA WALKI, WIEŻ (POZ. 4 PODWÓJNE / POZ. 5 OGNISTE), POCISKÓW I WROGÓW
+  // 9. PĘTLA WALKI, WIEŻ, PRZECHWYTYWANIA STRZAŁ TARCZĄ I AI WROGÓW
   // =========================================================================
   function tickEnemiesAndCombat(session, dt, callbacks) {
     const sil = S();
@@ -1470,9 +1886,10 @@
       }
     }
 
-    // 1. Wieże łucznicze (LOS + Poz. 4 podwójna salwa + Poz. 5 ogniste strzały obszarowe!)
+    // 1. Wieże łucznicze (tylko ukończone!)
     const aura = sil.getAuraMultiplier(session);
     world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const bDef = sil.BLOCK_MAP.get(st.defId);
       if (!bDef || !bDef.isTower) return;
       st.fireCooldown = Math.max(0, (st.fireCooldown || 0) - dt);
@@ -1524,7 +1941,7 @@
       }
     });
 
-    // 2. Pociski gracza (strzały, ogniste strzały wieży Poz. 5, granaty, kule armatnie)
+    // 2. Pociski gracza
     for (let i = def.projectiles.length - 1; i >= 0; i--) {
       const p = def.projectiles[i];
       p.life -= dt;
@@ -1535,7 +1952,7 @@
       const gx = Math.floor(p.x);
       const gy = Math.floor(p.y);
       const hitGround = sil.isSolidTerrain(world.getTile(gx, gy));
-      const hitStruct = sil.getStructureAt(world, gx, gy);
+      const hitStruct = sil.getActiveStructureAt(world, gx, gy);
       const hitBlockingWall = Boolean(
         (p.kind === 'arrow' || p.kind === 'fire_arrow') && hitStruct &&
         sil.BLOCK_MAP.get(hitStruct.defId) &&
@@ -1571,7 +1988,7 @@
           }
           if (p.kind === 'grenade') {
             world.structures.forEach((st) => {
-              if (st.defId === 'enemy_bridge' && Math.hypot(st.x + 0.5 - p.x, st.y - p.y) <= rad) {
+              if (!st.underConstruction && st.defId === 'enemy_bridge' && Math.hypot(st.x + 0.5 - p.x, st.y - p.y) <= rad) {
                 st.hp -= Math.round(p.dmg * 1.6);
                 if (st.hp <= 0) {
                   sil.unregisterStructure(world, st.uid);
@@ -1597,7 +2014,7 @@
       }
     }
 
-    // 3. Pociski wrogów
+    // 3. Pociski wrogów (Z PRZECHWYTYWANIEM STRZAŁ PRZEZ TARCZOWNIKÓW W 1. LINII FORMACJI!)
     const eProjs = def.enemyProjectiles || (def.enemyProjectiles = []);
     for (let i = eProjs.length - 1; i >= 0; i--) {
       const p = eProjs[i];
@@ -1609,9 +2026,28 @@
       const gx = Math.floor(p.x);
       const gy = Math.floor(p.y);
       const hitTerrain = sil.isSolidTerrain(world.getTile(gx, gy));
-      const hitStruct = sil.getStructureAt(world, gx, gy);
+      const hitStruct = sil.getActiveStructureAt(world, gx, gy);
       const hitPlayerStruct = Boolean(hitStruct && sil.BLOCK_MAP.get(hitStruct.defId) && !sil.BLOCK_MAP.get(hitStruct.defId).autoOnly && !sil.BLOCK_MAP.get(hitStruct.defId).isEnemyStruct);
       let impacted = p.life <= 0 || hitTerrain || hitPlayerStruct;
+
+      // Pierwszeństwo: Tarczownicy (Rycerze/Paladyni/Dowódca w 1. linii) przechwytują strzały lecące na tylną linię!
+      if (!impacted && (p.kind === 'arrow' || p.kind === 'heavy_bolt')) {
+        for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
+          const u = session.units[uIdx];
+          if (!u || u.hp <= 0) continue;
+          const uDef = sil.UNIT_MAP.get(u.role);
+          const isShield = Boolean((uDef && uDef.isShieldUnit) || u.formationRole === 'front');
+          if (!isShield) continue;
+          if (Math.abs(u.x + 0.5 - p.x) < 1.05 && Math.abs(u.y + 0.2 - p.y) < 1.25) {
+            damageUnit(session, u, p.dmg, callbacks, {
+              armorPierce: p.kind === 'heavy_bolt',
+              shieldBlocked: true
+            });
+            impacted = true;
+            break;
+          }
+        }
+      }
 
       if (!impacted && (p.kind === 'arrow' || p.kind === 'heavy_bolt' || p.kind === 'firebomb')) {
         for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
@@ -1629,6 +2065,7 @@
           const isFire = p.kind === 'firebomb';
           const rad = isFire ? 2.0 : 2.4;
           world.structures.forEach((st) => {
+            if (st.underConstruction) return;
             const bDef = sil.BLOCK_MAP.get(st.defId);
             if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return;
             if (Math.hypot(st.x + st.w * 0.5 - p.x, st.y - p.y) <= rad) {
@@ -1669,7 +2106,7 @@
       }
     }
 
-    // 4. Liderzy formacji i rzeki
+    // 4. Liderzy formacji wrogów i rzeki
     let leadSiegeEngine = null;
     let activeBuilder = null;
     for (let i = 0; i < def.enemies.length; i++) {
@@ -1683,7 +2120,7 @@
     const unbridgedSpots = findUnbridgedWaterSpots(world);
     const throneTargetX = world.kingX + 3;
 
-    // 5. Pętla AI wrogów
+    // 5. Pętla AI wrogów (Z NAPRAWIONYM WYKRYWANIEM MURÓW I DETEKTOREM ZATORU!)
     for (let i = def.enemies.length - 1; i >= 0; i--) {
       const e = def.enemies[i];
       if (!e || e.hp <= 0) {
@@ -1718,8 +2155,7 @@
         }
       }
 
-      // Kolce obronne (Poz. 1–5: rosnący DPS + od Poz. 4 zatrucie/spowolnienie!) i Mina Saperska
-      const stUnder = sil.getStructureAt(world, Math.round(e.x), Math.round(e.y));
+      const stUnder = sil.getActiveStructureAt(world, Math.round(e.x), Math.round(e.y));
       if (stUnder) {
         const bDef = sil.BLOCK_MAP.get(stUnder.defId);
         if (bDef && bDef.isSpikes) {
@@ -1762,6 +2198,7 @@
           const standY = targetSpot.y - 1;
           if (Math.hypot(e.x - standX, e.y - standY) <= 1.65) {
             e.vx = 0;
+            e.stallTimer = 0;
             e.fireAnim = 1.0;
             e.buildProgress = (e.buildProgress || 0) + dt / 2.4;
             if (e.buildProgress >= 1.0) {
@@ -1787,6 +2224,7 @@
         let catTarget = null;
         let bestDist = e.range;
         world.structures.forEach((st) => {
+          if (st.underConstruction) return;
           const bDef = sil.BLOCK_MAP.get(st.defId);
           if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return;
           const d = Math.hypot(st.x - e.x, st.y - e.y);
@@ -1795,6 +2233,7 @@
         if (!catTarget && Math.abs(e.x - world.kingX) <= e.range) catTarget = { x: world.kingX + 1, y: world.kingGroundY - 2 };
         if (catTarget) {
           e.vx = 0;
+          e.stallTimer = 0;
           if (e.atkCooldown <= 0) {
             e.atkCooldown = 3.8;
             e.fireAnim = 1.0;
@@ -1816,6 +2255,7 @@
         let fireTgt = null;
         let bestD = e.range;
         world.structures.forEach((st) => {
+          if (st.underConstruction) return;
           const bDef = sil.BLOCK_MAP.get(st.defId);
           if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return;
           const d = Math.hypot(st.x - e.x, st.y - e.y);
@@ -1835,6 +2275,7 @@
         }
         if (fireTgt) {
           e.vx = 0;
+          e.stallTimer = 0;
           if (e.atkCooldown <= 0) {
             e.atkCooldown = 2.3;
             const flightT = sil.clamp(bestD / 11.0, 0.5, 1.2);
@@ -1862,6 +2303,7 @@
         }
         if (bestU) {
           e.vx = 0;
+          e.stallTimer = 0;
           if (e.atkCooldown <= 0) {
             e.atkCooldown = e.kind === 'heavy_crossbow' ? 1.75 : 1.45;
             const ox = e.x + 0.4;
@@ -1886,11 +2328,16 @@
           const o = def.enemies[k];
           if (o && o !== e && o.hp > 0 && !o.isHealer && o.x < frontAllyX) frontAllyX = o.x;
         }
-        if (frontAllyX < Infinity && e.x <= frontAllyX + 4.5 && e.x > world.kingX + 8) { e.vx = 0; continue; }
+        if (frontAllyX < Infinity && e.x <= frontAllyX + 4.5 && e.x > world.kingX + 8) {
+          e.vx = 0;
+          e.stallTimer = 0;
+          continue;
+        }
       }
 
       if (e.x <= world.kingX + 3.5) {
         e.vx = 0;
+        e.stallTimer = 0;
         if (e.atkCooldown <= 0) {
           e.atkCooldown = e.isVehicle ? 1.5 : 1.0;
           def.throne.hp = Math.max(0, def.throne.hp - e.dmg);
@@ -1912,6 +2359,7 @@
       }
       if (meleeTarget && !e.isVehicle) {
         e.vx = 0;
+        e.stallTimer = 0;
         if (e.atkCooldown <= 0) {
           e.atkCooldown = e.kind === 'juggernaut' ? 1.25 : 1.0;
           damageUnit(session, meleeTarget, e.dmg, callbacks);
@@ -1919,12 +2367,18 @@
         continue;
       }
 
-      const wallHit = findBlockingStructureInFrontOfEnemy(world, e.x, e.y);
-      const climberCanPass = e.kind === 'climber' && e.path && e.path.length > 0 && e.path[0].y < Math.round(e.y);
+      // Szerokie wykrywanie blokującego muru/bramy + awaryjne przełamanie przy zatorze (stallTimer >= 1.6s)
+      let wallHit = findBlockingStructureInFrontOfEnemy(world, e.x, e.y, e.isVehicle ? 2.1 : 1.65);
+      if (!wallHit && (e.stallTimer || 0) >= 1.6) {
+        wallHit = findNearestBlockingWallForStuckEnemy(world, e.x, e.y);
+      }
+
+      const climberCanPass = e.kind === 'climber' && e.path && e.path.length > 0 && e.path[0].y < Math.round(e.y) && (e.stallTimer || 0) < 2.2;
 
       if (wallHit && !climberCanPass) {
         e.vx = 0;
         e.path = [];
+        e.stallTimer = 0;
         def.waveWallStallSec += dt;
         if (e.kind === 'siege_tower' && e.troopsInside > 0) deploySiegeTowerTroops(session, e, callbacks);
         if (e.atkCooldown <= 0) {
@@ -1935,7 +2389,6 @@
           wallHit.st.hp -= rawDmg;
           if (callbacks.onStructHit) callbacks.onStructHit(wallHit.st, rawDmg, e.isVehicle);
 
-          // Mechanika kolców odbijających obrażenia na Palisadach, Murach i Bramach od Poz. 3!
           if (wLvl >= 3 && (wallHit.st.defId === 'wall_wood' || wallHit.st.defId === 'wall_stone' || wallHit.st.defId === 'gate_wood')) {
             let thorns = 8;
             if (wallHit.st.defId === 'wall_stone') thorns = wLvl >= 5 ? 18 : 10;
@@ -1960,31 +2413,63 @@
         else if (e.x < leadSiegeEngine.x + 1.8 && e.x >= leadSiegeEngine.x - 1.2) effSpeed = Math.min(effSpeed, leadSiegeEngine.speed * 0.96);
       }
       if (e.roleTag === 'vanguard' && !e.isBridgeBuilder && activeBuilder && unbridgedSpots.length > 0) {
-        if (e.x < activeBuilder.x - 2.8) { e.vx = 0; continue; }
+        if (e.x < activeBuilder.x - 2.8) { e.vx = 0; e.stallTimer = 0; continue; }
       }
 
       if (e.path.length === 0 || e.pathNavVersion !== world.navVersion || (e.repathTimer <= 0 && e.path.length <= 4)) {
         const stepGoalX = Math.max(throneTargetX, Math.round(e.x - 26));
         const sy = world.surfaceY[stepGoalX];
-        const isUnbridgedWater = world.getTile(stepGoalX, sy) === sil.TILES.WATER && !sil.getStructureAt(world, stepGoalX, sy);
+        const isUnbridgedWater = world.getTile(stepGoalX, sy) === sil.TILES.WATER && !sil.getActiveStructureAt(world, stepGoalX, sy);
         const stepGoalY = isUnbridgedWater ? sy : (sy - 1);
         const ok = sil.setEntityTarget(e, world, stepGoalX, stepGoalY, 'enemy', {
           repathInterval: 0.95,
           canClimbWalls: e.kind === 'climber',
-          maxNodes: 800
+          maxNodes: 850
         });
         if (!ok) {
           sil.setEntityTarget(e, world, throneTargetX, world.kingGroundY - 1, 'enemy', {
             repathInterval: 1.0,
             canClimbWalls: e.kind === 'climber',
-            maxNodes: 950
+            maxNodes: 1050
           });
         }
       }
 
-      if (e.path.length > 0) sil.moveEntityAlongPath(e, world, dt, effSpeed, 'enemy');
-      else e.vx = 0;
+      if (e.path.length > 0) {
+        sil.moveEntityAlongPath(e, world, dt, effSpeed, 'enemy');
+      } else {
+        e.vx = 0;
+      }
+
+      // Śledzenie postępu marszu (wykrywa każdy nietypowy zator i natychmiast go odblokowuje!)
+      if (Math.abs(e.x - (e.lastCheckX !== undefined ? e.lastCheckX : e.x)) < 0.08) {
+        e.stallTimer = (e.stallTimer || 0) + dt;
+        if (e.stallTimer >= 2.8) {
+          // Awaryjny krok w lewo na przejezdny teren, jeśli żaden mur nie stoi w pobliżu
+          const nextCol = sil.clamp(Math.round(e.x) - 1, throneTargetX, world.width - 3);
+          const gy = Math.round(e.y);
+          if (sil.isStandable(world, nextCol, gy, 'enemy')) {
+            e.path = [{ x: nextCol, y: gy }];
+            e.stallTimer = 0.8;
+          } else if (sil.isStandable(world, nextCol, gy - 1, 'enemy') && !sil.isCellBlockedFor(world, Math.round(e.x), gy - 1, 'enemy')) {
+            e.path = [{ x: nextCol, y: gy - 1 }];
+            e.stallTimer = 0.8;
+          } else {
+            const dropY = sil.findGroundBelow(world, nextCol, gy + 1, 'enemy', 4);
+            if (dropY !== null) {
+              e.path = [{ x: nextCol, y: dropY }];
+              e.stallTimer = 0.8;
+            }
+          }
+        }
+      } else {
+        e.stallTimer = 0;
+        e.lastCheckX = e.x;
+      }
     }
+
+    // Rozsuń wrogów, żeby nie zbijali się w jeden punkt
+    resolveEntitySpacing(def.enemies, world, dt, 'enemy');
 
     // 6. Zwycięstwo w fali + odblokowanie nowych klas ORAZ skórek postaci
     if (def.spawnQueue.length === 0 && def.enemies.length === 0) {
