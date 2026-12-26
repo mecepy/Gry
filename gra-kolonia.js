@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Plik 3/3 — Graficzny Inspektor + Rozkazy + Fix TDZ)
+   Plik: gra-kolonia.js (Plik 3/3 — Lista Zadań AI + 11/13 Klas + Auto-Szyby)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie (płaska struktura obok index.html):
      - gra-kolonia-grafika.js
@@ -14,7 +14,7 @@
   'use strict';
 
   const GAME_ID = 'kolonia';
-  const STYLE_ID = 'kol-v4-forged-styles';
+  const STYLE_ID = 'kol-v5-forged-styles';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -32,7 +32,7 @@
       }
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=10`;
+      script.src = isLocal ? filename : `${filename}?v=11`;
       script.async = false;
       script.dataset.kol2Dep = filename;
       script.onload = () => {
@@ -336,7 +336,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ I GRAFICZNY INSPEKTOR RTS
+  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ, INSPEKTOR I LISTA ZADAŃ AI
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -556,7 +556,7 @@
         font-family: 'Space Grotesk', monospace; font-size: 0.8rem;
       }
       .kol-input { letter-spacing: 0.06em; width: 155px; }
-      .kol-select { font-family: inherit; cursor: pointer; padding: 5px 8px; font-size: 0.74rem; }
+      .kol-select { font-family: inherit; cursor: pointer; padding: 5px 8px; font-size: 0.74rem; max-width: 170px; }
 
       .kol-switch { position: relative; width: 38px; height: 20px; flex-shrink: 0; }
       .kol-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
@@ -630,12 +630,16 @@
         background: linear-gradient(180deg, rgba(220, 38, 38, 0.82), rgba(136, 19, 55, 0.85));
         border-color: #fca5a5; color: #ffffff; animation: kolPulse 1.5s infinite ease-in-out;
       }
+      .kol-wave-crest.is-breather {
+        background: linear-gradient(180deg, rgba(16, 185, 129, 0.72), rgba(4, 120, 87, 0.8));
+        border-color: #a7f3d0; color: #ecfdf5; animation: none;
+      }
       @keyframes kolPulse {
         0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
         50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
       }
 
-      /* Tracker celów + Wywiad AI */
+      /* Tracker celów */
       .kol-quest-box {
         position: absolute; top: 54px; left: 12px; z-index: 22; width: 256px;
         padding: 9px 12px;
@@ -655,7 +659,6 @@
       .kol-quest-list li.is-done { color: #6ee7b7; text-decoration: line-through; opacity: 0.7; }
       .kol-quest-list li.is-done::before { background: #34d399; border-color: #34d399; }
 
-      /* Baner rozkazu "Wybierz punkt na mapie" */
       .kol-cmd-banner {
         position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 28;
         padding: 6px 14px; border-radius: 3px;
@@ -665,10 +668,10 @@
         display: none;
       }
 
-      /* --- GRAFICZNY INSPEKTOR WSZYSTKIEGO (PRAWY GÓRNY RÓG) --- */
+      /* --- GRAFICZNY INSPEKTOR WSZYSTKIEGO (Z LISTĄ ZADAŃ AI) --- */
       .kol-inspector {
         position: absolute; top: 54px; right: 12px; z-index: 27;
-        width: 320px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
+        width: 330px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
         overflow-y: auto;
         padding: 12px 13px; border-radius: 4px;
         background: linear-gradient(180deg, rgba(12, 16, 26, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
@@ -710,7 +713,6 @@
       }
       .kol-insp-sub { font-size: 0.72rem; color: #7dd3fc; margin-top: 2px; font-weight: 600; }
 
-      /* Graficzne paski statystyk */
       .kol-stat-bars { display: flex; flex-direction: column; gap: 5px; }
       .kol-sbar { display: flex; flex-direction: column; gap: 2px; }
       .kol-sbar-top {
@@ -724,8 +726,30 @@
       }
       .kol-sbar-fill { height: 100%; border-radius: 1px; transition: width 0.2s ease; }
 
+      /* Graficzna Lista Zadań AI w Inspektorze */
+      .kol-task-list {
+        list-style: none; margin: 0; padding: 6px 8px;
+        border-radius: 3px; background: rgba(7, 10, 18, 0.78);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .kol-task-item {
+        display: flex; align-items: center; gap: 7px;
+        font-size: 0.71rem; line-height: 1.3; color: #cbd5e1;
+      }
+      .kol-task-dot {
+        width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+        background: #64748b;
+      }
+      .kol-task-item.is-active { color: #fef08a; font-weight: 700; }
+      .kol-task-item.is-active .kol-task-dot {
+        background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+      }
+      .kol-task-item.is-standby { color: #94a3b8; opacity: 0.85; }
+      .kol-task-item.is-standby .kol-task-dot { background: #475569; border: 1px solid #94a3b8; }
+
       .kol-insp-desc {
-        font-size: 0.74rem; line-height: 1.44; color: #d6d0c4;
+        font-size: 0.73rem; line-height: 1.42; color: #d6d0c4;
         padding: 7px 9px; border-radius: 3px;
         background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.14);
       }
@@ -785,7 +809,7 @@
 
       .kol-cards-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
       .kol-slot {
-        position: relative; flex: 0 0 auto; min-width: 138px; padding: 6px 8px;
+        position: relative; flex: 0 0 auto; min-width: 142px; padding: 6px 8px;
         border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.2);
         background: linear-gradient(180deg, rgba(26, 33, 50, 0.85) 0%, rgba(14, 18, 29, 0.94) 100%);
         color: #f8fafc; display: flex; align-items: center; gap: 8px;
@@ -797,15 +821,19 @@
         background: linear-gradient(180deg, rgba(230, 184, 92, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
         box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.28);
       }
-      .kol-slot.is-locked { opacity: 0.42; cursor: not-allowed; }
-      .kol-slot.is-poor { border-color: rgba(248, 113, 113, 0.32); }
+      .kol-slot.is-locked { opacity: 0.45; cursor: not-allowed; }
+      .kol-slot.is-poor:not(.is-locked) { border-color: rgba(248, 113, 113, 0.34); }
       .kol-slot-thumb {
-        width: 38px; height: 38px; border-radius: 2px;
+        position: relative; width: 38px; height: 38px; border-radius: 2px;
         background: radial-gradient(circle, #182136 0%, #090c14 100%);
         border: 1px solid rgba(230, 184, 92, 0.22);
         display: flex; align-items: center; justify-content: center; flex-shrink: 0;
       }
       .kol-slot-thumb img { width: 34px; height: 34px; display: block; }
+      .kol-slot-lock {
+        position: absolute; inset: 0; background: rgba(6, 9, 16, 0.68);
+        display: flex; align-items: center; justify-content: center; color: #fbbf24;
+      }
       .kol-slot-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
       .kol-slot-name { font-size: 0.76rem; font-weight: 700; white-space: nowrap; color: #f8fafc; }
       .kol-slot-cost { display: inline-flex; align-items: center; gap: 6px; font-size: 0.69rem; color: #cbd5e1; }
@@ -1100,7 +1128,7 @@
     fileInput.style.display = 'none';
     shell.appendChild(fileInput);
 
-    // Wszystkie zmienne stanu i referencje DOM zadeklarowane NA GÓRZE (zero błędów TDZ!)
+    // Wszystkie referencje zadeklarowane na górze — zero błędów TDZ
     let destroyed = false;
     let screen = 'menu';
     let activeDrawer = null;
@@ -1125,6 +1153,7 @@
     let cmdBannerEl = null;
     let modalEl = null;
     let inspRenderKey = '';
+    let lastTasksFingerprint = '';
 
     let elapsedTime = 0;
     let hudAcc = 0;
@@ -1145,7 +1174,6 @@
       digStartY: 0
     };
 
-    // Adaptacyjna muzyka średniowieczna + spięcie z głośnością całej gry
     const music = createMusicEngine(() => (ctx.sound ? ctx.sound.isEnabled() : true));
     music.setVolume(settings.masterVolume);
     music.setEnabled(settings.musicEnabled);
@@ -1263,6 +1291,7 @@
       modalEl = null;
       modalOpen = false;
       inspRenderKey = '';
+      lastTasksFingerprint = '';
       keysDown.clear();
     }
 
@@ -1406,7 +1435,7 @@
                 </label>
               </div>
               <div class="kol-row">
-                <span>Tempo nadciągania fal</span>
+                <span>Tempo nadciągania fal (min. 1:30 przerwy)</span>
                 <div style="display:flex;gap:5px;">${tempoBtns}</div>
               </div>
             </div>
@@ -1432,7 +1461,7 @@
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
                 <span><strong>WASD / Strzałki / Przytrzymany PPM:</strong> przesuwanie kamery</span>
                 <span><strong>Kółko myszy:</strong> przybliżenie i oddalenie widoku</span>
-                <span><strong>Kliknięcie na postać / wroga / pojazd:</strong> graficzny Inspektor + rozkazy</span>
+                <span><strong>Kliknięcie na postać / wroga / pojazd:</strong> graficzny Inspektor + Lista Zadań</span>
                 <span><strong>Krótki PPM (gdy zaznaczona jednostka):</strong> szybki rozkaz „Idź tu”</span>
                 <span><strong>Klawisze 1–5:</strong> wybór narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
               </div>
@@ -1540,8 +1569,8 @@
           </nav>
 
           <div class="kol-title-foot">
-            <span>Silnik <strong>GameEngine v2.0</strong> · 9 klas wrogów · Adaptacyjne AI</span>
-            <span>Wersja 4.0 · Rozkazy RTS · Samowykopywanie górników</span>
+            <span>Silnik <strong>GameEngine v2.0</strong> · 11 klas gracza · 13 typów wrogów</span>
+            <span>Wersja 5.0 · Auto-szyby górnicze · Lista Zadań AI · Fale wytchnienia</span>
           </div>
         </div>
 
@@ -1649,6 +1678,7 @@
       elapsedTime = 0;
       hudAcc = 0;
       inspRenderKey = '';
+      lastTasksFingerprint = '';
 
       music.unlock();
       music.setMode(session.defense.phase === 'active' ? 'combat' : 'peace');
@@ -1684,7 +1714,7 @@
         bounds: { minX: 0, minY: 0, maxX: worldW, maxY: worldH }
       });
 
-      particles = ctx.particles.create({ max: 400 });
+      particles = ctx.particles.create({ max: 440 });
       lighting = ctx.lighting.create({ width: initW, height: initH, scale: 0.5 });
 
       const handleResize = () => {
@@ -1718,7 +1748,7 @@
 
         <div class="kol-wave-bar">
           <span class="kol-wave-crest" data-el="wave-pill">${gfx.renderIconSvg('sword', 14)}<span data-v="wave">Fala 1</span></span>
-          <button type="button" class="kol-btn kol-btn-sm" data-top-act="delay">+30s</button>
+          <button type="button" class="kol-btn kol-btn-sm" data-top-act="delay" title="Przesuń następną falę o losowe +30 do +45 sekund">+30-45s</button>
           <button type="button" class="kol-btn kol-btn-sm kol-btn-red" data-top-act="call-wave">Szturm</button>
           <button type="button" class="kol-btn kol-btn-sm kol-btn-green" data-top-act="repair-all" style="display:none;">${gfx.renderIconSvg('wrench', 13)}<span data-v="repair-txt">Napraw</span></button>
         </div>
@@ -1824,7 +1854,7 @@
 
     const simCallbacks = {
       onToast(msg) { ctx.toast(msg, 'info'); },
-      onShoot() { playSfx('playTile', 5); },
+      onShoot(isHeavy) { playSfx('playTile', isHeavy ? 2 : 5); },
       onHit(x, y, dmg, color) {
         const wx = x * ts + ts * 0.5;
         const wy = y * ts + ts * 0.3;
@@ -1874,14 +1904,40 @@
           particles.burst(wx, wy, { count: 36, speedMin: 70, speedMax: 290, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 140 });
         }
       },
-      onBoulderImpact(x, y) {
+      onCannonImpact(x, y) {
         const wx = x * ts;
         const wy = y * ts;
         playSfx('playWarn');
-        if (camera) camera.addTrauma(0.55);
+        if (camera) camera.addTrauma(0.38);
         if (particles) {
-          particles.ring(wx, wy, { startRadius: 8, endRadius: 68, color: '#f97316', life: 0.4 });
-          particles.burst(wx, wy, { count: 26, speedMin: 60, speedMax: 230, colors: ['#fef08a', '#f97316', '#64748b'], gravity: 220 });
+          particles.ring(wx, wy, { startRadius: 6, endRadius: 62, color: '#fde047', life: 0.36 });
+          particles.burst(wx, wy, { count: 22, speedMin: 50, speedMax: 210, colors: ['#fef08a', '#f97316', '#94a3b8'], gravity: 190 });
+        }
+      },
+      onBoulderImpact(x, y, isFire) {
+        const wx = x * ts;
+        const wy = y * ts;
+        playSfx('playWarn');
+        if (camera) camera.addTrauma(isFire ? 0.3 : 0.55);
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 8, endRadius: isFire ? 54 : 68, color: isFire ? '#fb923c' : '#f97316', life: 0.4 });
+          particles.burst(wx, wy, { count: isFire ? 20 : 26, speedMin: 60, speedMax: 230, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 210 });
+        }
+      },
+      onPaladinHeal(x, y) {
+        const wx = x * ts + ts * 0.5;
+        const wy = y * ts + ts * 0.5;
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 10, endRadius: 104, color: '#fde047', life: 0.5 });
+          particles.burst(wx, wy, { count: 12, speedMin: 20, speedMax: 75, colors: ['#fef08a', '#4ade80'], gravity: -40 });
+        }
+      },
+      onShamanHeal(x, y) {
+        const wx = x * ts + ts * 0.5;
+        const wy = y * ts + ts * 0.5;
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 10, endRadius: 130, color: '#4ade80', life: 0.55 });
+          particles.burst(wx, wy, { count: 14, speedMin: 25, speedMax: 85, colors: ['#4ade80', '#a7f3d0'], gravity: -35 });
         }
       },
       onThroneHit(dmg) {
@@ -1890,14 +1946,19 @@
         const wy = (session.world.kingGroundY - 2.0) * ts;
         if (particles && settings.showDamageNumbers) particles.floatingText(wx, wy, `Tron -${dmg}`, { color: '#f87171', size: 15 });
       },
-      onWaveStart(num, profileName) {
+      onWaveStart(num, profileName, isBreather) {
         music.setMode('combat');
         playSfx('playWarn');
-        ctx.toast(`Fala ${num}: ${profileName}! Kliknij dowolnego wroga lub pojazd, aby zobaczyć opis.`, 'warn');
+        ctx.toast(
+          isBreather
+            ? `Fala ${num}: ${profileName} — lżejszy zwiad na złapanie oddechu!`
+            : `Fala ${num}: ${profileName}! Kliknij dowolnego wroga lub pojazd, aby zobaczyć opis.`,
+          isBreather ? 'info' : 'warn'
+        );
         updateTopBarValues();
         renderDock();
       },
-      onWaveWon(clearedNum, bonusGold, adaptationNote) {
+      onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked) {
         music.setMode('peace');
         playSfx('playWin');
         ctx.fx.confetti({ count: 55 });
@@ -1913,11 +1974,24 @@
 
         sil.saveAutosave(session);
         ctx.toast(`Fala ${clearedNum} odparta! +${bonusGold} Złota${extraMsg}`, 'ok');
-        if (adaptationNote) {
-          ctx.setTimeout(() => { if (!destroyed && screen === 'play') ctx.toast(`Wywiad: ${adaptationNote}`, 'info'); }, 2200);
+
+        if (Array.isArray(newlyUnlocked) && newlyUnlocked.length > 0) {
+          ctx.setTimeout(() => {
+            if (!destroyed && screen === 'play') {
+              playSfx('playNewRecord');
+              ctx.toast(`Odblokowano nową jednostkę: ${newlyUnlocked.join(', ')}! Sprawdź zakładkę Ludzie [3].`, 'ok');
+            }
+          }, 1200);
         }
+        if (adaptationNote) {
+          ctx.setTimeout(() => {
+            if (!destroyed && screen === 'play') ctx.toast(`Wywiad: ${adaptationNote}`, 'info');
+          }, 2900);
+        }
+
         updateTopBarValues();
         renderDock();
+        syncInspector(true);
       },
       onDefeat() {
         music.setMode('peace');
@@ -1943,7 +2017,7 @@
     };
 
     // =======================================================================
-    // 8. GRAFICZNY INSPEKTOR (POSTACIE, 9 TYPÓW WROGÓW/POJAZDÓW, BUDOWLE)
+    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 13 WROGÓW, BUDOWLE)
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
@@ -1954,6 +2028,14 @@
           <div class="kol-sbar-track"><div class="kol-sbar-fill"${fAttr} style="width:${pct}%;background:${color};"></div></div>
         </div>
       `;
+    }
+
+    function renderTasksListInner(tasks) {
+      if (!Array.isArray(tasks) || tasks.length === 0) return '';
+      return tasks.map((t) => {
+        const cls = t.status === 'active' ? 'is-active' : (t.status === 'standby' ? 'is-standby' : '');
+        return `<li class="kol-task-item ${cls}"><span class="kol-task-dot"></span><span>${esc(t.label)}</span></li>`;
+      }).join('');
     }
 
     function clearSelection() {
@@ -1983,6 +2065,7 @@
         session.selectedStructId = null;
         session.commandingMoveUnitId = null;
         inspRenderKey = '';
+        lastTasksFingerprint = '';
         inspectorEl.style.display = 'none';
         inspectorEl.classList.remove('is-enemy');
         return;
@@ -1991,7 +2074,7 @@
       inspectorEl.style.display = 'flex';
       inspectorEl.classList.toggle('is-enemy', Boolean(e));
 
-      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO ---
+      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO (13 KLAS) ---
       if (e) {
         const def = sil.ENEMY_MAP.get(e.kind) || sil.ENEMY_CATALOG[0];
         const key = `e_${e.id}_${e.kind}_${e.troopsInside || 0}`;
@@ -2014,12 +2097,13 @@
               ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(e.hp)} / ${e.maxHp}`, clampPct(e.hp, e.maxHp), '#ef4444', 'hp')}
               ${statBarHtml('Siła ataku', `${e.dmg} (x${e.structMult.toFixed(1)} w mury)`, clampPct(e.dmg, 65), '#f97316')}
               ${statBarHtml('Pancerz', `${e.armor}`, clampPct(e.armor, 12), '#94a3b8')}
-              ${statBarHtml('Prędkość marszu', `${e.speed.toFixed(1)}`, clampPct(e.speed, 5.0), '#38bdf8')}
+              ${statBarHtml('Prędkość marszu', `${e.speed.toFixed(1)}`, clampPct(e.speed, 6.0), '#38bdf8')}
               ${statBarHtml('Zasięg ataku', e.range > 3 ? `${e.range.toFixed(1)} pól` : 'Walka wręcz', clampPct(e.range, 18), '#c084fc')}
               ${resistPct > 0 ? statBarHtml('Odporność na strzały', `${resistPct}%`, resistPct, '#fbbf24') : ''}
             </div>
 
             ${e.troopsInside > 0 ? `<div class="kol-insp-sub" style="color:#fde68a;">Załoga w środku: ${e.troopsInside} szturmowców gotowych do desantu!</div>` : ''}
+            ${e.isHealer ? `<div class="kol-insp-sub" style="color:#4ade80;">Aura Szamana: leczy pobliskich wrogów (+38 HP)!</div>` : ''}
             <div class="kol-insp-desc">
               ${esc(def.desc)}
               <div style="margin-top:4px;color:#fca5a5;"><strong>Zadanie wroga:</strong> ${esc(def.roleTip)}</div>
@@ -2030,7 +2114,6 @@
             </div>
           `;
         } else {
-          // Aktualizacja na żywo bez niszczenia DOM
           const hpV = inspectorEl.querySelector('[data-insp-v="hp"]');
           const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
           if (hpV) hpV.textContent = `${Math.ceil(e.hp)} / ${e.maxHp}`;
@@ -2039,20 +2122,25 @@
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA (Z ROZKAZAMI, AWANSEM I ZMIANĄ ROLI) ---
+      // --- B. INSPEKCJA POSTACI GRACZA (Z LISTĄ ZADAŃ AI, ROZKAZAMI I AWANSEM) ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
         const upgCost = sil.getUnitUpgradeCost(u);
         const isCmdMove = session.commandingMoveUnitId === u.id;
-        const key = `u_${u.id}_${u.role}_${u.level || 1}_${u.orderMode}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}`;
+        const tasks = (u.tasks && u.tasks.length > 0) ? u.tasks : sil.buildUnitTaskQueue(session, u);
+        const tasksFp = tasks.map((t) => `${t.status}:${t.label}`).join('|');
+        const key = `u_${u.id}_${u.role}_${u.level || 1}_${u.orderMode}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}_${session.defense.waveNumber}`;
 
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
+          lastTasksFingerprint = tasksFp;
           const portrait = gfx.getUnitPortrait(u.role, u.level || 1);
-          const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc').map((x) =>
-            `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''}>${esc(x.name)}</option>`
-          ).join('');
+          const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc').map((x) => {
+            const unl = sil.isUnitUnlocked(session, x.id);
+            const lbl = unl ? x.name : `${x.name} (Od Fali ${x.unlockWave})`;
+            return `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''} ${!unl ? 'disabled' : ''}>${esc(lbl)}</option>`;
+          }).join('');
 
           inspectorEl.innerHTML = `
             <div class="kol-insp-head">
@@ -2067,16 +2155,19 @@
 
             <div class="kol-stat-bars">
               ${statBarHtml('Zdrowie (HP)', `${Math.ceil(u.hp)} / ${u.maxHp}`, clampPct(u.hp, u.maxHp), '#22c55e', 'hp')}
-              ${statBarHtml('Siła ataku', `${uStats.dmg}`, clampPct(uStats.dmg, 60), '#f97316')}
-              ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 12), '#94a3b8')}
+              ${statBarHtml('Siła ataku', `${uStats.dmg}${def.armorPierce ? ' (Przebicie)' : (def.splashRadius ? ' (Obszar)' : '')}`, clampPct(uStats.dmg, 65), '#f97316')}
+              ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 14), '#94a3b8')}
               ${statBarHtml('Prędkość', `${uStats.speed}`, clampPct(uStats.speed, 6.2), '#38bdf8')}
-              ${statBarHtml('Zasięg', uStats.range > 3 ? `${uStats.range} pól` : 'Walka wręcz', clampPct(uStats.range, 18), '#c084fc')}
+              ${statBarHtml('Zasięg', uStats.range > 3 ? `${uStats.range} pól` : `${uStats.range} (Wręcz)`, clampPct(uStats.range, 18), '#c084fc')}
             </div>
 
             <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#cbd5e1;">
               <span>Pokonani wrogowie: <strong data-insp-kills="1" style="color:var(--kol-gold-hi);">${u.kills || 0}</strong></span>
               ${u.contractSec > 0 ? `<span data-insp-contract="1" style="color:#fda4af;">Kontrakt: ${Math.ceil(u.contractSec)}s</span>` : `<span>Wydajność: <strong>${Math.round(uStats.workMult * 100)}%</strong></span>`}
             </div>
+
+            <div class="kol-sec-label">${gfx.renderIconSvg('list', 12)} Lista Zadań AI</div>
+            <ul class="kol-task-list" data-insp-tasks="1">${renderTasksListInner(tasks)}</ul>
 
             <div class="kol-insp-desc">${esc(def.desc)}</div>
 
@@ -2097,7 +2188,7 @@
 
               ${u.contractSec <= 0 ? `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                  <span style="font-size:0.72rem;color:#94a3b8;">Profesja (15 Zł.):</span>
+                  <span style="font-size:0.72rem;color:#94a3b8;">Profesja:</span>
                   <select class="kol-select" data-insp-role="1" ${isWave ? 'disabled title="Zmiana profesji dostępna w czasie pokoju"' : ''}>
                     ${roleOptions}
                   </select>
@@ -2114,17 +2205,22 @@
           const kEl = inspectorEl.querySelector('[data-insp-kills]');
           const cEl = inspectorEl.querySelector('[data-insp-contract]');
           const upgBtn = inspectorEl.querySelector('[data-insp-upg-btn]');
+          const tasksUl = inspectorEl.querySelector('[data-insp-tasks]');
           if (hpV) hpV.textContent = `${Math.ceil(u.hp)} / ${u.maxHp}`;
           if (hpF) hpF.style.width = `${clampPct(u.hp, u.maxHp)}%`;
           if (stEl) stEl.textContent = u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy');
           if (kEl) kEl.textContent = String(u.kills || 0);
           if (cEl && u.contractSec > 0) cEl.textContent = `Kontrakt: ${Math.ceil(u.contractSec)}s`;
           if (upgBtn && upgCost) upgBtn.disabled = !canAffordQuick(session.resources, upgCost);
+          if (tasksUl && tasksFp !== lastTasksFingerprint) {
+            lastTasksFingerprint = tasksFp;
+            tasksUl.innerHTML = renderTasksListInner(tasks);
+          }
         }
         return;
       }
 
-      // --- C. INSPEKCJA BUDOWLI (Z ULEPSZENIAMI, STATYSTYKAMI I AKCJAMI) ---
+      // --- C. INSPEKCJA BUDOWLI ---
       if (st) {
         const bDef = sil.BLOCK_MAP.get(st.defId) || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
         const upgCost = sil.getStructureUpgradeCost(st);
@@ -2167,7 +2263,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
                 ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">${gfx.renderIconSvg('rotate', 13)} Obróć</button>` : ''}
-                ${!isWave ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">${gfx.renderIconSvg('trash', 13)} Rozbierz (+65%)</button>` : ''}
+                ${!isWave ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">${gfx.renderIconSvg('trash', 13)} ${bDef.autoOnly ? 'Usuń drabinę' : 'Rozbierz (+65%)'}</button>` : ''}
               </div>
             </div>
           `;
@@ -2221,10 +2317,13 @@
       const callBtn = topBarEl.querySelector('[data-top-act="call-wave"]');
       const repairBtn = topBarEl.querySelector('[data-top-act="repair-all"]');
 
-      if (pill) pill.classList.toggle('is-active', isWave);
+      if (pill) {
+        pill.classList.toggle('is-active', isWave && !def.isBreatherWave);
+        pill.classList.toggle('is-breather', isWave && Boolean(def.isBreatherWave));
+      }
       if (isWave) {
         const left = def.enemies.length + def.spawnQueue.length;
-        setV('wave', `Fala ${def.waveNumber} · Wrogowie: ${left}`);
+        setV('wave', `${def.isBreatherWave ? 'Zwiad' : 'Fala'} ${def.waveNumber} · Wrogowie: ${left}`);
         if (delayBtn) delayBtn.style.display = 'none';
         if (callBtn) callBtn.style.display = 'none';
       } else {
@@ -2232,7 +2331,7 @@
         if (delayBtn) {
           delayBtn.style.display = '';
           const cost = 30 + def.waveNumber * 10;
-          delayBtn.textContent = `+30s (${cost})`;
+          delayBtn.textContent = `+30-45s (${cost})`;
           delayBtn.disabled = def.delaysUsed >= def.maxDelaysPerWave || res.gold < cost;
         }
         if (callBtn) callBtn.style.display = '';
@@ -2267,9 +2366,9 @@
         </div>
         <ul class="kol-quest-list">
           <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw budowlę na siatce (Mur / Schody)</li>
-          <li class="${g.steps.dugTile ? 'is-done' : ''}">Wykop ziemię narzędziem Kop [2]</li>
+          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel narzędziem Kop [2] (górnicy sami postawią drabinę!)</li>
           <li class="${g.steps.startedWave ? 'is-done' : ''}">Rozpocznij walkę przyciskiem „Szturm”</li>
-          <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę najeźdźców</li>
+          <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera</li>
         </ul>
       `;
       const closeBtn = guideEl.querySelector('[data-guide-close]');
@@ -2300,7 +2399,7 @@
       if (tool === 'build' && !isWave) {
         const cats = [
           { id: 'obrona',    label: 'Obrona' },
-          { id: 'przejscia', label: 'Schody i Szyby' },
+          { id: 'przejscia', label: 'Schody i Światło' },
           { id: 'kolonia',   label: 'Kolonia' },
           { id: 'dlc',       label: 'DLC' }
         ];
@@ -2311,7 +2410,8 @@
           </div>
         `;
 
-        const list = sil.BLOCKS.filter((b) => b.cat === session.buildCat);
+        // Filtrujemy autoOnly (szyb z drabiną stawiają wyłącznie górnicy!)
+        const list = sil.BLOCKS.filter((b) => b.cat === session.buildCat && !b.autoOnly);
         contentHtml = `<div class="kol-cards-row">${list.map((b) => {
           const unlocked = sil.isDlcUnlocked(session, b.dlcKey);
           const thumb = gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir);
@@ -2328,33 +2428,37 @@
         }).join('')}</div>`;
 
         const activeDef = sil.BLOCK_MAP.get(session.selectedBlockId);
-        defaultHint = activeDef
+        defaultHint = activeDef && !activeDef.autoOnly
           ? `<strong>${esc(activeDef.name)}:</strong> ${esc(activeDef.desc)}`
-          : 'Wybierz obiekt i kliknij na siatce.';
+          : 'Wybierz obiekt i kliknij na siatce. Szyby z drabiną górnicy stawiają sami podczas kopania!';
       } else if (tool === 'units') {
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
           const isMerc = u.group === 'merc';
+          const unlocked = sil.isUnitUnlocked(session, u.id);
           const port = gfx.getUnitPortrait(u.id, 1);
           return `
-            <button type="button" class="kol-slot" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" style="${isMerc ? 'border-color:rgba(244,63,94,0.45);' : ''}">
-              <div class="kol-slot-thumb"><img src="${port}" alt="" /></div>
+            <button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" style="${isMerc ? 'border-color:rgba(244,63,94,0.45);' : ''}" ${!unlocked ? 'disabled' : ''}>
+              <div class="kol-slot-thumb">
+                <img src="${port}" alt="" />
+                ${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 16)}</span>` : ''}
+              </div>
               <div class="kol-slot-info">
                 <div class="kol-slot-name">${esc(u.name)}</div>
-                <div class="kol-slot-cost">${costHtml(u.cost)}</div>
+                <div class="kol-slot-cost">${unlocked ? costHtml(u.cost) : `<span style="color:#fbbf24;">Od Fali ${u.unlockWave}</span>`}</div>
               </div>
             </button>
           `;
         }).join('')}</div>`;
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
         defaultHint = isWave
-          ? 'Kliknij dowolnego wroga lub pojazd oblężniczy, aby podejrzeć statystyki i kontrę. Najemnicy wchodzą natychmiast!'
-          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Kliknij dowolnego człowieka na mapie, aby wydać mu rozkaz lub go ulepszyć.');
+          ? 'Kliknij wroga lub pojazd oblężniczy, aby sprawdzić statystyki i kontrę. Najemnicy wchodzą od razu!'
+          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe jednostki wojskowe odblokowują się stopniowo wraz z kolejnymi falami.');
       } else if (tool === 'dig') {
-        defaultHint = 'Przeciągnij LPM prostokąt na ziemi lub skale — górnicy sami zejdą, wykopią rudy i zasypią wyjście po zakończeniu pracy.';
+        defaultHint = 'Przeciągnij LPM prostokąt w dół lub pod istniejącą drabiną — górnicy sami zbudują i przedłużą szyb z drabiną.';
       } else if (tool === 'inspect') {
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
-        defaultHint = `Kliknij dowolną postać, wroga, pojazd oblężniczy lub budowlę. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
+        defaultHint = `Kliknij postać, wroga, pojazd lub budowlę, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
         defaultHint = 'Kliknij budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
       }
@@ -2378,7 +2482,9 @@
       });
       dockEl.querySelectorAll('[data-recruit-unit]').forEach((btn) => {
         const def = sil.UNIT_MAP.get(btn.dataset.recruitUnit);
-        if (def) btn.classList.toggle('is-poor', !canAffordQuick(session.resources, def.cost));
+        if (def && sil.isUnitUnlocked(session, def.id)) {
+          btn.classList.toggle('is-poor', !canAffordQuick(session.resources, def.cost));
+        }
       });
     }
 
@@ -2444,7 +2550,7 @@
           else { updateTopBarValues(); renderDock(); }
         } else if (act === 'delay') {
           const r = sil.delayWave(session);
-          if (r.ok) { playSfx('playClick'); ctx.toast(`Opóźniono falę o +${r.addedSec}s.`, 'info'); updateTopBarValues(); }
+          if (r.ok) { playSfx('playClick'); ctx.toast(`Przesunięto falę o +${r.addedSec}s.`, 'info'); updateTopBarValues(); }
           else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
         } else if (act === 'repair-all') {
           const r = sil.repairAllStructures(session);
@@ -2509,7 +2615,7 @@
         const catBtn = e.target.closest('[data-set-cat]');
         if (catBtn) {
           session.buildCat = catBtn.dataset.setCat;
-          const first = sil.BLOCKS.find((b) => b.cat === session.buildCat && sil.isDlcUnlocked(session, b.dlcKey));
+          const first = sil.BLOCKS.find((b) => b.cat === session.buildCat && !b.autoOnly && sil.isDlcUnlocked(session, b.dlcKey));
           if (first) { session.selectedBlockId = first.id; session.selectedBlockDef = first; }
           playSfx('playTabSwitch');
           renderDock();
@@ -2525,7 +2631,7 @@
         const blockBtn = e.target.closest('[data-pick-block]');
         if (blockBtn) {
           const def = sil.BLOCK_MAP.get(blockBtn.dataset.pickBlock);
-          if (def) {
+          if (def && !def.autoOnly) {
             session.selectedBlockId = def.id;
             session.selectedBlockDef = def;
             session.tool = 'build';
@@ -2581,8 +2687,7 @@
         const act = btn.dataset.inspAct;
 
         if (act === 'close') {
-          clearSelection();
-          playSfx('playClick');
+          clearSelection(); playSfx('playClick');
         } else if (act === 'focus-unit' && camera) {
           const u = session.units.find((x) => x.id === session.selectedUnitId);
           if (u) camera.setPosition(u.x * ts, u.y * ts);
@@ -2649,7 +2754,7 @@
             const r = sil.salvageStructureAt(session, st.x, st.y);
             if (r.ok) {
               playSfx('playTile', 1);
-              ctx.toast('Rozebrano budowlę (+65% zwrotu).', 'info');
+              ctx.toast('Usunięto konstrukcję.', 'info');
               updateTopBarValues();
               syncInspector(true);
             }
@@ -2665,10 +2770,12 @@
         const e = list[i];
         if (!e || e.hp <= 0) continue;
         if (e.kind === 'siege_tower') {
-          if (Math.abs(wx - (e.x + 0.5)) < 1.35 && wy >= e.y - 2.9 && wy <= e.y + 1.2) return e;
+          if (Math.abs(wx - (e.x + 0.5)) < 1.4 && wy >= e.y - 3.0 && wy <= e.y + 1.2) return e;
         } else if (e.kind === 'ram' || e.kind === 'catapult') {
-          if (Math.abs(wx - (e.x + 0.5)) < 1.45 && wy >= e.y - 1.6 && wy <= e.y + 1.15) return e;
-        } else if (e.kind === 'boss') {
+          if (Math.abs(wx - (e.x + 0.5)) < 1.5 && wy >= e.y - 1.7 && wy <= e.y + 1.15) return e;
+        } else if (e.kind === 'wolf_rider') {
+          if (Math.abs(wx - (e.x + 0.5)) < 1.35 && wy >= e.y - 1.5 && wy <= e.y + 1.15) return e;
+        } else if (e.kind === 'boss' || e.kind === 'juggernaut') {
           if (Math.hypot(e.x + 0.5 - wx, e.y - 0.3 - wy) < 1.55) return e;
         } else {
           if (Math.hypot(e.x + 0.5 - wx, e.y + 0.1 - wy) < 1.25) return e;
@@ -2752,7 +2859,6 @@
         const gx = Math.floor(pointer.worldX);
         const gy = Math.floor(pointer.worldY);
 
-        // 1. Aktywny rozkaz "Idź tu" dla wybranej jednostki
         if (session.commandingMoveUnitId) {
           const r = sil.issueUnitOrder(session, session.commandingMoveUnitId, 'move', { x: gx, y: gy });
           session.commandingMoveUnitId = null;
@@ -2762,16 +2868,12 @@
           return;
         }
 
-        // 2. W trakcie fali lub w trybie Inspekcji / Ludzie -> kliknięcie bada dowolnego wroga, postać lub budowlę!
         const isWave = session.defense.phase === 'active';
         if (isWave || session.tool === 'inspect' || session.tool === 'units') {
-          if (!inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy)) {
-            clearSelection();
-          }
+          if (!inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy)) clearSelection();
           return;
         }
 
-        // 3. Kliknięcie bezpośrednio na wroga/pojazd zawsze go podgląda (nawet z innego narzędzia)
         const directEnemy = hitTestEnemy(pointer.worldX, pointer.worldY);
         if (directEnemy) {
           session.selectedEnemyId = directEnemy.id;
@@ -2815,7 +2917,7 @@
           const r = sil.salvageStructureAt(session, gx, gy);
           if (r.ok) {
             playSfx('playTile', 1);
-            ctx.toast('Rozebrano budowlę (+65% surowców).', 'info');
+            ctx.toast('Usunięto budowlę.', 'info');
             updateTopBarValues();
             syncInspector(true);
           } else {
@@ -2843,10 +2945,6 @@
 
       const finishPointer = (e) => {
         if (pointer.panning && !pointer.panMoved && e && e.button === 2 && session) {
-          // Krótki prawy klik bez przesuwania kamery:
-          // - jeśli trwa tryb celowania "Idź tu" -> anuluj
-          // - jeśli zaznaczony jest Twój żołnierz/osadnik -> szybki rozkaz RTS "Idź tu"!
-          // - inaczej -> szybki podgląd obiektu pod kursorem
           if (session.commandingMoveUnitId) {
             session.commandingMoveUnitId = null;
             syncInspector(true);
@@ -2866,7 +2964,7 @@
           const r = sil.addDigRect(session, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
           if (r.ok && r.added > 0) {
             playSfx('playFlag', true);
-            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól. Górnicy ruszają!`, 'ok');
+            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól. Górnicy ruszają z drabiną!`, 'ok');
             updateGuideVisibility();
           }
         }
