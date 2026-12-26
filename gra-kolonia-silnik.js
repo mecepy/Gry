@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Plik 1/3 — Fix podskakiwania + Tartak + Limit 16)
+   Plik: gra-kolonia-silnik.js (Etap 2/4 — Dowódca + Poz. 5/7 + Skórki + Odznaczanie)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
      - gra-kolonia-ai.js      (window.KoloniaAI)
@@ -15,6 +15,7 @@
   const SETTINGS_KEY = 'mecepy_kolonia_settings_v2';
   const AUTOSAVE_KEY = 'mecepy_kolonia_autosave_v2';
   const MAX_MANUAL_DIG_ORDERS = 16;
+  const MAX_UNIT_LEVEL = 7;
 
   const TILES = Object.freeze({
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, ORE_IRON: 4, ORE_GOLD: 5, WATER: 6, BEDROCK: 7
@@ -26,6 +27,7 @@
 
   function eng() { return window.GameEngine || null; }
   function aiMod() { return window.KoloniaAI || null; }
+  function gfxMod() { return window.KoloniaGrafika || null; }
 
   function clamp(v, lo, hi) {
     const m = eng() && eng().Math2D;
@@ -190,55 +192,100 @@
   }
 
   // =========================================================================
-  // 2. KATALOG 17 KONSTRUKCJI (W TYM TARTAK ZA SAMO ZŁOTO!)
+  // 2. KATALOG 17 KONSTRUKCJI (ROZSZERZONE ULEPSZENIA DO POZ. 4–5 + MECHANIKI)
   // =========================================================================
   const BLOCKS = Object.freeze([
     {
-      id: 'wall_wood', name: 'Palisada', cat: 'obrona', roleLabel: 'Fortyfikacja', w: 1, h: 2, hp: 220, armor: 2, maxLevel: 3,
-      cost: { wood: 18 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true,
-      desc: 'Szybka bariera z zaostrzonych bali. Zatrzymuje szturm piechoty, a na szczycie mogą stać strzelcy.',
-      tip: 'Podatna na Podpalaczy — ulepszaj ją lub zastąp murem kamiennym przed 4. falą.'
+      id: 'wall_wood', name: 'Palisada', cat: 'obrona', roleLabel: 'Fortyfikacja', w: 1, h: 2, hp: 220, armor: 2, maxLevel: 5,
+      cost: { wood: 18 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Żelazne rygle (+HP, +pancerz)',
+        3: 'Przednie kolce (odbija 8 obr. wręcz)',
+        4: 'Kamienna podmurówka + autoregeneracja (+6 HP/s)',
+        5: 'Królewska palisada (odbija 14 obr. + regen +12 HP/s)'
+      },
+      desc: 'Szybka bariera z zaostrzonych bali. Na wyższych poziomach zyskuje stalowe groty, kolce odbijające ciosy i kamienną podmurówkę.',
+      tip: 'Ulepsz do Poz. 3+, aby raniła atakujących ją wrogów wręcz.'
     },
     {
-      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', roleLabel: 'Ciężka fortyfikacja', w: 1, h: 2, hp: 520, armor: 8, maxLevel: 3,
-      cost: { stone: 24, gold: 10 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true,
-      desc: 'Masywny mur z ciosanego kamienia i blankami. Główny filar obrony odporny na ogień Podpalaczy.',
+      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', roleLabel: 'Ciężka fortyfikacja', w: 1, h: 2, hp: 520, armor: 8, maxLevel: 5,
+      cost: { stone: 24, gold: 10 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Wzmocniona listwa stalowa (+HP, +pancerz)',
+        3: 'Kolce zewnętrzne (odbija 10 obr. atakującym)',
+        4: 'Herb obronny + autoregeneracja (+7 HP/s)',
+        5: 'Marmurowa Twierdza (odbija 18 obr. + regen +14 HP/s)'
+      },
+      desc: 'Masywny mur z ciosanego kamienia. Na Poz. 3+ odbija obrażenia kolcami, a na Poz. 4–5 sam się naprawia!',
       tip: 'Łącz sąsiednie mury Mostem drewnianym w powietrzu, aby strzelcy mogli swobodnie zmieniać pozycje.'
     },
     {
-      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 420, armor: 6, maxLevel: 3,
-      cost: { wood: 25, iron: 6 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, isGate: true,
+      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 420, armor: 6, maxLevel: 5,
+      cost: { wood: 25, iron: 6 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, isGate: true, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Stalowe okucia (+HP, +pancerz)',
+        3: 'Zwornik pancerny (odbija 8 obr. wręcz)',
+        4: 'Żelazna krata + autoregeneracja (+7 HP/s)',
+        5: 'Złota Brama Króla (odbija 15 obr. + regen +14 HP/s)'
+      },
       desc: 'Wzmocniona brama przepuszczająca Twoich ludzi i wojsko, a twardo zatrzymująca wrogów.',
-      tip: 'Pozwala Rycerzom i Pikinierom wybiegać na szarżę przeciw Katapultom i wycofywać się po leczenie.'
+      tip: 'Pozwala Rycerzom, Pikinierom i Dowódcy wybiegać na szarżę i wracać po leczenie.'
     },
     {
-      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 460, armor: 6, maxLevel: 3,
-      cost: { wood: 35, stone: 30, gold: 25 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true,
+      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 460, armor: 6, maxLevel: 5,
+      cost: { wood: 35, stone: 30, gold: 25 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
       isTower: true, range: 17.5, damage: 27, fireInterval: 1.15,
-      desc: 'Wysoka baszta automatycznie ostrzeliwująca widocznych najeźdźców. Ze strzelcem obok strzela o 28% szybciej.',
+      upgradePerks: {
+        2: 'Wzmocniona baszta (+28% obr., +1.5 zasięgu)',
+        3: 'Ciężkie groty (przebicie pancerza wrogów)',
+        4: 'Podwójne strzelnice (strzela w 2 cele naraz!)',
+        5: 'Ognista Baszta (ogniste strzały obszarowe + światło!)'
+      },
+      desc: 'Wysoka baszta ostrzeliwująca widocznych najeźdźców. Na Poz. 4 strzela w dwa cele naraz, a na Poz. 5 miota ogniste strzały obszarowe!',
       tip: 'Wieża respektuje linię wzroku — stawiaj ją tak, by wysokie mury nie zasłaniały jej przedpola.'
     },
     {
-      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 160, armor: 1, maxLevel: 3,
-      cost: { wood: 12, iron: 6 }, solidForEnemy: false, solidForAlly: false, rotatable: true, isSpikes: true, dps: 22,
-      desc: 'Ostre, kute zasieki ustawione pod kątem. Błyskawicznie ranią szybkich Wilczych Jeźdźców i piechotę.',
+      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 160, armor: 1, maxLevel: 5,
+      cost: { wood: 12, iron: 6 }, solidForEnemy: false, solidForAlly: false, rotatable: true, isSpikes: true, dps: 22, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Hartowane ostrza (+35% DPS)',
+        3: 'Gęsty rząd stalowych pali (+75% DPS)',
+        4: 'Zatrute groty (spowalniają wrogów o 45% na 3s!)',
+        5: 'Ogniste zasieki (ogromny DPS + spowolnienie 50%)'
+      },
+      desc: 'Ostre, kute zasieki. Na Poz. 4–5 zatruwają i spowalniają wrogów, zatrzymując ich pod ostrzałem wież!',
       tip: 'Najlepiej działają bezpośrednio przed bramą i murem.'
     },
     {
-      id: 'bridge_wood', name: 'Most drewniany', cat: 'przejscia', roleLabel: 'Kładka / Most', w: 1, h: 1, hp: 170, armor: 2, maxLevel: 2,
+      id: 'bridge_wood', name: 'Most drewniany', cat: 'przejscia', roleLabel: 'Kładka / Most', w: 1, h: 1, hp: 170, armor: 2, maxLevel: 4,
       cost: { wood: 10 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, isBridge: true,
-      desc: 'Kładka, którą można stawiać w powietrzu między murami lub nad rzeką. Musi przylegać z lewej lub prawej strony do ściany, gruntu albo innego mostu.',
+      upgradePerks: {
+        2: 'Stalowe barierki (+40% HP)',
+        3: 'Kamienne sklepienie (odporny na ogień + pancerz)',
+        4: 'Królewski most z lampionem (oświetla teren + maks. HP)'
+      },
+      desc: 'Kładka stawiana w powietrzu między murami lub nad rzeką. Na Poz. 3 zamienia się w ognioodporny most kamienny, a na Poz. 4 zyskuje lampion.',
       tip: 'Postacie chodzą po wierzchu mostu, a na lądzie mogą swobodnie przechodzić pod spodem!'
     },
     {
-      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', roleLabel: 'Komunikacja', w: 2, h: 2, hp: 150, armor: 1, maxLevel: 2,
+      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', roleLabel: 'Komunikacja', w: 2, h: 2, hp: 150, armor: 1, maxLevel: 4,
       cost: { wood: 14 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
+      upgradePerks: {
+        2: 'Stalowa poręcz (+40% HP)',
+        3: 'Wzmocnione stopnie (+80% HP, +pancerz)',
+        4: 'Złocona galeria (+120% HP, wysoka odporność)'
+      },
       desc: 'Dopasowane do wysokości murów — umożliwiają strzelcom wejście na blanki i mosty. Obrót kierunku: klawisz R.',
       tip: 'Stawiaj zawsze od wewnętrznej (lewej) strony muru.'
     },
     {
-      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', roleLabel: 'Komunikacja ciężka', w: 2, h: 2, hp: 350, armor: 5, maxLevel: 2,
+      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', roleLabel: 'Komunikacja ciężka', w: 2, h: 2, hp: 350, armor: 5, maxLevel: 4,
       cost: { stone: 18 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
+      upgradePerks: {
+        2: 'Barierka z kutej stali (+HP, +pancerz)',
+        3: 'Złocone krawędzie (+HP, +pancerz)',
+        4: 'Królewskie schody twierdzy (maks. wytrzymałość)'
+      },
       desc: 'Trwałe schody z żelazną barierką odporne na ogień Podpalaczy i odłamki katapult.',
       tip: 'Idealne do wielopoziomowych platform dla Kuszników, Inżynierów i Kanonierów.'
     },
@@ -263,28 +310,52 @@
       tip: 'Twoi żołnierze nie polują na ten most, ale jeśli podejdą bardzo blisko (lub wyślesz ich rozkazem „Idź tu”), rozbiją go przy okazji.'
     },
     {
-      id: 'sawmill', name: 'Tartak', cat: 'kolonia', roleLabel: 'Produkcja drewna', w: 3, h: 2, hp: 260, armor: 2, maxLevel: 3,
-      cost: { gold: 85 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, woodPerMin: 28,
-      desc: 'Zmechanizowana piła i skład bali napędzający gospodarkę drzewną (+28 drewna/min, z każdym poziomem +45%). Kosztuje wyłącznie złoto!',
-      tip: 'Bez Tartaku drewno przyrasta bardzo wolno — postaw go jako jedną z pierwszych budowli.'
+      id: 'sawmill', name: 'Tartak', cat: 'kolonia', roleLabel: 'Produkcja drewna', w: 3, h: 2, hp: 260, armor: 2, maxLevel: 5,
+      cost: { gold: 85 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, woodPerMin: 28, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Większy skład bali (+42 drewna/min)',
+        3: 'Podwójne piły tarczowe + podmurówka (+56 drewna/min)',
+        4: 'Napęd parowy z kominem (+70 drewna/min)',
+        5: 'Królewska Manufaktura Drzewna (+84 drewna/min!)'
+      },
+      desc: 'Zmechanizowana piła i skład bali napędzający gospodarkę drzewną (+28 drewna/min bazowo, do +84/min na Poz. 5!). Kosztuje wyłącznie złoto.',
+      tip: 'Bez Tartaku drewno przyrasta bardzo wolno — postaw go i ulepszaj jako priorytet.'
     },
     {
-      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 3,
+      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 5,
       cost: { wood: 35, stone: 12 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, beds: 4, lightRadius: 4.0,
-      desc: 'Ciepła chata z muru pruskiego zapewniająca 4 łóżka (+2 na każdy wyższy poziom) i przyciągająca nowych osadników.',
+      upgradePerks: {
+        2: 'Większe poddasze (6 łóżek)',
+        3: 'Kamienna podmurówka + kominek (8 łóżek)',
+        4: 'Dwór mieszczański (10 łóżek)',
+        5: 'Szlachecka Rezydencja (12 łóżek + bonus złota!)'
+      },
+      desc: 'Ciepła chata zapewniająca 4 łóżka (+2 na każdy kolejny poziom, aż do 12 łóżek na Poz. 5).',
       tip: 'Ulepszaj chaty, aby powiększać populację i limit armii bez zagracania przedpola.'
     },
     {
-      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', roleLabel: 'Produkcja żywności', w: 3, h: 1, hp: 160, armor: 0, maxLevel: 3,
+      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', roleLabel: 'Produkcja żywności', w: 3, h: 1, hp: 160, armor: 0, maxLevel: 5,
       cost: { wood: 25, gold: 10 }, solidForEnemy: false, solidForAlly: false, foodPerMin: 22,
-      desc: 'Żyzne poletko zboża karmiące kolonię. Z rolnikiem na polu plony rosną ponad dwukrotnie.',
+      upgradePerks: {
+        2: 'Żyzne bruzdy (+45% plonów)',
+        3: 'Strach na wróble + gęste łany (+90% plonów)',
+        4: 'Złote ziarno (+135% plonów)',
+        5: 'Wiatrak zbożowy (+180% plonów!)'
+      },
+      desc: 'Żyzne poletko zboża karmiące kolonię. Z rolnikiem na polu plony rosną ponad dwukrotnie, a na Poz. 5 pojawia się wiatrak!',
       tip: 'Zapas żywności powyżej 35 przyciąga darmowych osadników do wolnych chat.'
     },
     {
-      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', roleLabel: 'Wsparcie wojskowe', w: 3, h: 3, hp: 560, armor: 6, maxLevel: 3,
-      cost: { wood: 45, stone: 50, gold: 35 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, healsAllies: true,
-      desc: 'Garnizon leczący rannych żołnierzy w pobliżu i podnoszący siłę ataku całej armii (+15% bazowo).',
-      tip: 'Ranni obrońcy automatycznie wycofują się pod Koszary i wracają na front dopiero po pełniejszym wyleczeniu.'
+      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', roleLabel: 'Wsparcie wojskowe', w: 3, h: 3, hp: 560, armor: 6, maxLevel: 5,
+      cost: { wood: 45, stone: 50, gold: 35 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, healsAllies: true, needsIronAtHighLvl: true,
+      upgradePerks: {
+        2: 'Garnizon z proporcami (+21% ataku armii)',
+        3: 'Lazaret polowy (+27% ataku + 1.5x szybsze leczenie)',
+        4: 'Boczne wieżyczki (+33% ataku + szerszy zasięg leczenia)',
+        5: 'Cytadela Gwardii (+39% ataku + 2x leczenie!)'
+      },
+      desc: 'Garnizon leczący rannych żołnierzy w pobliżu i podnoszący siłę ataku całej armii (+15% do +39% na Poz. 5!).',
+      tip: 'Ranni obrońcy automatycznie wycofują się pod Koszary i wracają na front po wyleczeniu.'
     },
     {
       id: 'trap_mine_saper', name: 'Mina saperska', cat: 'dlc', roleLabel: 'Pułapka wybuchowa (DLC)', w: 1, h: 1, hp: 90, armor: 0, maxLevel: 1,
@@ -305,7 +376,7 @@
   const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 
   // =========================================================================
-  // 3. KATALOG 12 JEDNOSTEK GRACZA
+  // 3. KATALOG 13 JEDNOSTEK GRACZA (Z NOWYM DOWÓDCĄ OD FALI 4 + POZ. 1–7)
   // =========================================================================
   const UNITS = Object.freeze([
     {
@@ -327,7 +398,7 @@
       weaponName: 'kilof', hp: 135, dmg: 12, armor: 2, range: 1.5, speed: 4.2,
       cost: { gold: 35, food: 15 },
       desc: 'Sam stawia drabiny i pochodnie w ciemnych tunelach, drąży głębokie warstwy z 1 kratką podłogi i wydobywa rudy 2x szybciej.',
-      tip: 'Twoje ręczne zaznaczenia kopania (do 16 pól naraz) mają dla niego zawsze najwyższy priorytet.'
+      tip: 'Twoje ręczne zaznaczenia kopania (do 16 pól naraz, odznaczanie PPM) mają dla niego zawsze najwyższy priorytet.'
     },
     {
       id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Ciężka piechota', unlockWave: 1,
@@ -365,11 +436,18 @@
       tip: 'Łączy wsparcie ogniowe z błyskawiczną odbudową zniszczonych fortyfikacji.'
     },
     {
+      id: 'commander', name: 'Dowódca', group: 'army', roleLabel: 'Armia · Oficer / Aura (Od Fali 4)', unlockWave: 4,
+      weaponName: 'miecz oficerski', hp: 310, dmg: 30, armor: 8, range: 2.0, speed: 4.9, commandAura: true,
+      cost: { gold: 95, iron: 16, food: 25 },
+      desc: 'Oficer w ciężkiej zbroi z wysokim sztandarem bojowym. Wzmacnia wszystkich pobliskich sojuszników (+22% obrażeń, +12% szybkości, +2 pancerza) i co kilka sekund rzuca Okrzyk Bojowy leczący morale!',
+      tip: 'Ustaw Dowódcę w sercu armii przy bramie — podnosi siłę zarówno piechoty, jak i strzelców na murach nad nim.'
+    },
+    {
       id: 'paladin', name: 'Paladyn Królewski', group: 'army', roleLabel: 'Armia · Elita / Leczenie (Od Fali 5)', unlockWave: 5,
       weaponName: 'święty miecz', hp: 380, dmg: 34, armor: 10, range: 1.9, speed: 4.8, auraHeal: true,
       cost: { gold: 105, iron: 20, food: 30 },
       desc: 'Elitarny czempion w białej zbroi. Wytrzymuje najcięższe ciosy i pasywnie leczy sojuszników walczących obok niego!',
-      tip: 'Jeden Paladyn w towarzystwie Pikinierów i Rycerzy potrafi utrzymać bramę nawet przeciw Bossowi.'
+      tip: 'Paladyn wspierany przez Dowódcę tworzy niemal niezniszczalną linię frontu.'
     },
     {
       id: 'cannoneer', name: 'Kanonier', group: 'army', roleLabel: 'Armia · Artyleria (Od Fali 6)', unlockWave: 6,
@@ -523,7 +601,7 @@
       isVehicle: false, minWave: 5,
       desc: 'Potężny wódz najeźdźców w rogatym hełmie. Dzierży ogromny topór kruszący tarcze i kamienne mury.',
       roleTip: 'Pojawia się co 5 fal i prowadzi główne uderzenie na Tron Króla.',
-      counterTip: 'Paladyni + Kanonierzy + Inżynierowie + Najemnicy i ulepszone wieże.'
+      counterTip: 'Dowódca + Paladyni + Kanonierzy + ulepszone Wieże Poz. 4-5!'
     }
   ]);
 
@@ -919,8 +997,11 @@
     }
     world.structures.forEach((st) => {
       const def = BLOCK_MAP.get(st.defId);
-      if (def && def.lightRadius) {
-        revealFogCircle(world, st.x + st.w * 0.5, st.y - st.h * 0.5 + 0.5, def.lightRadius);
+      let lr = (def && def.lightRadius) || 0;
+      if (st.defId === 'bridge_wood' && (st.level || 1) >= 4) lr = Math.max(lr, 4.5);
+      if (st.defId === 'tower_archer' && (st.level || 1) >= 5) lr = Math.max(lr, 6.5);
+      if (lr > 0) {
+        revealFogCircle(world, st.x + st.w * 0.5, st.y - st.h * 0.5 + 0.5, lr);
       }
     });
     for (let i = 0; i < units.length; i++) {
@@ -1240,11 +1321,6 @@
     entity.inWater = world.getTile(gx, gy) === TILES.WATER && !bridgeOnWater;
   }
 
-  /**
-   * Sprawdza, czy postać wykonuje poprawny sąsiedni krok A* (wchodzenie na stopień,
-   * schodzenie z krawędzi, wspinaczka po drabinie). Margines dx <= 1.75 oraz test
-   * obu krawędzi (floor/ceil) eliminują 100% przypadków podskakiwania w miejscu!
-   */
   function isFollowingValidPathStep(entity, world, faction) {
     if (entity.falling || !entity.path || entity.path.length === 0) return false;
     const wp = entity.path[0];
@@ -1258,15 +1334,8 @@
     const gx = clamp(Math.round(entity.x), 0, world.width - 1);
     const gy = clamp(Math.round(entity.y), 0, world.height - 1);
 
-    // Wchodzenie w górę (1-klockowy stopień, schody, drabina, wspinaczka)
-    if (dy < -0.04) {
-      return !isCellBlockedFor(world, gx, Math.floor(entity.y), faction);
-    }
-
-    // Schodzenie w dół (drabina w szybie lub zejście ze stopnia)
+    if (dy < -0.04) return !isCellBlockedFor(world, gx, Math.floor(entity.y), faction);
     if (dy > 0.04) return true;
-
-    // Faza poziomego wejścia na stopień po podniesieniu się na poziom wp.y
     if (isStandable(world, gx, gy, faction)) return true;
 
     const leftX = clamp(Math.floor(entity.x), 0, world.width - 1);
@@ -1421,7 +1490,6 @@
   }
 
   function setEntityTarget(entity, world, tx, ty, faction, opts = {}) {
-    // Nie przerywaj poprawnego pionowego kroku w połowie (np. wejścia na 1 klocek lub drabiny)!
     if (
       !opts.force &&
       entity.pathNavVersion === world.navVersion &&
@@ -1463,7 +1531,7 @@
   }
 
   // =========================================================================
-  // 8. FABRYKA JEDNOSTEK, SESJI, EKONOMII (TARTAK!) I ULEPSZEŃ
+  // 8. JEDNOSTKI, SKÓRKI (10 WARIANTÓW), SESJA, EKONOMIA I ULEPSZENIA POZ. 5/7
   // =========================================================================
   function isUnitUnlocked(session, unitId) {
     const def = UNIT_MAP.get(unitId);
@@ -1471,16 +1539,48 @@
     return session.defense.waveNumber >= (def.unlockWave || 1);
   }
 
+  function getAvailableSkins() {
+    const g = gfxMod();
+    return (g && Array.isArray(g.UNIT_SKINS)) ? g.UNIT_SKINS : [{ id: 'default', name: 'Klasyczna', unlockWave: 1, desc: 'Domyślny wygląd.' }];
+  }
+
+  function isSkinUnlocked(session, skinId) {
+    if (!skinId || skinId === 'default') return true;
+    const list = getAvailableSkins();
+    const sk = list.find((s) => s.id === skinId);
+    if (!sk) return false;
+    return session.defense.waveNumber >= (sk.unlockWave || 1);
+  }
+
+  function setUnitSkin(session, unitId, skinId) {
+    const u = session.units.find((x) => x.id === unitId && x.hp > 0);
+    if (!u) return { ok: false, reason: 'Nie znaleziono postaci.' };
+    const list = getAvailableSkins();
+    const sk = list.find((s) => s.id === skinId);
+    if (!sk) return { ok: false, reason: 'Nieznana skórka.' };
+    if (!isSkinUnlocked(session, skinId)) {
+      return { ok: false, reason: `Skórka „${sk.name}” odblokuje się na Fali ${sk.unlockWave}.` };
+    }
+    u.skinId = sk.id;
+    return { ok: true, unit: u, skinName: sk.name };
+  }
+
   function getUnitEffectiveStats(u) {
     const base = UNIT_MAP.get(u.role) || UNITS[0];
-    const lvl = Math.max(1, Number(u.level) || 1);
+    const lvl = clamp(Number(u.level) || 1, 1, MAX_UNIT_LEVEL);
+    const buffActive = (u.buffTimer || 0) > 0;
+    const atkBuff = buffActive ? (u.buffAtkMult || 1.0) : 1.0;
+    const spdBuff = buffActive ? (u.buffSpdMult || 1.0) : 1.0;
+    const armBuff = buffActive ? (u.buffArmorBonus || 0) : 0;
+
     return {
       maxHp: Math.round(base.hp * (1 + (lvl - 1) * 0.22)),
-      dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.20)),
-      armor: (base.armor || 0) + (lvl - 1),
-      speed: Number((base.speed * (1 + (lvl - 1) * 0.04)).toFixed(2)),
-      range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.6 : 0)).toFixed(1)),
-      workMult: 1 + (lvl - 1) * 0.16
+      dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.21) * atkBuff),
+      armor: (base.armor || 0) + Math.floor((lvl - 1) * 1.15) + armBuff,
+      speed: Number((base.speed * (1 + (lvl - 1) * 0.04) * spdBuff).toFixed(2)),
+      range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.55 : 0)).toFixed(1)),
+      workMult: 1 + (lvl - 1) * 0.18,
+      critChance: lvl >= 4 ? Math.min(0.40, 0.10 + (lvl - 4) * 0.10) : 0
     };
   }
 
@@ -1493,6 +1593,7 @@
       role: def.id,
       name,
       level: 1,
+      skinId: 'default',
       x: gx,
       y: gy,
       vx: 0,
@@ -1504,6 +1605,11 @@
       maxHp: def.hp,
       atkCooldown: 0,
       healPulseCd: 0,
+      warCryCd: 0,
+      buffTimer: 0,
+      buffAtkMult: 1.0,
+      buffSpdMult: 1.0,
+      buffArmorBonus: 0,
       repathTimer: 0,
       stateLockTimer: 0,
       idleWaitTimer: 0,
@@ -1585,10 +1691,10 @@
   }
 
   function getUnitUpgradeCost(u) {
-    if (!u || u.contractSec > 0 || (u.level || 1) >= 5) return null;
+    if (!u || u.contractSec > 0 || (u.level || 1) >= MAX_UNIT_LEVEL) return null;
     const lvl = u.level || 1;
     const isArmy = (UNIT_MAP.get(u.role) || {}).group === 'army';
-    const cost = { gold: 30 + lvl * 25, food: 15 + lvl * 10 };
+    const cost = { gold: 30 + lvl * 28, food: 15 + lvl * 11 };
     if (isArmy) cost.iron = 6 + lvl * 5;
     return cost;
   }
@@ -1597,7 +1703,7 @@
     const u = session.units.find((x) => x.id === unitId && x.hp > 0);
     if (!u) return { ok: false, reason: 'Nie znaleziono postaci.' };
     if (u.contractSec > 0) return { ok: false, reason: 'Najemników nie można ulepszać.' };
-    if ((u.level || 1) >= 5) return { ok: false, reason: 'Osiągnięto maksymalny poziom (5).' };
+    if ((u.level || 1) >= MAX_UNIT_LEVEL) return { ok: false, reason: `Osiągnięto maksymalny poziom (${MAX_UNIT_LEVEL}).` };
     const cost = getUnitUpgradeCost(u);
     if (!canAfford(session.resources, cost)) return { ok: false, reason: 'Za mało surowców na awans.' };
 
@@ -1606,7 +1712,7 @@
     const st = getUnitEffectiveStats(u);
     const hpGain = st.maxHp - u.maxHp;
     u.maxHp = st.maxHp;
-    u.hp = Math.min(u.maxHp, u.hp + hpGain + Math.round(u.maxHp * 0.25));
+    u.hp = Math.min(u.maxHp, u.hp + hpGain + Math.round(u.maxHp * 0.28));
     recomputeRates(session);
     return { ok: true, level: u.level, unit: u };
   }
@@ -1619,8 +1725,8 @@
     if (!isUnitUnlocked(session, newRole)) return { ok: false, reason: `Ta klasa odblokuje się na Fali ${def.unlockWave}.` };
     if (u.role === newRole) return { ok: false, reason: 'Jednostka już pełni tę rolę.' };
 
-    const fee = { gold: 15 + (def.unlockWave > 1 ? def.unlockWave * 5 : 0) };
-    if (def.group === 'army') fee.iron = 4 + (def.unlockWave >= 5 ? 6 : 0);
+    const fee = { gold: 15 + (def.unlockWave > 1 ? def.unlockWave * 6 : 0) };
+    if (def.group === 'army') fee.iron = 4 + (def.unlockWave >= 4 ? 6 : 0);
     if (!canAfford(session.resources, fee)) return { ok: false, reason: 'Za mało surowców na przekwalifikowanie.' };
 
     spendResources(session.resources, fee);
@@ -1642,14 +1748,27 @@
   function getStructureUpgradeCost(st) {
     if (!st) return null;
     const def = BLOCK_MAP.get(st.defId);
-    if (!def || def.autoOnly || (st.level || 1) >= (def.maxLevel || 1)) return null;
-    const mult = (st.level || 1) === 1 ? 0.9 : 1.45;
+    const curLvl = st.level || 1;
+    if (!def || def.autoOnly || curLvl >= (def.maxLevel || 1)) return null;
+    const mults = [0, 0.9, 1.4, 2.0, 2.8];
+    const mult = mults[curLvl] || (curLvl * 0.75);
     const cost = {};
     for (const [k, v] of Object.entries(def.cost || {})) {
       cost[k] = Math.max(4, Math.round(v * mult));
     }
-    cost.gold = (cost.gold || 0) + 15 * (st.level || 1);
+    cost.gold = (cost.gold || 0) + curLvl * 18;
+    if (def.needsIronAtHighLvl && curLvl >= 2) {
+      cost.iron = (cost.iron || 0) + (curLvl - 1) * 5;
+    }
     return cost;
+  }
+
+  function getStructureNextPerk(st) {
+    if (!st) return '';
+    const def = BLOCK_MAP.get(st.defId);
+    const nextLvl = (st.level || 1) + 1;
+    if (!def || !def.upgradePerks) return '';
+    return def.upgradePerks[nextLvl] || '';
   }
 
   function upgradeStructure(session, uid) {
@@ -1663,12 +1782,13 @@
     spendResources(session.resources, cost);
     st.level = (st.level || 1) + 1;
     const def = BLOCK_MAP.get(st.defId);
-    const newMax = Math.round(def.hp * (1 + (st.level - 1) * 0.40));
+    const newMax = Math.round(def.hp * (1 + (st.level - 1) * 0.42));
     const gain = newMax - st.maxHp;
     st.maxHp = newMax;
     st.hp = Math.min(st.maxHp, st.hp + gain + Math.round(newMax * 0.25));
     recomputeRates(session);
-    return { ok: true, level: st.level, structure: st };
+    refreshFogForWorld(session.world, session.units);
+    return { ok: true, level: st.level, structure: st, perk: (def.upgradePerks && def.upgradePerks[st.level]) || '' };
   }
 
   function createSession(worldConfig) {
@@ -1858,14 +1978,17 @@
     const aura = getAuraMultiplier(session);
     let farmPower = 0;
     let sawmillPower = 0;
+    let nobleHouseBonusGold = 0;
     let farmers = 0;
     let workersPower = 0;
     let shaftLevels = 0;
     let pop = 0;
 
     session.world.structures.forEach((st) => {
-      if (st.defId === 'farm_wheat') farmPower += 1 + ((st.level || 1) - 1) * 0.45;
-      if (st.defId === 'sawmill') sawmillPower += 1 + ((st.level || 1) - 1) * 0.45;
+      const lvl = st.level || 1;
+      if (st.defId === 'farm_wheat') farmPower += 1 + (lvl - 1) * 0.45;
+      if (st.defId === 'sawmill') sawmillPower += 1 + (lvl - 1) * 0.50;
+      if (st.defId === 'house_cottage' && lvl >= 5) nobleHouseBonusGold += 10;
       if (st.defId === 'mine_shaft') shaftLevels += 0.35;
     });
 
@@ -1881,7 +2004,6 @@
     const activeFarms = Math.min(farmPower, farmers);
     const passiveFarms = Math.max(0, farmPower - activeFarms);
 
-    // Drewno: niska produkcja bazowa bez Tartaku, duży skok dopiero po postawieniu Tartaku!
     const baseWood = 2 + workersPower * 2;
     const sawmillWood = sawmillPower > 0 ? (sawmillPower * 28 + Math.min(sawmillPower, workersPower) * 10) : 0;
 
@@ -1889,11 +2011,11 @@
     session.ratesPerMin.wood = Math.round((baseWood + sawmillWood) * aura.workMult);
     session.ratesPerMin.stone = Math.round((5 + Math.min(18, shaftLevels * 4)) * aura.workMult);
     session.ratesPerMin.iron = Math.round(Math.min(10, shaftLevels * 1.8) * aura.workMult);
-    session.ratesPerMin.gold = Math.round((14 + pop * 3) * aura.workMult);
+    session.ratesPerMin.gold = Math.round((14 + pop * 3 + nobleHouseBonusGold) * aura.workMult);
   }
 
   // =========================================================================
-  // 9. BUDOWANIE NA SIATCE I KOPANIE (LIMIT 16 RĘCZNYCH PÓL NARAZ)
+  // 9. BUDOWANIE NA SIATCE, KOPANIE (LIMIT 16) I ODZNACZANIE WYKOPÓW (PPM)
   // =========================================================================
   function isDlcUnlocked(session, dlcKey) {
     if (!dlcKey) return true;
@@ -2053,7 +2175,7 @@
     let currentManual = 0;
     world.digOrders.forEach((o) => { if (!o.auto) currentManual++; });
     if (currentManual >= MAX_MANUAL_DIG_ORDERS) {
-      return { ok: false, added: 0, reason: `Limit ręcznych wykopów (${MAX_MANUAL_DIG_ORDERS}/${MAX_MANUAL_DIG_ORDERS}). Poczekaj aż górnicy wykopią obecne.` };
+      return { ok: false, added: 0, reason: `Limit ręcznych wykopów (${MAX_MANUAL_DIG_ORDERS}/${MAX_MANUAL_DIG_ORDERS}). Odznacz zbędne PPM lub poczekaj aż górnicy wykopią obecne.` };
     }
 
     const minX = clamp(Math.min(x1, x2), 13, world.spawnX - 6);
@@ -2076,13 +2198,14 @@
         const key = `${x},${y}`;
         const existing = world.digOrders.get(key);
         if (!existing) {
-          world.digOrders.set(key, { x, y, progress: 0, auto: false, skipUntil: 0, createdAt: now });
+          world.digOrders.set(key, { x, y, progress: 0, auto: false, skipUntil: 0, createdAt: now, unreachableSec: 0 });
           added++;
           currentManual++;
         } else if (existing.auto) {
           existing.auto = false;
           existing.skipUntil = 0;
           existing.createdAt = now;
+          existing.unreachableSec = 0;
           added++;
           currentManual++;
         }
@@ -2091,6 +2214,36 @@
     }
     if (added > 0) session.guide.steps.dugTile = true;
     return { ok: true, added, remaining: Math.max(0, MAX_MANUAL_DIG_ORDERS - currentManual) };
+  }
+
+  // Odznaczanie bloków do wykopania (PPM w narzędziu Kop [2])
+  function removeDigRect(session, x1, y1, x2, y2) {
+    const world = session.world;
+    const minX = clamp(Math.min(x1, x2), 0, world.width - 1);
+    const maxX = clamp(Math.max(x1, x2), 0, world.width - 1);
+    const minY = clamp(Math.min(y1, y2), 0, world.height - 1);
+    const maxY = clamp(Math.max(y1, y2), 0, world.height - 1);
+
+    let removed = 0;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const key = `${x},${y}`;
+        if (!world.digOrders.has(key)) continue;
+        world.digOrders.delete(key);
+        removed++;
+
+        // Zwolnij każdego górnika/robotnika, który szedł kopać dokładnie to pole
+        for (let i = 0; i < session.units.length; i++) {
+          const u = session.units[i];
+          if (u && u.assignedDigKey === key) {
+            u.assignedDigKey = null;
+            u.path = [];
+            u.digStuckTimer = 0;
+          }
+        }
+      }
+    }
+    return { ok: true, removed };
   }
 
   function finishDigOrder(session, order, unit, callbacks = {}) {
@@ -2219,7 +2372,7 @@
   }
 
   // =========================================================================
-  // 10. GŁÓWNA PĘTLA SYMULACJI
+  // 10. GŁÓWNA PĘTLA SYMULACJI (EKONOMIA + AUTOREGENERACJA MURÓW POZ. 4–5)
   // =========================================================================
   function tickSimulation(session, dt, callbacks = {}) {
     if (!session || session.defense.phase === 'defeat') return;
@@ -2249,6 +2402,15 @@
       session.resources.iron = Math.max(0, session.resources.iron + r.iron / 60);
       session.resources.food = Math.max(0, session.resources.food + r.food / 60);
       if (r.gold > 0) session.economy.progress.totalCrownsEarned += r.gold / 60;
+
+      // Autoregeneracja ulepszonych fortyfikacji (Poz. 4: +6/7 HP/s, Poz. 5: +12/14 HP/s)
+      session.world.structures.forEach((st) => {
+        const lvl = st.level || 1;
+        if (lvl >= 4 && st.hp < st.maxHp && (st.defId === 'wall_wood' || st.defId === 'wall_stone' || st.defId === 'gate_wood')) {
+          const regen = st.defId === 'wall_wood' ? (lvl >= 5 ? 12 : 6) : (lvl >= 5 ? 14 : 7);
+          st.hp = Math.min(st.maxHp, st.hp + regen);
+        }
+      });
 
       if (session.defense.phase === 'prep' && session.resources.food >= 35) {
         const regularPop = session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).length;
@@ -2280,7 +2442,7 @@
   }
 
   // =========================================================================
-  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS)
+  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS — ZACHOWUJE SKÓRKI I POZIOMY 5/7)
   // =========================================================================
   function serializeSession(session) {
     const w = session.world;
@@ -2312,6 +2474,7 @@
       },
       units: session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).map((u) => ({
         id: u.id, role: u.role, name: u.name, level: u.level || 1,
+        skinId: u.skinId || 'default',
         x: u.x, y: u.y, hp: u.hp, maxHp: u.maxHp, kills: u.kills || 0
       })),
       nextUnitId: session.nextUnitId,
@@ -2339,7 +2502,7 @@
     w.occMap.clear();
     (raw.world.structures || []).forEach((st) => registerStructure(w, Object.assign({ level: 1 }, st)));
     w.digOrders.clear();
-    (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, Object.assign({ auto: false, skipUntil: 0, createdAt: 0 }, o)));
+    (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, Object.assign({ auto: false, skipUntil: 0, createdAt: 0, unreachableSec: 0 }, o)));
 
     base.resources = Object.assign(base.resources, raw.resources || {});
     base.economy.progress = Object.assign(base.economy.progress, raw.progress || {});
@@ -2357,6 +2520,7 @@
 
     base.units = (raw.units || []).map((u) => {
       const nu = Object.assign(createUnit(base, u.role, u.x, u.y), u);
+      if (!nu.skinId) nu.skinId = 'default';
       nu.tasks = buildUnitTaskQueue(base, nu);
       return nu;
     });
@@ -2445,6 +2609,7 @@
     TILES,
     FOG,
     MAX_MANUAL_DIG_ORDERS,
+    MAX_UNIT_LEVEL,
     WORLD_SIZES,
     WORLD_PRESETS,
     DIFFICULTIES,
@@ -2491,6 +2656,9 @@
     spendResources,
     recomputeRates,
     isUnitUnlocked,
+    getAvailableSkins,
+    isSkinUnlocked,
+    setUnitSkin,
     buildUnitTaskQueue,
     getUnitEffectiveStats,
     getUnitUpgradeCost,
@@ -2498,6 +2666,7 @@
     changeUnitRole,
     issueUnitOrder,
     getStructureUpgradeCost,
+    getStructureNextPerk,
     upgradeStructure,
     isDlcUnlocked,
     canPlaceStructure,
@@ -2506,6 +2675,7 @@
     toggleGateAt,
     salvageStructureAt,
     addDigRect,
+    removeDigRect,
     finishDigOrder,
     recruitUnit,
     getRepairAllInfo,
