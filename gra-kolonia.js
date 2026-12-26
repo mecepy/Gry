@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Plik 3/3 — Muzyka Adaptacyjna + Rozmiary Map + Steam UI)
+   Plik: gra-kolonia.js (Plik 3/3 — Graficzny Inspektor + Rozkazy + Fix TDZ)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie (płaska struktura obok index.html):
      - gra-kolonia-grafika.js
@@ -14,7 +14,7 @@
   'use strict';
 
   const GAME_ID = 'kolonia';
-  const STYLE_ID = 'kol-v3-forged-styles';
+  const STYLE_ID = 'kol-v4-forged-styles';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -32,7 +32,7 @@
       }
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=9`;
+      script.src = isLocal ? filename : `${filename}?v=10`;
       script.async = false;
       script.dataset.kol2Dep = filename;
       script.onload = () => {
@@ -79,10 +79,13 @@
     return `${m}:${String(r).padStart(2, '0')}`;
   }
 
+  function clampPct(val, maxVal) {
+    const r = (Number(val) || 0) / Math.max(1, Number(maxVal) || 1);
+    return Math.max(0, Math.min(100, Math.round(r * 100)));
+  }
+
   // =========================================================================
   // 1. ADAPTACYJNY SILNIK MUZYKI ŚREDNIOWIECZNEJ (WEB AUDIO API)
-  //    Tryb 'peace'  -> spokojna lutnia, ciepły dron i flet w skali doryckiej
-  //    Tryb 'combat' -> bębny wojenne, pulsujący bas i napięty motyw frygijski
   // =========================================================================
   function createMusicEngine(getSoundEnabledFn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -92,7 +95,7 @@
     let noiseBuffer = null;
     let timerId = null;
 
-    let mode = 'peace'; // 'peace' | 'combat'
+    let mode = 'peace';
     let enabled = true;
     let paused = false;
     let volume = 0.7;
@@ -101,9 +104,8 @@
     let nextNoteTime = 0;
     let destroyed = false;
 
-    const PEACE_DRONES = [73.42, 65.41, 55.00, 73.42]; // D2, C2, A1, D2
+    const PEACE_DRONES = [73.42, 65.41, 55.00, 73.42];
     const PEACE_MELODY = [
-      // 4 takty x 8 kroków (spokojna średniowieczna lutnia w D-doryckim)
       [293.66, 0, 349.23, 440.00, 392.00, 0, 329.63, 293.66],
       [261.63, 0, 329.63, 392.00, 349.23, 0, 293.66, 261.63],
       [220.00, 0, 261.63, 329.63, 392.00, 349.23, 329.63, 0],
@@ -111,7 +113,6 @@
     ];
 
     const COMBAT_BASS = [
-      // 2 takty x 8 kroków (groźny ostinato w D-frygijskim: D, Eb, C, F)
       [73.42, 73.42, 77.78, 73.42, 65.41, 73.42, 87.31, 77.78],
       [73.42, 73.42, 98.00, 87.31, 77.78, 73.42, 65.41, 73.42]
     ];
@@ -136,7 +137,6 @@
           filterNode.connect(masterGain);
           masterGain.connect(ac.destination);
 
-          // Krótki bufor szumu pod bębny wojenne
           const bufLen = Math.floor(ac.sampleRate * 0.2);
           noiseBuffer = ac.createBuffer(1, bufLen, ac.sampleRate);
           const ch = noiseBuffer.getChannelData(0);
@@ -194,7 +194,7 @@
       osc1.type = 'sine';
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, time);
-      osc2.frequency.setValueAtTime(freq * 1.5, time); // kwinta średniowieczna
+      osc2.frequency.setValueAtTime(freq * 1.5, time);
 
       g.gain.setValueAtTime(0.0001, time);
       g.gain.linearRampToValueAtTime(gainAmt, time + 0.35);
@@ -216,7 +216,6 @@
 
     function playWarDrum(time, accent) {
       if (!ac || !filterNode) return;
-      // Niskie uderzenie bębna
       const osc = ac.createOscillator();
       const g = ac.createGain();
       osc.type = 'sine';
@@ -230,7 +229,6 @@
       osc.start(time);
       osc.stop(time + 0.26);
 
-      // Delikatny trzask naciągu bębna
       if (noiseBuffer) {
         const src = ac.createBufferSource();
         src.buffer = noiseBuffer;
@@ -251,29 +249,21 @@
       if (mode === 'peace') {
         const bar = barIdx % PEACE_MELODY.length;
         const note = PEACE_MELODY[bar][stepIdx];
-        if (stepIdx === 0) {
-          playPad(PEACE_DRONES[bar], time, 3.0, 0.24);
-        }
+        if (stepIdx === 0) playPad(PEACE_DRONES[bar], time, 3.0, 0.24);
         if (note > 0) {
           playPluck(note, time, 0.72, 0.24, 'triangle');
           playPluck(note * 0.5, time, 0.52, 0.09, 'sine');
         }
         if (stepIdx === 4 && (bar === 1 || bar === 3)) {
-          playPluck(587.33, time, 0.95, 0.11, 'sine'); // wysoki akcent fletu D5
+          playPluck(587.33, time, 0.95, 0.11, 'sine');
         }
       } else {
         const bar = barIdx % COMBAT_BASS.length;
         const bass = COMBAT_BASS[bar][stepIdx];
         const lead = COMBAT_LEAD[bar][stepIdx];
-
-        if (stepIdx === 0 || stepIdx === 3 || stepIdx === 6) {
-          playWarDrum(time, stepIdx === 0);
-        } else if (stepIdx === 4) {
-          playWarDrum(time, false);
-        }
-        if (bass > 0) {
-          playPluck(bass, time, 0.24, 0.25, 'sawtooth');
-        }
+        if (stepIdx === 0 || stepIdx === 3 || stepIdx === 6) playWarDrum(time, stepIdx === 0);
+        else if (stepIdx === 4) playWarDrum(time, false);
+        if (bass > 0) playPluck(bass, time, 0.24, 0.25, 'sawtooth');
         if (lead > 0) {
           playPluck(lead, time, 0.34, 0.17, 'sawtooth');
           playPluck(lead * 0.5, time, 0.32, 0.12, 'triangle');
@@ -288,20 +278,13 @@
         nextNoteTime = ac.currentTime + 0.1;
         return;
       }
-
       const stepDur = mode === 'combat' ? 0.21 : 0.39;
-      if (nextNoteTime < ac.currentTime - 0.25) {
-        nextNoteTime = ac.currentTime + 0.04;
-      }
-
+      if (nextNoteTime < ac.currentTime - 0.25) nextNoteTime = ac.currentTime + 0.04;
       while (nextNoteTime < ac.currentTime + 0.20) {
         scheduleStep(nextNoteTime);
         nextNoteTime += stepDur;
         stepIdx += 1;
-        if (stepIdx >= 8) {
-          stepIdx = 0;
-          barIdx += 1;
-        }
+        if (stepIdx >= 8) { stepIdx = 0; barIdx += 1; }
       }
     }
 
@@ -318,31 +301,15 @@
       unlock: ensureStarted,
       setMode(nextMode) {
         const clean = nextMode === 'combat' ? 'combat' : 'peace';
-        if (mode !== clean) {
-          mode = clean;
-          stepIdx = 0;
-          applyGain();
-        }
+        if (mode !== clean) { mode = clean; stepIdx = 0; applyGain(); }
       },
-      setVolume(v) {
-        volume = Math.max(0, Math.min(1, Number(v) || 0));
-        applyGain();
-      },
-      setEnabled(on) {
-        enabled = Boolean(on);
-        applyGain();
-      },
-      setPaused(on) {
-        paused = Boolean(on);
-        applyGain();
-      },
+      setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 0)); applyGain(); },
+      setEnabled(on) { enabled = Boolean(on); applyGain(); },
+      setPaused(on) { paused = Boolean(on); applyGain(); },
       destroy() {
         destroyed = true;
         if (timerId) { window.clearInterval(timerId); timerId = null; }
-        if (ac) {
-          try { ac.close(); } catch (_e) {}
-          ac = null;
-        }
+        if (ac) { try { ac.close(); } catch (_e) {} ac = null; }
       }
     };
   }
@@ -369,7 +336,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ I STYL GIER STEAM
+  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ I GRAFICZNY INSPEKTOR RTS
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -405,22 +372,10 @@
       }
 
       /* --- ŻYWE TŁO CANVAS MENU GŁÓWNEGO --- */
-      .kol-bg-host {
-        position: absolute;
-        inset: 0;
-        z-index: 1;
-      }
-      .kol-bg-host canvas {
-        width: 100% !important;
-        height: 100% !important;
-        border-radius: 0 !important;
-        display: block;
-      }
+      .kol-bg-host { position: absolute; inset: 0; z-index: 1; }
+      .kol-bg-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; }
       .kol-menu-vignette {
-        position: absolute;
-        inset: 0;
-        z-index: 2;
-        pointer-events: none;
+        position: absolute; inset: 0; z-index: 2; pointer-events: none;
         background:
           linear-gradient(90deg, rgba(6, 8, 14, 0.94) 0%, rgba(7, 10, 17, 0.78) 33%, rgba(7, 10, 17, 0.22) 64%, rgba(6, 8, 14, 0.38) 100%),
           linear-gradient(180deg, rgba(6, 8, 14, 0.52) 0%, rgba(6, 8, 14, 0) 18%, rgba(6, 8, 14, 0) 80%, rgba(6, 8, 14, 0.78) 100%);
@@ -428,111 +383,64 @@
 
       /* --- EKRAN TYTUŁOWY --- */
       .kol-title-stage {
-        position: absolute;
-        inset: 0;
-        z-index: 10;
-        display: flex;
-        align-items: stretch;
-        justify-content: space-between;
-        padding: 28px 34px 22px;
-        gap: 24px;
+        position: absolute; inset: 0; z-index: 10;
+        display: flex; align-items: stretch; justify-content: space-between;
+        padding: 28px 34px 22px; gap: 24px;
       }
       .kol-title-left {
-        width: 340px;
-        max-width: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        z-index: 12;
+        width: 340px; max-width: 100%;
+        display: flex; flex-direction: column; justify-content: space-between; z-index: 12;
       }
       .kol-brand-block { display: flex; flex-direction: column; gap: 10px; }
       .kol-brand-kicker {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 0.67rem;
-        font-weight: 700;
-        letter-spacing: 0.24em;
-        text-transform: uppercase;
-        color: var(--kol-gold);
-        opacity: 0.9;
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 0.67rem; font-weight: 700; letter-spacing: 0.24em;
+        text-transform: uppercase; color: var(--kol-gold); opacity: 0.9;
       }
       .kol-brand-kicker::before { content: ''; width: 18px; height: 1px; background: var(--kol-gold); }
       .kol-brand-row { display: flex; align-items: center; gap: 13px; }
       .kol-logo-main {
-        margin: 0;
-        font-family: 'Space Grotesk', Georgia, serif;
-        font-size: 1.78rem;
-        font-weight: 700;
-        line-height: 1.04;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
+        margin: 0; font-family: 'Space Grotesk', Georgia, serif;
+        font-size: 1.78rem; font-weight: 700; line-height: 1.04;
+        letter-spacing: 0.04em; text-transform: uppercase;
         background: linear-gradient(180deg, #fffbeb 0%, #f5cf74 52%, #b57a28 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
         filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.85));
       }
       .kol-logo-pre {
-        display: block;
-        font-size: 0.74rem;
-        font-weight: 700;
-        letter-spacing: 0.28em;
-        text-transform: uppercase;
-        color: #cbd5e1;
-        margin-bottom: 3px;
+        display: block; font-size: 0.74rem; font-weight: 700;
+        letter-spacing: 0.28em; text-transform: uppercase; color: #cbd5e1; margin-bottom: 3px;
       }
       .kol-ornament-line {
-        height: 1px;
-        width: 220px;
+        height: 1px; width: 220px;
         background: linear-gradient(90deg, var(--kol-gold) 0%, rgba(230, 184, 92, 0.25) 65%, transparent 100%);
-        position: relative;
-        margin-top: 2px;
+        position: relative; margin-top: 2px;
       }
       .kol-ornament-line::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        top: -2.5px;
-        width: 6px;
-        height: 6px;
-        background: var(--kol-gold-hi);
-        transform: rotate(45deg);
+        content: ''; position: absolute; left: 0; top: -2.5px;
+        width: 6px; height: 6px; background: var(--kol-gold-hi); transform: rotate(45deg);
       }
 
       .kol-vmenu { display: flex; flex-direction: column; gap: 4px; margin: 14px 0; }
       .kol-vitem {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
+        position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
         padding: 11px 14px 11px 16px;
         background: linear-gradient(90deg, rgba(20, 26, 40, 0.55) 0%, rgba(20, 26, 40, 0) 100%);
-        border: 0;
-        border-left: 2px solid transparent;
-        color: #d6d0c4;
-        text-align: left;
-        cursor: pointer;
-        transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        border: 0; border-left: 2px solid transparent; color: #d6d0c4;
+        text-align: left; cursor: pointer; transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .kol-vitem::before {
-        content: '';
-        width: 6px;
-        height: 6px;
+        content: ''; width: 6px; height: 6px;
         border: 1.5px solid rgba(230, 184, 92, 0.45);
-        transform: rotate(45deg);
-        flex-shrink: 0;
-        transition: all 0.16s ease;
+        transform: rotate(45deg); flex-shrink: 0; transition: all 0.16s ease;
       }
       .kol-vitem:hover, .kol-vitem.is-active {
-        color: #fffbeb;
-        border-left-color: var(--kol-gold-hi);
+        color: #fffbeb; border-left-color: var(--kol-gold-hi);
         background: linear-gradient(90deg, rgba(230, 184, 92, 0.22) 0%, rgba(230, 184, 92, 0.04) 68%, transparent 100%);
         padding-left: 22px;
       }
       .kol-vitem:hover::before, .kol-vitem.is-active::before {
-        background: var(--kol-gold-hi);
-        border-color: var(--kol-gold-hi);
+        background: var(--kol-gold-hi); border-color: var(--kol-gold-hi);
         box-shadow: 0 0 10px rgba(253, 230, 138, 0.8);
       }
       .kol-vitem.is-primary {
@@ -542,330 +450,169 @@
       }
       .kol-vitem-label {
         font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-size: 0.96rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        display: block;
+        font-size: 0.96rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; display: block;
       }
       .kol-vitem-sub { display: block; font-size: 0.71rem; color: #98a2b3; margin-top: 2px; }
       .kol-vitem.is-primary .kol-vitem-sub { color: #fde68a; opacity: 0.85; }
-
-      .kol-title-foot {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 0.71rem;
-        color: rgba(203, 213, 225, 0.58);
-      }
+      .kol-title-foot { display: flex; flex-direction: column; gap: 4px; font-size: 0.71rem; color: rgba(203, 213, 225, 0.58); }
       .kol-title-foot strong { color: var(--kol-gold); font-weight: 600; }
 
       /* --- WYSUWANY PANEL PRAWY --- */
       .kol-drawer {
-        flex: 1;
-        max-width: 575px;
-        align-self: stretch;
-        display: flex;
-        flex-direction: column;
+        flex: 1; max-width: 575px; align-self: stretch;
+        display: flex; flex-direction: column;
         background: linear-gradient(180deg, rgba(11, 15, 24, 0.94) 0%, rgba(8, 11, 18, 0.97) 100%);
-        border: 1px solid rgba(230, 184, 92, 0.34);
-        border-radius: 4px;
+        border: 1px solid rgba(230, 184, 92, 0.34); border-radius: 4px;
         box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(254, 240, 138, 0.14);
-        backdrop-filter: blur(10px);
-        overflow: hidden;
+        backdrop-filter: blur(10px); overflow: hidden;
         animation: kolDrawerIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      @keyframes kolDrawerIn {
-        from { opacity: 0; transform: translateX(18px); }
-        to   { opacity: 1; transform: translateX(0); }
-      }
+      @keyframes kolDrawerIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
       .kol-drawer-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 14px 18px;
-        border-bottom: 1px solid rgba(230, 184, 92, 0.22);
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 14px 18px; border-bottom: 1px solid rgba(230, 184, 92, 0.22);
         background: linear-gradient(90deg, rgba(230, 184, 92, 0.10), transparent);
       }
       .kol-drawer-title {
-        margin: 0;
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.96rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--kol-gold-hi);
+        margin: 0; font-family: 'Space Grotesk', sans-serif;
+        font-size: 0.96rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kol-gold-hi);
       }
-      .kol-drawer-body {
-        flex: 1;
-        overflow-y: auto;
-        padding: 15px 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 13px;
-      }
+      .kol-drawer-body { flex: 1; overflow-y: auto; padding: 15px 18px; display: flex; flex-direction: column; gap: 13px; }
       .kol-drawer-foot {
-        padding: 12px 18px;
-        border-top: 1px solid rgba(230, 184, 92, 0.2);
+        padding: 12px 18px; border-top: 1px solid rgba(230, 184, 92, 0.2);
         background: rgba(6, 9, 15, 0.75);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
       }
       .kol-sec-label {
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--kol-gold);
-        display: flex;
-        align-items: center;
-        gap: 8px;
+        font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+        color: var(--kol-gold); display: flex; align-items: center; gap: 8px;
       }
-      .kol-sec-label::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background: linear-gradient(90deg, rgba(230, 184, 92, 0.32), transparent);
-      }
+      .kol-sec-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.32), transparent); }
 
-      /* Kute przyciski gry */
+      /* Kute przyciski */
       .kol-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        padding: 8px 14px;
-        border-radius: 3px;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 8px 14px; border-radius: 3px;
         border: 1px solid rgba(214, 180, 114, 0.32);
         background: linear-gradient(180deg, #1b2232 0%, #111622 100%);
-        color: #efe9dc;
-        font-size: 0.79rem;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-        cursor: pointer;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        transition: all 0.13s ease;
+        color: #efe9dc; font-size: 0.79rem; font-weight: 700; letter-spacing: 0.03em;
+        cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: all 0.13s ease;
       }
       .kol-btn:hover:not(:disabled) {
         border-color: var(--kol-gold-hi);
-        background: linear-gradient(180deg, #273146 0%, #171e2e 100%);
-        color: #ffffff;
+        background: linear-gradient(180deg, #273146 0%, #171e2e 100%); color: #ffffff;
       }
       .kol-btn:disabled { opacity: 0.4; cursor: not-allowed; }
       .kol-btn.is-muted { opacity: 0.52; border-color: rgba(148, 163, 184, 0.2); }
+      .kol-btn.is-active {
+        border-color: var(--kol-gold-hi);
+        background: linear-gradient(180deg, rgba(230, 184, 92, 0.30), rgba(180, 83, 9, 0.22));
+        color: #fffbeb;
+      }
       .kol-btn-gold {
         background: linear-gradient(180deg, #eab308 0%, #b45309 100%);
-        border-color: #fef08a;
-        color: #0b0e14;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
+        border-color: #fef08a; color: #0b0e14; text-transform: uppercase; letter-spacing: 0.06em;
         box-shadow: 0 4px 18px rgba(217, 119, 6, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
       }
-      .kol-btn-gold:hover:not(:disabled) {
-        background: linear-gradient(180deg, #facc15 0%, #d97706 100%);
-        color: #06080d;
-      }
+      .kol-btn-gold:hover:not(:disabled) { background: linear-gradient(180deg, #facc15 0%, #d97706 100%); color: #06080d; }
       .kol-btn-red {
         background: linear-gradient(180deg, #dc2626 0%, #881337 100%);
-        border-color: rgba(254, 202, 202, 0.6);
-        color: #fff1f2;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        border-color: rgba(254, 202, 202, 0.6); color: #fff1f2; text-transform: uppercase; letter-spacing: 0.05em;
       }
-      .kol-btn-red:hover:not(:disabled) {
-        background: linear-gradient(180deg, #ef4444 0%, #9f1239 100%);
-        border-color: #fecaca;
-      }
+      .kol-btn-red:hover:not(:disabled) { background: linear-gradient(180deg, #ef4444 0%, #9f1239 100%); border-color: #fecaca; }
       .kol-btn-green {
         background: linear-gradient(180deg, #10b981 0%, #047857 100%);
-        border-color: rgba(167, 243, 208, 0.65);
-        color: #ecfdf5;
+        border-color: rgba(167, 243, 208, 0.65); color: #ecfdf5;
       }
       .kol-btn-sm { padding: 5px 10px; font-size: 0.74rem; }
+      .kol-btn-xs { padding: 4px 8px; font-size: 0.71rem; }
 
-      .kol-size-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
-      }
-      .kol-preset-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-      }
-      .kol-diff-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
+      .kol-size-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .kol-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .kol-diff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       .kol-opt-card {
-        position: relative;
-        padding: 9px 10px;
-        border-radius: 3px;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        background: rgba(19, 25, 39, 0.72);
-        color: #e2e8f0;
-        text-align: left;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        transition: all 0.13s ease;
+        position: relative; padding: 9px 10px; border-radius: 3px;
+        border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(19, 25, 39, 0.72);
+        color: #e2e8f0; text-align: left; cursor: pointer;
+        display: flex; flex-direction: column; gap: 3px; transition: all 0.13s ease;
       }
       .kol-opt-card:hover { border-color: rgba(230, 184, 92, 0.65); }
       .kol-opt-card.is-selected {
         background: linear-gradient(180deg, rgba(230, 184, 92, 0.18), rgba(230, 184, 92, 0.06));
-        border-color: var(--kol-gold-hi);
-        box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.22);
+        border-color: var(--kol-gold-hi); box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.22);
       }
       .kol-opt-card strong { font-size: 0.79rem; color: #fffbeb; }
       .kol-opt-card span { font-size: 0.69rem; color: #94a3b8; line-height: 1.3; }
 
       .kol-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 9px 11px;
-        border-radius: 3px;
-        background: rgba(19, 25, 39, 0.62);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        font-size: 0.8rem;
-        color: #e2e8f0;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 9px 11px; border-radius: 3px;
+        background: rgba(19, 25, 39, 0.62); border: 1px solid rgba(148, 163, 184, 0.14);
+        font-size: 0.8rem; color: #e2e8f0;
       }
-      .kol-input {
-        padding: 6px 10px;
-        border-radius: 3px;
-        border: 1px solid rgba(230, 184, 92, 0.34);
-        background: #070a12;
-        color: #fef3c7;
-        font-family: 'Space Grotesk', monospace;
-        font-size: 0.82rem;
-        letter-spacing: 0.06em;
-        width: 155px;
+      .kol-input, .kol-select {
+        padding: 6px 10px; border-radius: 3px;
+        border: 1px solid rgba(230, 184, 92, 0.34); background: #070a12; color: #fef3c7;
+        font-family: 'Space Grotesk', monospace; font-size: 0.8rem;
       }
+      .kol-input { letter-spacing: 0.06em; width: 155px; }
+      .kol-select { font-family: inherit; cursor: pointer; padding: 5px 8px; font-size: 0.74rem; }
 
       .kol-switch { position: relative; width: 38px; height: 20px; flex-shrink: 0; }
       .kol-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
       .kol-switch-track {
-        position: absolute;
-        inset: 0;
-        border-radius: 2px;
-        background: #1e293b;
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        cursor: pointer;
-        transition: all 0.15s ease;
+        position: absolute; inset: 0; border-radius: 2px; background: #1e293b;
+        border: 1px solid rgba(148, 163, 184, 0.35); cursor: pointer; transition: all 0.15s ease;
       }
       .kol-switch-track::after {
-        content: '';
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 14px;
-        height: 14px;
-        border-radius: 1px;
-        background: #94a3b8;
-        transition: transform 0.15s ease, background 0.15s ease;
+        content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+        border-radius: 1px; background: #94a3b8; transition: transform 0.15s ease, background 0.15s ease;
       }
-      .kol-switch input:checked + .kol-switch-track {
-        background: rgba(230, 184, 92, 0.25);
-        border-color: var(--kol-gold-hi);
-      }
-      .kol-switch input:checked + .kol-switch-track::after {
-        transform: translateX(18px);
-        background: var(--kol-gold-hi);
-      }
+      .kol-switch input:checked + .kol-switch-track { background: rgba(230, 184, 92, 0.25); border-color: var(--kol-gold-hi); }
+      .kol-switch input:checked + .kol-switch-track::after { transform: translateX(18px); background: var(--kol-gold-hi); }
 
       .kol-range {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 146px;
-        height: 5px;
-        background: #1e293b;
-        border: 1px solid rgba(230, 184, 92, 0.3);
-        border-radius: 2px;
-        outline: none;
+        -webkit-appearance: none; appearance: none; width: 146px; height: 5px;
+        background: #1e293b; border: 1px solid rgba(230, 184, 92, 0.3); border-radius: 2px; outline: none;
       }
       .kol-range::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        appearance: none;
-        width: 13px;
-        height: 16px;
-        background: linear-gradient(180deg, #fde68a, #d97706);
-        border: 1px solid #fffbeb;
-        border-radius: 2px;
-        cursor: pointer;
+        -webkit-appearance: none; appearance: none; width: 13px; height: 16px;
+        background: linear-gradient(180deg, #fde68a, #d97706); border: 1px solid #fffbeb; border-radius: 2px; cursor: pointer;
       }
 
       .kol-dlc-list { display: flex; flex-direction: column; gap: 8px; }
       .kol-dlc-row {
-        padding: 10px 12px;
-        border-radius: 3px;
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        background: rgba(19, 25, 39, 0.68);
-        display: flex;
-        gap: 11px;
-        align-items: flex-start;
+        padding: 10px 12px; border-radius: 3px;
+        border: 1px solid rgba(148, 163, 184, 0.18); background: rgba(19, 25, 39, 0.68);
+        display: flex; gap: 11px; align-items: flex-start;
       }
-      .kol-dlc-row.is-unlocked {
-        border-color: rgba(52, 211, 153, 0.48);
-        background: rgba(16, 185, 129, 0.08);
-      }
+      .kol-dlc-row.is-unlocked { border-color: rgba(52, 211, 153, 0.48); background: rgba(16, 185, 129, 0.08); }
 
-      /* --- WIDOK ROZGRYWKI: KUTY HUD GRY --- */
+      /* --- WIDOK ROZGRYWKI: HUD --- */
       .kol-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
-      .kol-canvas-host canvas {
-        width: 100% !important;
-        height: 100% !important;
-        border-radius: 0 !important;
-        display: block;
-        cursor: crosshair;
-      }
+      .kol-canvas-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; cursor: crosshair; }
       .kol-play-vignette {
-        position: absolute;
-        inset: 0;
-        z-index: 15;
-        pointer-events: none;
+        position: absolute; inset: 0; z-index: 15; pointer-events: none;
         box-shadow: inset 0 28px 42px -18px rgba(4, 7, 13, 0.72), inset 0 -46px 54px -18px rgba(4, 7, 13, 0.8);
       }
 
       .kol-topbar {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        z-index: 25;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
+        position: absolute; top: 0; left: 0; right: 0; z-index: 25;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
         padding: 7px 12px;
         background: linear-gradient(180deg, rgba(8, 11, 18, 0.94) 0%, rgba(12, 16, 26, 0.84) 100%);
         border-bottom: 1px solid rgba(230, 184, 92, 0.30);
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.52);
-        backdrop-filter: blur(8px);
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.52); backdrop-filter: blur(8px);
       }
       .kol-res-strip {
-        display: inline-flex;
-        align-items: center;
-        background: rgba(7, 10, 16, 0.72);
-        border: 1px solid rgba(230, 184, 92, 0.22);
-        border-radius: 3px;
-        overflow: hidden;
+        display: inline-flex; align-items: center;
+        background: rgba(7, 10, 16, 0.72); border: 1px solid rgba(230, 184, 92, 0.22);
+        border-radius: 3px; overflow: hidden;
       }
       .kol-res-cell {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 4px 9px;
-        font-size: 0.79rem;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        color: #f8fafc;
-        border-right: 1px solid rgba(148, 163, 184, 0.14);
+        display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
+        font-size: 0.79rem; font-weight: 700; font-variant-numeric: tabular-nums;
+        color: #f8fafc; border-right: 1px solid rgba(148, 163, 184, 0.14);
       }
       .kol-res-cell:last-child { border-right: 0; }
       .kol-res-cell .kol-rate { font-size: 0.66rem; font-weight: 600; color: #34d399; }
@@ -873,212 +620,178 @@
 
       .kol-wave-bar, .kol-top-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
       .kol-wave-crest {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 4px 11px;
-        border-radius: 3px;
-        background: rgba(230, 184, 92, 0.12);
-        border: 1px solid rgba(230, 184, 92, 0.42);
-        color: var(--kol-gold-hi);
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.78rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        font-variant-numeric: tabular-nums;
+        display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px;
+        border-radius: 3px; background: rgba(230, 184, 92, 0.12);
+        border: 1px solid rgba(230, 184, 92, 0.42); color: var(--kol-gold-hi);
+        font-family: 'Space Grotesk', sans-serif; font-size: 0.78rem; font-weight: 700;
+        letter-spacing: 0.04em; text-transform: uppercase; font-variant-numeric: tabular-nums;
       }
       .kol-wave-crest.is-active {
         background: linear-gradient(180deg, rgba(220, 38, 38, 0.82), rgba(136, 19, 55, 0.85));
-        border-color: #fca5a5;
-        color: #ffffff;
-        animation: kolPulse 1.5s infinite ease-in-out;
+        border-color: #fca5a5; color: #ffffff; animation: kolPulse 1.5s infinite ease-in-out;
       }
       @keyframes kolPulse {
         0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
         50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
       }
 
+      /* Tracker celów + Wywiad AI */
       .kol-quest-box {
-        position: absolute;
-        top: 56px;
-        left: 12px;
-        z-index: 22;
-        width: 242px;
+        position: absolute; top: 54px; left: 12px; z-index: 22; width: 256px;
         padding: 9px 12px;
-        background: linear-gradient(90deg, rgba(8, 11, 18, 0.86) 0%, rgba(8, 11, 18, 0.56) 100%);
-        border-left: 2px solid var(--kol-gold);
-        backdrop-filter: blur(4px);
+        background: linear-gradient(90deg, rgba(8, 11, 18, 0.88) 0%, rgba(8, 11, 18, 0.62) 100%);
+        border-left: 2px solid var(--kol-gold); backdrop-filter: blur(4px);
       }
       .kol-quest-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.71rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--kol-gold-hi);
-        margin-bottom: 6px;
+        display: flex; align-items: center; justify-content: space-between;
+        font-family: 'Space Grotesk', sans-serif; font-size: 0.71rem; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase; color: var(--kol-gold-hi); margin-bottom: 6px;
       }
-      .kol-x-btn {
-        background: transparent;
-        border: 0;
-        color: #94a3b8;
-        font-size: 1rem;
-        line-height: 1;
-        cursor: pointer;
-        padding: 0 3px;
-      }
+      .kol-x-btn { background: transparent; border: 0; color: #94a3b8; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 3px; }
       .kol-x-btn:hover { color: #ffffff; }
-      .kol-quest-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 0.72rem;
-        color: #e2e8f0;
-      }
+      .kol-quest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.72rem; color: #e2e8f0; }
       .kol-quest-list li { display: flex; align-items: center; gap: 6px; }
-      .kol-quest-list li::before {
-        content: '';
-        width: 5px;
-        height: 5px;
-        border: 1px solid var(--kol-gold);
-        transform: rotate(45deg);
-        flex-shrink: 0;
-      }
+      .kol-quest-list li::before { content: ''; width: 5px; height: 5px; border: 1px solid var(--kol-gold); transform: rotate(45deg); flex-shrink: 0; }
       .kol-quest-list li.is-done { color: #6ee7b7; text-decoration: line-through; opacity: 0.7; }
       .kol-quest-list li.is-done::before { background: #34d399; border-color: #34d399; }
 
+      /* Baner rozkazu "Wybierz punkt na mapie" */
+      .kol-cmd-banner {
+        position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 28;
+        padding: 6px 14px; border-radius: 3px;
+        background: rgba(217, 119, 6, 0.94); border: 1px solid #fef08a; color: #090d16;
+        font-size: 0.78rem; font-weight: 800; letter-spacing: 0.03em;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); pointer-events: none;
+        display: none;
+      }
+
+      /* --- GRAFICZNY INSPEKTOR WSZYSTKIEGO (PRAWY GÓRNY RÓG) --- */
       .kol-inspector {
-        position: absolute;
-        top: 56px;
-        right: 12px;
-        z-index: 24;
-        width: 262px;
-        padding: 12px 13px;
-        border-radius: 3px;
-        background: rgba(10, 14, 23, 0.94);
-        border: 1px solid rgba(230, 184, 92, 0.42);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(254, 240, 138, 0.14);
-        backdrop-filter: blur(8px);
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
+        position: absolute; top: 54px; right: 12px; z-index: 27;
+        width: 320px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
+        overflow-y: auto;
+        padding: 12px 13px; border-radius: 4px;
+        background: linear-gradient(180deg, rgba(12, 16, 26, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
+        border: 1px solid rgba(230, 184, 92, 0.48);
+        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(254, 240, 138, 0.16);
+        backdrop-filter: blur(10px);
+        display: none; flex-direction: column; gap: 9px;
       }
-
-      .kol-cam-pad {
-        position: absolute;
-        right: 12px;
-        bottom: 130px;
-        z-index: 23;
-        display: flex;
-        gap: 4px;
+      .kol-inspector.is-enemy {
+        border-color: rgba(248, 113, 113, 0.65);
+        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(254, 202, 202, 0.16);
       }
+      .kol-insp-head {
+        display: flex; align-items: center; gap: 10px;
+        padding-bottom: 8px; border-bottom: 1px solid rgba(230, 184, 92, 0.18);
+      }
+      .kol-inspector.is-enemy .kol-insp-head { border-bottom-color: rgba(248, 113, 113, 0.25); }
+      .kol-insp-portrait {
+        width: 54px; height: 54px; flex-shrink: 0; border-radius: 3px;
+        background: radial-gradient(circle, #1e293b 0%, #090c14 100%);
+        border: 1px solid rgba(230, 184, 92, 0.36);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .kol-inspector.is-enemy .kol-insp-portrait {
+        background: radial-gradient(circle, #3b1020 0%, #0c070c 100%);
+        border-color: rgba(248, 113, 113, 0.55);
+      }
+      .kol-insp-portrait img { width: 48px; height: 48px; display: block; }
+      .kol-insp-title-box { flex: 1; min-width: 0; }
+      .kol-insp-badge {
+        display: inline-block; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em;
+        text-transform: uppercase; padding: 1px 6px; border-radius: 2px; margin-bottom: 3px;
+        background: rgba(230, 184, 92, 0.16); color: var(--kol-gold-hi);
+      }
+      .kol-inspector.is-enemy .kol-insp-badge { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+      .kol-insp-name {
+        margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; font-weight: 700;
+        color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .kol-insp-sub { font-size: 0.72rem; color: #7dd3fc; margin-top: 2px; font-weight: 600; }
 
+      /* Graficzne paski statystyk */
+      .kol-stat-bars { display: flex; flex-direction: column; gap: 5px; }
+      .kol-sbar { display: flex; flex-direction: column; gap: 2px; }
+      .kol-sbar-top {
+        display: flex; justify-content: space-between; align-items: center;
+        font-size: 0.70rem; color: #cbd5e1; font-variant-numeric: tabular-nums;
+      }
+      .kol-sbar-top strong { color: #f8fafc; }
+      .kol-sbar-track {
+        height: 6px; width: 100%; border-radius: 2px; overflow: hidden;
+        background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(148, 163, 184, 0.18);
+      }
+      .kol-sbar-fill { height: 100%; border-radius: 1px; transition: width 0.2s ease; }
+
+      .kol-insp-desc {
+        font-size: 0.74rem; line-height: 1.44; color: #d6d0c4;
+        padding: 7px 9px; border-radius: 3px;
+        background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.14);
+      }
+      .kol-insp-tip {
+        font-size: 0.71rem; line-height: 1.4; color: #fde68a;
+        padding: 6px 9px; border-radius: 3px;
+        background: rgba(217, 119, 6, 0.12); border-left: 2px solid var(--kol-gold);
+      }
+      .kol-inspector.is-enemy .kol-insp-tip {
+        color: #a7f3d0; background: rgba(16, 185, 129, 0.10); border-left-color: #34d399;
+      }
+      .kol-insp-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+      .kol-insp-actions { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: 1px solid rgba(230, 184, 92, 0.16); }
+
+      /* Mini-pad kamery */
+      .kol-cam-pad { position: absolute; right: 12px; bottom: 130px; z-index: 23; display: flex; gap: 4px; }
+
+      /* Dolny pasek RTS */
       .kol-dock {
-        position: absolute;
-        left: 50%;
-        bottom: 10px;
-        transform: translateX(-50%);
-        width: min(980px, calc(100% - 20px));
-        z-index: 26;
-        padding: 8px 11px;
-        border-radius: 4px;
+        position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+        width: min(980px, calc(100% - 20px)); z-index: 26;
+        padding: 8px 11px; border-radius: 4px;
         background: linear-gradient(180deg, rgba(13, 18, 30, 0.94) 0%, rgba(8, 11, 18, 0.97) 100%);
         border: 1px solid rgba(230, 184, 92, 0.34);
         box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(254, 240, 138, 0.14);
-        backdrop-filter: blur(8px);
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
+        backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 7px;
       }
       .kol-dock-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
-        padding-bottom: 6px;
-        border-bottom: 1px solid rgba(230, 184, 92, 0.16);
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding-bottom: 6px; border-bottom: 1px solid rgba(230, 184, 92, 0.16);
       }
       .kol-tool-bar, .kol-cat-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
       .kol-tool-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 5px 10px;
-        border-radius: 3px;
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        background: rgba(20, 26, 40, 0.85);
-        color: #cbd5e1;
-        font-size: 0.76rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.12s ease;
+        display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+        border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(20, 26, 40, 0.85); color: #cbd5e1;
+        font-size: 0.76rem; font-weight: 700; cursor: pointer; transition: all 0.12s ease;
       }
       .kol-tool-btn kbd {
-        font-family: 'Space Grotesk', monospace;
-        font-size: 0.65rem;
-        padding: 1px 4px;
-        border-radius: 2px;
-        background: rgba(0, 0, 0, 0.45);
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        color: #94a3b8;
+        font-family: 'Space Grotesk', monospace; font-size: 0.65rem; padding: 1px 4px; border-radius: 2px;
+        background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.15); color: #94a3b8;
       }
       .kol-tool-btn:hover:not(:disabled) { border-color: var(--kol-gold); color: #ffffff; }
       .kol-tool-btn.is-active {
         background: linear-gradient(180deg, rgba(230, 184, 92, 0.28), rgba(180, 83, 9, 0.2));
-        border-color: var(--kol-gold-hi);
-        color: #fffbeb;
+        border-color: var(--kol-gold-hi); color: #fffbeb;
       }
       .kol-tool-btn.is-active kbd { color: var(--kol-gold-hi); border-color: rgba(253, 230, 138, 0.45); }
       .kol-tool-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
       .kol-cat-chip {
-        padding: 4px 9px;
-        border-radius: 2px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: #94a3b8;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        cursor: pointer;
+        padding: 4px 9px; border-radius: 2px; border: 1px solid transparent; background: transparent;
+        color: #94a3b8; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer;
       }
       .kol-cat-chip:hover { color: #f8fafc; }
-      .kol-cat-chip.is-active {
-        color: var(--kol-gold-hi);
-        border-bottom-color: var(--kol-gold-hi);
-        background: rgba(230, 184, 92, 0.1);
-      }
+      .kol-cat-chip.is-active { color: var(--kol-gold-hi); border-bottom-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.1); }
 
       .kol-cards-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
       .kol-slot {
-        position: relative;
-        flex: 0 0 auto;
-        min-width: 138px;
-        padding: 6px 8px;
-        border-radius: 3px;
-        border: 1px solid rgba(148, 163, 184, 0.2);
+        position: relative; flex: 0 0 auto; min-width: 138px; padding: 6px 8px;
+        border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.2);
         background: linear-gradient(180deg, rgba(26, 33, 50, 0.85) 0%, rgba(14, 18, 29, 0.94) 100%);
-        color: #f8fafc;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        text-align: left;
-        cursor: pointer;
-        transition: all 0.12s ease;
+        color: #f8fafc; display: flex; align-items: center; gap: 8px;
+        text-align: left; cursor: pointer; transition: all 0.12s ease;
       }
-      .kol-slot:hover:not(:disabled) {
-        border-color: var(--kol-gold);
-        background: linear-gradient(180deg, rgba(36, 45, 66, 0.92) 0%, rgba(19, 25, 39, 0.96) 100%);
-      }
+      .kol-slot:hover:not(:disabled) { border-color: var(--kol-gold); background: linear-gradient(180deg, rgba(36, 45, 66, 0.92) 0%, rgba(19, 25, 39, 0.96) 100%); }
       .kol-slot.is-selected {
         border-color: var(--kol-gold-hi);
         background: linear-gradient(180deg, rgba(230, 184, 92, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
@@ -1087,15 +800,10 @@
       .kol-slot.is-locked { opacity: 0.42; cursor: not-allowed; }
       .kol-slot.is-poor { border-color: rgba(248, 113, 113, 0.32); }
       .kol-slot-thumb {
-        width: 38px;
-        height: 38px;
-        border-radius: 2px;
+        width: 38px; height: 38px; border-radius: 2px;
         background: radial-gradient(circle, #182136 0%, #090c14 100%);
         border: 1px solid rgba(230, 184, 92, 0.22);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
       }
       .kol-slot-thumb img { width: 34px; height: 34px; display: block; }
       .kol-slot-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -1104,37 +812,22 @@
       .kol-slot-cost span { display: inline-flex; align-items: center; gap: 2px; }
 
       .kol-dock-status {
-        font-size: 0.72rem;
-        color: #98a2b3;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
+        font-size: 0.72rem; color: #98a2b3;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       }
       .kol-dock-status strong { color: var(--kol-gold-hi); }
 
       .kol-modal-bg {
-        position: absolute;
-        inset: 0;
-        z-index: 50;
-        background: rgba(4, 6, 12, 0.80);
-        backdrop-filter: blur(6px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 18px;
+        position: absolute; inset: 0; z-index: 50;
+        background: rgba(4, 6, 12, 0.80); backdrop-filter: blur(6px);
+        display: flex; align-items: center; justify-content: center; padding: 18px;
       }
       .kol-modal-card {
-        width: 100%;
-        max-width: 460px;
+        width: 100%; max-width: 460px;
         background: linear-gradient(180deg, #101522 0%, #090c14 100%);
-        border: 1px solid rgba(230, 184, 92, 0.42);
-        border-radius: 4px;
+        border: 1px solid rgba(230, 184, 92, 0.42); border-radius: 4px;
         box-shadow: 0 26px 64px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(254, 240, 138, 0.16);
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
+        overflow: hidden; display: flex; flex-direction: column;
       }
 
       @media (max-width: 860px) {
@@ -1196,10 +889,7 @@
       const r = hostEl.getBoundingClientRect();
       const nw = Math.max(320, Math.round(r.width));
       const nh = Math.max(320, Math.round(r.height));
-      if (nw !== w || nh !== h) {
-        w = nw; h = nh;
-        canvasApi.resize(w, h);
-      }
+      if (nw !== w || nh !== h) { w = nw; h = nh; canvasApi.resize(w, h); }
     };
     if (typeof ResizeObserver === 'function') {
       resizeObs = new ResizeObserver(handleResize);
@@ -1232,17 +922,12 @@
           y: h * (0.72 + Math.random() * 0.16),
           vx: -18 - Math.random() * 28,
           vy: -22 - Math.random() * 34,
-          ax: -4,
-          ay: -5,
+          ax: -4, ay: -5,
           life: 2.2 + Math.random() * 1.8,
-          size: 1.4 + Math.random() * 2.1,
-          endSize: 0.2,
-          alpha: 0.9,
-          endAlpha: 0,
+          size: 1.4 + Math.random() * 2.1, endSize: 0.2,
+          alpha: 0.9, endAlpha: 0,
           color: Math.random() < 0.65 ? '#fbbf24' : '#f97316',
-          shape: 'circle',
-          additive: true,
-          trail: true
+          shape: 'circle', additive: true, trail: true
         });
       }
       emberSys.update(dt);
@@ -1269,9 +954,7 @@
         const st = stars[i];
         const a = 0.28 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1 + st.phase));
         g.fillStyle = `rgba(241, 245, 249, ${a.toFixed(2)})`;
-        g.beginPath();
-        g.arc(st.x * w - curPx * 4, st.y * h - curPy * 2, st.r, 0, Math.PI * 2);
-        g.fill();
+        g.beginPath(); g.arc(st.x * w - curPx * 4, st.y * h - curPy * 2, st.r, 0, Math.PI * 2); g.fill();
       }
 
       const moonX = w * 0.80 - curPx * 6;
@@ -1281,19 +964,12 @@
       moonHalo.addColorStop(0.35, 'rgba(186, 230, 253, 0.14)');
       moonHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
       g.fillStyle = moonHalo;
-      g.beginPath();
-      g.arc(moonX, moonY, 92, 0, Math.PI * 2);
-      g.fill();
+      g.beginPath(); g.arc(moonX, moonY, 92, 0, Math.PI * 2); g.fill();
 
       g.fillStyle = '#fef3c7';
-      g.beginPath();
-      g.arc(moonX, moonY, 21, 0, Math.PI * 2);
-      g.fill();
+      g.beginPath(); g.arc(moonX, moonY, 21, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'rgba(203, 213, 225, 0.25)';
-      g.beginPath();
-      g.arc(moonX - 5, moonY - 3, 5, 0, Math.PI * 2);
-      g.arc(moonX + 6, moonY + 5, 3.5, 0, Math.PI * 2);
-      g.fill();
+      g.beginPath(); g.arc(moonX - 5, moonY - 3, 5, 0, Math.PI * 2); g.arc(moonX + 6, moonY + 5, 3.5, 0, Math.PI * 2); g.fill();
 
       for (let i = 0; i < clouds.length; i++) {
         const c = clouds[i];
@@ -1311,12 +987,8 @@
       g.beginPath();
       g.moveTo(-40, h);
       const ptsFar = [[0, 0.64], [0.16, 0.50], [0.30, 0.58], [0.48, 0.43], [0.64, 0.54], [0.80, 0.45], [1.05, 0.57]];
-      for (let i = 0; i < ptsFar.length; i++) {
-        g.lineTo(ptsFar[i][0] * w + pxFar, ptsFar[i][1] * h - curPy * 4);
-      }
-      g.lineTo(w + 40, h);
-      g.closePath();
-      g.fill();
+      for (let i = 0; i < ptsFar.length; i++) g.lineTo(ptsFar[i][0] * w + pxFar, ptsFar[i][1] * h - curPy * 4);
+      g.lineTo(w + 40, h); g.closePath(); g.fill();
 
       const pxMid = -curPx * 15;
       const midBaseY = h * 0.77 - curPy * 6;
@@ -1325,9 +997,7 @@
       g.moveTo(-40, h);
       g.quadraticCurveTo(w * 0.35 + pxMid, midBaseY - 38, w * 0.68 + pxMid, midBaseY - 12);
       g.quadraticCurveTo(w * 0.88 + pxMid, midBaseY - 26, w + 40, midBaseY);
-      g.lineTo(w + 40, h);
-      g.closePath();
-      g.fill();
+      g.lineTo(w + 40, h); g.closePath(); g.fill();
 
       for (let t = 0; t < 18; t++) {
         const tx = (t / 17) * (w + 60) - 30 + pxMid;
@@ -1349,10 +1019,7 @@
       g.moveTo(-40, h);
       g.lineTo(-40, ridgeY + 42);
       g.quadraticCurveTo(castleLeft - 70, ridgeY + 34, castleLeft - 14, ridgeY);
-      g.lineTo(w + 40, ridgeY);
-      g.lineTo(w + 40, h);
-      g.closePath();
-      g.fill();
+      g.lineTo(w + 40, ridgeY); g.lineTo(w + 40, h); g.closePath(); g.fill();
 
       g.fillStyle = '#14532d';
       g.fillRect(castleLeft - 14, ridgeY, w - castleLeft + 54, 6);
@@ -1370,15 +1037,9 @@
       const patrolX = castleLeft + s * 6.5 + Math.sin(time * 0.55) * (s * 2.2);
       g.fillStyle = '#090d16';
       g.fillRect(patrolX - 4, ridgeY - 14, 8, 14);
-      g.beginPath();
-      g.arc(patrolX, ridgeY - 18, 4, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = '#cbd5e1';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(patrolX + 5, ridgeY - 2);
-      g.lineTo(patrolX + 5, ridgeY - 27);
-      g.stroke();
+      g.beginPath(); g.arc(patrolX, ridgeY - 18, 4, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#cbd5e1'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(patrolX + 5, ridgeY - 2); g.lineTo(patrolX + 5, ridgeY - 27); g.stroke();
 
       const flick = 0.9 + Math.sin(time * 10) * 0.1;
       const torches = [
@@ -1396,9 +1057,7 @@
         lg.addColorStop(0.4, 'rgba(249, 115, 22, 0.16)');
         lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
         g.fillStyle = lg;
-        g.beginPath();
-        g.arc(tx, ty, r, 0, Math.PI * 2);
-        g.fill();
+        g.beginPath(); g.arc(tx, ty, r, 0, Math.PI * 2); g.fill();
       }
       g.restore();
 
@@ -1441,6 +1100,7 @@
     fileInput.style.display = 'none';
     shell.appendChild(fileInput);
 
+    // Wszystkie zmienne stanu i referencje DOM zadeklarowane NA GÓRZE (zero błędów TDZ!)
     let destroyed = false;
     let screen = 'menu';
     let activeDrawer = null;
@@ -1449,7 +1109,43 @@
     let session = null;
     let modalOpen = false;
 
-    // Adaptacyjna muzyka średniowieczna + synchronizacja z głośnością całej gry
+    let menuBackdrop = null;
+    let menuStageEl = null;
+    let canvasApi = null;
+    let camera = null;
+    let particles = null;
+    let lighting = null;
+    let loop = null;
+    let resizeObs = null;
+
+    let topBarEl = null;
+    let dockEl = null;
+    let guideEl = null;
+    let inspectorEl = null;
+    let cmdBannerEl = null;
+    let modalEl = null;
+    let inspRenderKey = '';
+
+    let elapsedTime = 0;
+    let hudAcc = 0;
+    let prevWavePhase = 'prep';
+    const keysDown = new Set();
+    const pointer = {
+      inside: false,
+      worldX: 0,
+      worldY: 0,
+      panning: false,
+      panStartX: 0,
+      panStartY: 0,
+      panX: 0,
+      panY: 0,
+      panMoved: false,
+      digDragging: false,
+      digStartX: 0,
+      digStartY: 0
+    };
+
+    // Adaptacyjna muzyka średniowieczna + spięcie z głośnością całej gry
     const music = createMusicEngine(() => (ctx.sound ? ctx.sound.isEnabled() : true));
     music.setVolume(settings.masterVolume);
     music.setEnabled(settings.musicEnabled);
@@ -1474,42 +1170,9 @@
     }
     applyMasterAudio(settings.masterVolume, settings.musicEnabled);
 
-    // Odblokowanie Web Audio API przy pierwszej interakcji użytkownika w obrębie gry
     const unlockAudioOnce = () => { music.unlock(); };
     ctx.on(shell, 'pointerdown', unlockAudioOnce);
     ctx.on(document, 'keydown', unlockAudioOnce);
-
-    // Zasoby menu i rozgrywki
-    let menuBackdrop = null;
-    let menuStageEl = null;
-    let canvasApi = null;
-    let camera = null;
-    let particles = null;
-    let lighting = null;
-    let loop = null;
-    let resizeObs = null;
-
-    let topBarEl = null;
-    let dockEl = null;
-    let guideEl = null;
-    let inspectorEl = null;
-    let modalEl = null;
-
-    let elapsedTime = 0;
-    let hudAcc = 0;
-    let prevWavePhase = 'prep';
-    const keysDown = new Set();
-    const pointer = {
-      inside: false,
-      worldX: 0,
-      worldY: 0,
-      panning: false,
-      panX: 0,
-      panY: 0,
-      digDragging: false,
-      digStartX: 0,
-      digStartY: 0
-    };
 
     function playSfx(method, arg) {
       const s = ctx.sound;
@@ -1525,11 +1188,27 @@
       const parts = [];
       for (let i = 0; i < order.length; i++) {
         const k = order[i];
-        if (cost[k] > 0) {
-          parts.push(`<span title="${names[k]}">${gfx.renderIconSvg(k, 13)}${cost[k]}</span>`);
-        }
+        if (cost[k] > 0) parts.push(`<span title="${names[k]}">${gfx.renderIconSvg(k, 13)}${cost[k]}</span>`);
       }
       return parts.join('');
+    }
+
+    function costInlineText(cost) {
+      if (!cost) return 'Darmowe';
+      const labels = { gold: 'Zł.', wood: 'Dr.', stone: 'Kam.', iron: 'Żel.', food: 'Żyw.' };
+      const parts = [];
+      for (const k of ['gold', 'wood', 'stone', 'iron', 'food']) {
+        if (cost[k] > 0) parts.push(`${cost[k]} ${labels[k]}`);
+      }
+      return parts.join(' · ') || 'Darmowe';
+    }
+
+    function canAffordQuick(res, cost) {
+      if (!cost) return true;
+      for (const k in cost) {
+        if ((res[k] || 0) < cost[k]) return false;
+      }
+      return true;
     }
 
     function importJsonFile(file) {
@@ -1580,8 +1259,10 @@
       dockEl = null;
       guideEl = null;
       inspectorEl = null;
+      cmdBannerEl = null;
       modalEl = null;
       modalOpen = false;
+      inspRenderKey = '';
       keysDown.clear();
     }
 
@@ -1749,9 +1430,11 @@
               ${buildSettingsRowsHtml()}
               <div class="kol-sec-label">Sterowanie</div>
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
-                <span><strong>WASD / Strzałki / Prawy przycisk myszy:</strong> przesuwanie kamery</span>
+                <span><strong>WASD / Strzałki / Przytrzymany PPM:</strong> przesuwanie kamery</span>
                 <span><strong>Kółko myszy:</strong> przybliżenie i oddalenie widoku</span>
-                <span><strong>Klawisze 1–5:</strong> szybki wybór narzędzia · <strong>R:</strong> obrót schodów i kolców</span>
+                <span><strong>Kliknięcie na postać / wroga / pojazd:</strong> graficzny Inspektor + rozkazy</span>
+                <span><strong>Krótki PPM (gdy zaznaczona jednostka):</strong> szybki rozkaz „Idź tu”</span>
+                <span><strong>Klawisze 1–5:</strong> wybór narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
               </div>
             </div>
             <div class="kol-drawer-foot">
@@ -1857,8 +1540,8 @@
           </nav>
 
           <div class="kol-title-foot">
-            <span>Silnik <strong>GameEngine v2.0</strong> · Pathfinding A* · Muzyka adaptacyjna</span>
-            <span>Wersja 3.0 · Drobna siatka 24px · Wielkie mapy</span>
+            <span>Silnik <strong>GameEngine v2.0</strong> · 9 klas wrogów · Adaptacyjne AI</span>
+            <span>Wersja 4.0 · Rozkazy RTS · Samowykopywanie górników</span>
           </div>
         </div>
 
@@ -1866,9 +1549,7 @@
       `;
 
       const seedInput = menuStageEl.querySelector('#kolGenSeed');
-      if (seedInput) {
-        seedInput.addEventListener('input', (e) => { genConfig.seed = e.target.value; });
-      }
+      if (seedInput) seedInput.addEventListener('input', (e) => { genConfig.seed = e.target.value; });
       const waterChk = menuStageEl.querySelector('#kolGenWater');
       if (waterChk) {
         waterChk.addEventListener('change', (e) => {
@@ -1922,40 +1603,19 @@
           return;
         }
         const sizeBtn = e.target.closest('[data-gen-size]');
-        if (sizeBtn) {
-          genConfig.mapSize = sizeBtn.dataset.genSize;
-          playSfx('playClick');
-          updateMenuStageDom();
-          return;
-        }
+        if (sizeBtn) { genConfig.mapSize = sizeBtn.dataset.genSize; playSfx('playClick'); updateMenuStageDom(); return; }
         const presetBtn = e.target.closest('[data-gen-preset]');
-        if (presetBtn) {
-          genConfig.presetId = presetBtn.dataset.genPreset;
-          playSfx('playClick');
-          updateMenuStageDom();
-          return;
-        }
+        if (presetBtn) { genConfig.presetId = presetBtn.dataset.genPreset; playSfx('playClick'); updateMenuStageDom(); return; }
         const diffBtn = e.target.closest('[data-gen-diff]');
-        if (diffBtn) {
-          genConfig.difficulty = diffBtn.dataset.genDiff;
-          playSfx('playClick');
-          updateMenuStageDom();
-          return;
-        }
+        if (diffBtn) { genConfig.difficulty = diffBtn.dataset.genDiff; playSfx('playClick'); updateMenuStageDom(); return; }
         const tempoBtn = e.target.closest('[data-gen-tempo]');
-        if (tempoBtn) {
-          genConfig.waveTempo = tempoBtn.dataset.genTempo;
-          playSfx('playClick');
-          updateMenuStageDom();
-          return;
-        }
+        if (tempoBtn) { genConfig.waveTempo = tempoBtn.dataset.genTempo; playSfx('playClick'); updateMenuStageDom(); return; }
+
         const actBtn = e.target.closest('[data-menu-act]');
         if (!actBtn) return;
         const act = actBtn.dataset.menuAct;
         if (act === 'close-drawer') {
-          activeDrawer = null;
-          playSfx('playClick');
-          updateMenuStageDom();
+          activeDrawer = null; playSfx('playClick'); updateMenuStageDom();
         } else if (act === 'rand-seed') {
           genConfig.seed = sil.randomSeedText();
           const inp = menuStageEl.querySelector('#kolGenSeed');
@@ -1969,13 +1629,8 @@
           startGameplay(fresh);
         } else if (act === 'continue') {
           const res = sil.loadAutosave();
-          if (res.ok && res.session) {
-            playSfx('playStart');
-            startGameplay(res.session);
-          } else {
-            playSfx('playError');
-            ctx.toast(res.reason || 'Nie udało się wznowić zapisu.', 'warn');
-          }
+          if (res.ok && res.session) { playSfx('playStart'); startGameplay(res.session); }
+          else { playSfx('playError'); ctx.toast(res.reason || 'Nie udało się wznowić zapisu.', 'warn'); }
         } else if (act === 'import') {
           fileInput.click();
         }
@@ -1993,6 +1648,7 @@
       prevWavePhase = session.defense.phase;
       elapsedTime = 0;
       hudAcc = 0;
+      inspRenderKey = '';
 
       music.unlock();
       music.setMode(session.defense.phase === 'active' ? 'combat' : 'peace');
@@ -2013,12 +1669,7 @@
       const initW = Math.max(480, Math.round(rect.width || 920));
       const initH = Math.max(420, Math.round(rect.height || 620));
 
-      canvasApi = ctx.canvas.create(canvasHost, {
-        width: initW,
-        height: initH,
-        radius: '0px',
-        alpha: false
-      });
+      canvasApi = ctx.canvas.create(canvasHost, { width: initW, height: initH, radius: '0px', alpha: false });
 
       const worldW = session.world.width * ts;
       const worldH = session.world.height * ts;
@@ -2033,7 +1684,7 @@
         bounds: { minX: 0, minY: 0, maxX: worldW, maxY: worldH }
       });
 
-      particles = ctx.particles.create({ max: 360 });
+      particles = ctx.particles.create({ max: 400 });
       lighting = ctx.lighting.create({ width: initW, height: initH, scale: 0.5 });
 
       const handleResize = () => {
@@ -2080,13 +1731,17 @@
       `;
       shell.appendChild(topBarEl);
 
+      cmdBannerEl = document.createElement('div');
+      cmdBannerEl.className = 'kol-cmd-banner';
+      cmdBannerEl.textContent = 'Kliknij miejsce na mapie, dokąd ma pójść postać (Esc lub PPM anuluje)';
+      shell.appendChild(cmdBannerEl);
+
       guideEl = document.createElement('aside');
       guideEl.className = 'kol-quest-box';
       shell.appendChild(guideEl);
 
       inspectorEl = document.createElement('aside');
       inspectorEl.className = 'kol-inspector';
-      inspectorEl.style.display = 'none';
       shell.appendChild(inspectorEl);
 
       const camPad = document.createElement('div');
@@ -2112,6 +1767,7 @@
       updateTopBarValues();
       renderDock();
       updateGuideVisibility();
+      syncInspector(true);
 
       loop = ctx.loop.create((dt) => {
         if (destroyed || screen !== 'play' || !session) return;
@@ -2134,6 +1790,7 @@
               music.setMode('peace');
             }
             renderDock();
+            syncInspector(true);
           }
 
           hudAcc += dt;
@@ -2142,7 +1799,7 @@
             updateTopBarValues();
             updateDockAffordability();
             updateGuideVisibility();
-            if (session.selectedUnitId || session.selectedStructId) renderInspector();
+            syncInspector(false);
           }
 
           if (session.sessionStats.autosaveAccSec >= 45 && session.defense.phase === 'prep') {
@@ -2194,11 +1851,11 @@
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 14, `+${e.reward} Złota`, { color: '#fde047', size: 13 });
         }
       },
-      onStructHit(st, rawDmg, isRam) {
+      onStructHit(st, rawDmg, isVehicle) {
         const wx = (st.x + st.w * 0.5) * ts;
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
-        if (particles) particles.burst(wx, wy, { count: isRam ? 12 : 5, colors: ['#94a3b8', '#d97706'], gravity: 260 });
-        if (isRam && camera) camera.addTrauma(0.28);
+        if (particles) particles.burst(wx, wy, { count: isVehicle ? 12 : 5, colors: ['#94a3b8', '#d97706'], gravity: 260 });
+        if (isVehicle && camera) camera.addTrauma(0.28);
       },
       onStructDestroyed(st) {
         const wx = (st.x + st.w * 0.5) * ts;
@@ -2217,6 +1874,16 @@
           particles.burst(wx, wy, { count: 36, speedMin: 70, speedMax: 290, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 140 });
         }
       },
+      onBoulderImpact(x, y) {
+        const wx = x * ts;
+        const wy = y * ts;
+        playSfx('playWarn');
+        if (camera) camera.addTrauma(0.55);
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 8, endRadius: 68, color: '#f97316', life: 0.4 });
+          particles.burst(wx, wy, { count: 26, speedMin: 60, speedMax: 230, colors: ['#fef08a', '#f97316', '#64748b'], gravity: 220 });
+        }
+      },
       onThroneHit(dmg) {
         if (camera) camera.addTrauma(0.35);
         const wx = (session.world.kingX + 0.5) * ts;
@@ -2226,11 +1893,11 @@
       onWaveStart(num, profileName) {
         music.setMode('combat');
         playSfx('playWarn');
-        ctx.toast(`Fala ${num}: ${profileName}!`, 'warn');
+        ctx.toast(`Fala ${num}: ${profileName}! Kliknij dowolnego wroga lub pojazd, aby zobaczyć opis.`, 'warn');
         updateTopBarValues();
         renderDock();
       },
-      onWaveWon(clearedNum, bonusGold) {
+      onWaveWon(clearedNum, bonusGold, adaptationNote) {
         music.setMode('peace');
         playSfx('playWin');
         ctx.fx.confetti({ count: 55 });
@@ -2246,6 +1913,9 @@
 
         sil.saveAutosave(session);
         ctx.toast(`Fala ${clearedNum} odparta! +${bonusGold} Złota${extraMsg}`, 'ok');
+        if (adaptationNote) {
+          ctx.setTimeout(() => { if (!destroyed && screen === 'play') ctx.toast(`Wywiad: ${adaptationNote}`, 'info'); }, 2200);
+        }
         updateTopBarValues();
         renderDock();
       },
@@ -2273,7 +1943,247 @@
     };
 
     // =======================================================================
-    // 8. AKTUALIZACJA HUD, DOKU RTS, INSPEKTORA I MODALU OPCJI
+    // 8. GRAFICZNY INSPEKTOR (POSTACIE, 9 TYPÓW WROGÓW/POJAZDÓW, BUDOWLE)
+    // =======================================================================
+    function statBarHtml(label, valText, pct, color, liveKey = '') {
+      const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
+      const fAttr = liveKey ? ` data-insp-f="${liveKey}"` : '';
+      return `
+        <div class="kol-sbar">
+          <div class="kol-sbar-top"><span>${esc(label)}</span><strong${vAttr}>${esc(valText)}</strong></div>
+          <div class="kol-sbar-track"><div class="kol-sbar-fill"${fAttr} style="width:${pct}%;background:${color};"></div></div>
+        </div>
+      `;
+    }
+
+    function clearSelection() {
+      if (!session) return;
+      session.selectedUnitId = null;
+      session.selectedEnemyId = null;
+      session.selectedStructId = null;
+      session.commandingMoveUnitId = null;
+      syncInspector(true);
+    }
+
+    function syncInspector(forceFull = false) {
+      if (!inspectorEl || !session) return;
+
+      if (cmdBannerEl) {
+        cmdBannerEl.style.display = session.commandingMoveUnitId ? 'block' : 'none';
+      }
+
+      const isWave = session.defense.phase === 'active';
+      const u = session.selectedUnitId ? session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0) : null;
+      const e = (!u && session.selectedEnemyId) ? session.defense.enemies.find((x) => x.id === session.selectedEnemyId && x.hp > 0) : null;
+      const st = (!u && !e && session.selectedStructId) ? session.world.structures.get(session.selectedStructId) : null;
+
+      if (!u && !e && !st) {
+        session.selectedUnitId = null;
+        session.selectedEnemyId = null;
+        session.selectedStructId = null;
+        session.commandingMoveUnitId = null;
+        inspRenderKey = '';
+        inspectorEl.style.display = 'none';
+        inspectorEl.classList.remove('is-enemy');
+        return;
+      }
+
+      inspectorEl.style.display = 'flex';
+      inspectorEl.classList.toggle('is-enemy', Boolean(e));
+
+      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO ---
+      if (e) {
+        const def = sil.ENEMY_MAP.get(e.kind) || sil.ENEMY_CATALOG[0];
+        const key = `e_${e.id}_${e.kind}_${e.troopsInside || 0}`;
+        if (forceFull || key !== inspRenderKey) {
+          inspRenderKey = key;
+          const portrait = gfx.getEnemyPortrait(e.kind);
+          const resistPct = Math.round((e.arrowResist || 0) * 100);
+          inspectorEl.innerHTML = `
+            <div class="kol-insp-head">
+              <div class="kol-insp-portrait"><img src="${portrait}" alt="" /></div>
+              <div class="kol-insp-title-box">
+                <span class="kol-insp-badge">${esc(def.categoryLabel)}</span>
+                <h4 class="kol-insp-name">${esc(def.name)}</h4>
+                <div class="kol-insp-sub" style="color:#fca5a5;">Nagroda za pokonanie: +${e.reward} Złota</div>
+              </div>
+              <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
+            </div>
+
+            <div class="kol-stat-bars">
+              ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(e.hp)} / ${e.maxHp}`, clampPct(e.hp, e.maxHp), '#ef4444', 'hp')}
+              ${statBarHtml('Siła ataku', `${e.dmg} (x${e.structMult.toFixed(1)} w mury)`, clampPct(e.dmg, 65), '#f97316')}
+              ${statBarHtml('Pancerz', `${e.armor}`, clampPct(e.armor, 12), '#94a3b8')}
+              ${statBarHtml('Prędkość marszu', `${e.speed.toFixed(1)}`, clampPct(e.speed, 5.0), '#38bdf8')}
+              ${statBarHtml('Zasięg ataku', e.range > 3 ? `${e.range.toFixed(1)} pól` : 'Walka wręcz', clampPct(e.range, 18), '#c084fc')}
+              ${resistPct > 0 ? statBarHtml('Odporność na strzały', `${resistPct}%`, resistPct, '#fbbf24') : ''}
+            </div>
+
+            ${e.troopsInside > 0 ? `<div class="kol-insp-sub" style="color:#fde68a;">Załoga w środku: ${e.troopsInside} szturmowców gotowych do desantu!</div>` : ''}
+            <div class="kol-insp-desc">
+              ${esc(def.desc)}
+              <div style="margin-top:4px;color:#fca5a5;"><strong>Zadanie wroga:</strong> ${esc(def.roleTip)}</div>
+            </div>
+            <div class="kol-insp-tip"><strong>Jak pokonać:</strong> ${esc(def.counterTip)}</div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="kol-btn kol-btn-xs" data-insp-act="focus-enemy">${gfx.renderIconSvg('eye', 13)} Śledź cel</button>
+            </div>
+          `;
+        } else {
+          // Aktualizacja na żywo bez niszczenia DOM
+          const hpV = inspectorEl.querySelector('[data-insp-v="hp"]');
+          const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
+          if (hpV) hpV.textContent = `${Math.ceil(e.hp)} / ${e.maxHp}`;
+          if (hpF) hpF.style.width = `${clampPct(e.hp, e.maxHp)}%`;
+        }
+        return;
+      }
+
+      // --- B. INSPEKCJA POSTACI GRACZA (Z ROZKAZAMI, AWANSEM I ZMIANĄ ROLI) ---
+      if (u) {
+        const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
+        const uStats = sil.getUnitEffectiveStats(u);
+        const upgCost = sil.getUnitUpgradeCost(u);
+        const isCmdMove = session.commandingMoveUnitId === u.id;
+        const key = `u_${u.id}_${u.role}_${u.level || 1}_${u.orderMode}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}`;
+
+        if (forceFull || key !== inspRenderKey) {
+          inspRenderKey = key;
+          const portrait = gfx.getUnitPortrait(u.role, u.level || 1);
+          const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc').map((x) =>
+            `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''}>${esc(x.name)}</option>`
+          ).join('');
+
+          inspectorEl.innerHTML = `
+            <div class="kol-insp-head">
+              <div class="kol-insp-portrait"><img src="${portrait}" alt="" /></div>
+              <div class="kol-insp-title-box">
+                <span class="kol-insp-badge">${esc(def.roleLabel)} · POZ. ${u.level || 1}</span>
+                <h4 class="kol-insp-name">${esc(u.name)} (${esc(def.name)})</h4>
+                <div class="kol-insp-sub" data-insp-state="1">${esc(u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy'))}</div>
+              </div>
+              <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
+            </div>
+
+            <div class="kol-stat-bars">
+              ${statBarHtml('Zdrowie (HP)', `${Math.ceil(u.hp)} / ${u.maxHp}`, clampPct(u.hp, u.maxHp), '#22c55e', 'hp')}
+              ${statBarHtml('Siła ataku', `${uStats.dmg}`, clampPct(uStats.dmg, 60), '#f97316')}
+              ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 12), '#94a3b8')}
+              ${statBarHtml('Prędkość', `${uStats.speed}`, clampPct(uStats.speed, 6.2), '#38bdf8')}
+              ${statBarHtml('Zasięg', uStats.range > 3 ? `${uStats.range} pól` : 'Walka wręcz', clampPct(uStats.range, 18), '#c084fc')}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#cbd5e1;">
+              <span>Pokonani wrogowie: <strong data-insp-kills="1" style="color:var(--kol-gold-hi);">${u.kills || 0}</strong></span>
+              ${u.contractSec > 0 ? `<span data-insp-contract="1" style="color:#fda4af;">Kontrakt: ${Math.ceil(u.contractSec)}s</span>` : `<span>Wydajność: <strong>${Math.round(uStats.workMult * 100)}%</strong></span>`}
+            </div>
+
+            <div class="kol-insp-desc">${esc(def.desc)}</div>
+
+            <div class="kol-sec-label">Rozkazy dla postaci</div>
+            <div class="kol-insp-orders">
+              <button type="button" class="kol-btn kol-btn-xs ${isCmdMove ? 'kol-btn-gold' : ''}" data-insp-act="cmd-move">${gfx.renderIconSvg('flag', 13)} ${isCmdMove ? 'Kliknij mapę...' : 'Idź tu'}</button>
+              <button type="button" class="kol-btn kol-btn-xs ${u.orderMode === 'hold' ? 'is-active' : ''}" data-insp-act="cmd-hold">${gfx.renderIconSvg('anchor', 13)} Broń pozycji</button>
+              <button type="button" class="kol-btn kol-btn-xs ${u.orderMode === 'retreat' ? 'is-active' : ''}" data-insp-act="cmd-retreat">${gfx.renderIconSvg('home', 13)} Do zamku</button>
+              <button type="button" class="kol-btn kol-btn-xs ${u.orderMode === 'auto' ? 'is-active' : ''}" data-insp-act="cmd-auto">${gfx.renderIconSvg('auto', 13)} Auto AI</button>
+            </div>
+
+            <div class="kol-insp-actions">
+              ${upgCost ? `
+                <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-unit" data-insp-upg-btn="1">
+                  ${gfx.renderIconSvg('upgrade', 13)} Awansuj na Poz. ${(u.level || 1) + 1} (${esc(costInlineText(upgCost))})
+                </button>
+              ` : (u.contractSec <= 0 ? `<div style="font-size:0.71rem;color:#6ee7b7;text-align:center;">Maksymalny poziom wyszkolenia (Poz. 5)</div>` : '')}
+
+              ${u.contractSec <= 0 ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:0.72rem;color:#94a3b8;">Profesja (15 Zł.):</span>
+                  <select class="kol-select" data-insp-role="1" ${isWave ? 'disabled title="Zmiana profesji dostępna w czasie pokoju"' : ''}>
+                    ${roleOptions}
+                  </select>
+                </div>
+              ` : ''}
+
+              <button type="button" class="kol-btn kol-btn-xs" data-insp-act="focus-unit">${gfx.renderIconSvg('eye', 13)} Wyśrodkuj kamerę</button>
+            </div>
+          `;
+        } else {
+          const hpV = inspectorEl.querySelector('[data-insp-v="hp"]');
+          const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
+          const stEl = inspectorEl.querySelector('[data-insp-state]');
+          const kEl = inspectorEl.querySelector('[data-insp-kills]');
+          const cEl = inspectorEl.querySelector('[data-insp-contract]');
+          const upgBtn = inspectorEl.querySelector('[data-insp-upg-btn]');
+          if (hpV) hpV.textContent = `${Math.ceil(u.hp)} / ${u.maxHp}`;
+          if (hpF) hpF.style.width = `${clampPct(u.hp, u.maxHp)}%`;
+          if (stEl) stEl.textContent = u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy');
+          if (kEl) kEl.textContent = String(u.kills || 0);
+          if (cEl && u.contractSec > 0) cEl.textContent = `Kontrakt: ${Math.ceil(u.contractSec)}s`;
+          if (upgBtn && upgCost) upgBtn.disabled = !canAffordQuick(session.resources, upgCost);
+        }
+        return;
+      }
+
+      // --- C. INSPEKCJA BUDOWLI (Z ULEPSZENIAMI, STATYSTYKAMI I AKCJAMI) ---
+      if (st) {
+        const bDef = sil.BLOCK_MAP.get(st.defId) || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
+        const upgCost = sil.getStructureUpgradeCost(st);
+        const key = `s_${st.uid}_${st.level || 1}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
+        if (forceFull || key !== inspRenderKey) {
+          inspRenderKey = key;
+          const thumb = gfx.getStructureThumbnail(st.defId, st.w, st.h, st.dir);
+          const lvl = st.level || 1;
+          const towerDmg = bDef.isTower ? Math.round(bDef.damage * (1 + (lvl - 1) * 0.28)) : 0;
+          const towerRng = bDef.isTower ? (bDef.range + (lvl - 1) * 1.5).toFixed(1) : 0;
+
+          inspectorEl.innerHTML = `
+            <div class="kol-insp-head">
+              <div class="kol-insp-portrait"><img src="${thumb}" alt="" /></div>
+              <div class="kol-insp-title-box">
+                <span class="kol-insp-badge">${esc(bDef.roleLabel || 'Konstrukcja')} · POZ. ${lvl}/${bDef.maxLevel || 1}</span>
+                <h4 class="kol-insp-name">${esc(bDef.name)}</h4>
+                <div class="kol-insp-sub" style="color:#cbd5e1;">Rozmiar: ${st.w}×${st.h} pola</div>
+              </div>
+              <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
+            </div>
+
+            <div class="kol-stat-bars">
+              ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(st.hp)} / ${st.maxHp}`, clampPct(st.hp, st.maxHp), '#22c55e', 'hp')}
+              ${statBarHtml('Pancerz', `${bDef.armor || 0}`, clampPct(bDef.armor || 0, 12), '#94a3b8')}
+              ${bDef.isTower ? statBarHtml('Obrażenia wieży', `${towerDmg}`, clampPct(towerDmg, 55), '#f97316') : ''}
+              ${bDef.isTower ? statBarHtml('Zasięg ostrzału', `${towerRng} pól`, clampPct(Number(towerRng), 22), '#c084fc') : ''}
+              ${bDef.beds ? statBarHtml('Miejsca (Łóżka)', `${bDef.beds + (lvl - 1) * 2}`, clampPct(bDef.beds + (lvl - 1) * 2, 10), '#38bdf8') : ''}
+            </div>
+
+            <div class="kol-insp-desc">${esc(bDef.desc)}</div>
+            ${bDef.tip ? `<div class="kol-insp-tip"><strong>Wskazówka:</strong> ${esc(bDef.tip)}</div>` : ''}
+
+            <div class="kol-insp-actions">
+              ${upgCost && !isWave ? `
+                <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">
+                  ${gfx.renderIconSvg('upgrade', 13)} Ulepsz na Poz. ${lvl + 1} (${esc(costInlineText(upgCost))})
+                </button>
+              ` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
+                ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">${gfx.renderIconSvg('rotate', 13)} Obróć</button>` : ''}
+                ${!isWave ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">${gfx.renderIconSvg('trash', 13)} Rozbierz (+65%)</button>` : ''}
+              </div>
+            </div>
+          `;
+        } else {
+          const hpV = inspectorEl.querySelector('[data-insp-v="hp"]');
+          const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
+          const upgBtn = inspectorEl.querySelector('[data-insp-upg-btn]');
+          if (hpV) hpV.textContent = `${Math.ceil(st.hp)} / ${st.maxHp}`;
+          if (hpF) hpF.style.width = `${clampPct(st.hp, st.maxHp)}%`;
+          if (upgBtn && upgCost) upgBtn.disabled = !canAffordQuick(session.resources, upgCost);
+        }
+      }
+    }
+
+    // =======================================================================
+    // 9. AKTUALIZACJA HUD, DOKU RTS I MODALU OPCJI
     // =======================================================================
     function updateTopBarValues() {
       if (!topBarEl || !session) return;
@@ -2282,10 +2192,7 @@
       const def = session.defense;
       const isWave = def.phase === 'active';
 
-      const setV = (k, val) => {
-        const el = topBarEl.querySelector(`[data-v="${k}"]`);
-        if (el) el.textContent = String(val);
-      };
+      const setV = (k, val) => { const el = topBarEl.querySelector(`[data-v="${k}"]`); if (el) el.textContent = String(val); };
       const setR = (k, val) => {
         const el = topBarEl.querySelector(`[data-r="${k}"]`);
         if (!el) return;
@@ -2299,11 +2206,7 @@
       setV('stone', Math.floor(res.stone));
       setV('iron', Math.floor(res.iron));
       setV('food', Math.floor(res.food));
-      setR('gold', rates.gold);
-      setR('wood', rates.wood);
-      setR('stone', rates.stone);
-      setR('iron', rates.iron);
-      setR('food', rates.food);
+      setR('gold', rates.gold); setR('wood', rates.wood); setR('stone', rates.stone); setR('iron', rates.iron); setR('food', rates.food);
 
       const foodWrap = topBarEl.querySelector('[data-wrap="food"]');
       if (foodWrap) foodWrap.classList.toggle('is-low', res.food < 20);
@@ -2371,10 +2274,7 @@
       `;
       const closeBtn = guideEl.querySelector('[data-guide-close]');
       if (closeBtn) {
-        closeBtn.addEventListener('click', () => {
-          session.guide.dismissed = true;
-          updateGuideVisibility();
-        });
+        closeBtn.addEventListener('click', () => { session.guide.dismissed = true; updateGuideVisibility(); });
       }
     }
 
@@ -2435,9 +2335,10 @@
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
           const isMerc = u.group === 'merc';
+          const port = gfx.getUnitPortrait(u.id, 1);
           return `
             <button type="button" class="kol-slot" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" style="${isMerc ? 'border-color:rgba(244,63,94,0.45);' : ''}">
-              <div class="kol-slot-thumb">${gfx.renderIconSvg(isMerc ? 'sword' : (u.group === 'army' ? 'shield' : 'people'), 20)}</div>
+              <div class="kol-slot-thumb"><img src="${port}" alt="" /></div>
               <div class="kol-slot-info">
                 <div class="kol-slot-name">${esc(u.name)}</div>
                 <div class="kol-slot-cost">${costHtml(u.cost)}</div>
@@ -2445,13 +2346,15 @@
             </button>
           `;
         }).join('')}</div>`;
+        const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
         defaultHint = isWave
-          ? 'Podczas fali możesz wzywać Najemników na 60-sekundowe wsparcie.'
-          : 'Łucznicy sami wchodzą po schodach na mury, a górnicy schodzą po szybach kopać rudy.';
+          ? 'Kliknij dowolnego wroga lub pojazd oblężniczy, aby podejrzeć statystyki i kontrę. Najemnicy wchodzą natychmiast!'
+          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Kliknij dowolnego człowieka na mapie, aby wydać mu rozkaz lub go ulepszyć.');
       } else if (tool === 'dig') {
-        defaultHint = 'Przeciągnij lewym przyciskiem prostokąt na ziemi lub skale — górnicy sami zejdą i wykopią tunel.';
+        defaultHint = 'Przeciągnij LPM prostokąt na ziemi lub skale — górnicy sami zejdą, wykopią rudy i zasypią wyjście po zakończeniu pracy.';
       } else if (tool === 'inspect') {
-        defaultHint = 'Kliknij mieszkańca, żołnierza albo budowlę na mapie, aby podejrzeć stan AI, HP lub otworzyć bramę.';
+        const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
+        defaultHint = `Kliknij dowolną postać, wroga, pojazd oblężniczy lub budowlę. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
         defaultHint = 'Kliknij budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
       }
@@ -2479,60 +2382,6 @@
       });
     }
 
-    function canAffordQuick(res, cost) {
-      if (!cost) return true;
-      for (const k in cost) {
-        if ((res[k] || 0) < cost[k]) return false;
-      }
-      return true;
-    }
-
-    function renderInspector() {
-      if (!inspectorEl || !session) return;
-      const u = session.selectedUnitId ? session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0) : null;
-      const st = session.selectedStructId ? session.world.structures.get(session.selectedStructId) : null;
-
-      if (!u && !st) {
-        inspectorEl.style.display = 'none';
-        return;
-      }
-
-      inspectorEl.style.display = 'flex';
-      if (u) {
-        const uDef = sil.UNIT_MAP.get(u.role) || { name: u.role, dmg: 10 };
-        inspectorEl.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:0.86rem;color:var(--kol-gold-hi);">${esc(u.name)} · ${esc(uDef.name)}</strong>
-            <button type="button" class="kol-x-btn" data-insp-act="close">×</button>
-          </div>
-          <div style="font-size:0.76rem;color:#cbd5e1;">
-            HP: <strong>${Math.ceil(u.hp)}/${u.maxHp}</strong> · Atak: <strong>${uDef.dmg}</strong> · Zabici: <strong>${u.kills || 0}</strong>
-          </div>
-          <div style="font-size:0.75rem;color:#7dd3fc;">AI: <strong>${esc(u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy'))}</strong></div>
-          ${u.contractSec > 0 ? `<div style="font-size:0.74rem;color:#fda4af;">Kontrakt: ${Math.ceil(u.contractSec)}s</div>` : ''}
-          <div><button type="button" class="kol-btn kol-btn-sm" data-insp-act="focus-unit">Śledź na mapie</button></div>
-        `;
-      } else if (st) {
-        const bDef = sil.BLOCK_MAP.get(st.defId) || { name: st.defId, desc: '' };
-        const isWave = session.defense.phase === 'active';
-        inspectorEl.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:0.86rem;color:var(--kol-gold-hi);">${esc(bDef.name)}</strong>
-            <button type="button" class="kol-x-btn" data-insp-act="close">×</button>
-          </div>
-          <div style="font-size:0.76rem;color:#cbd5e1;">
-            Wytrzymałość: <strong>${Math.ceil(st.hp)}/${st.maxHp}</strong> · Pancerz: <strong>${bDef.armor || 0}</strong>
-          </div>
-          <div style="font-size:0.73rem;color:#94a3b8;line-height:1.38;">${esc(bDef.desc)}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-sm" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
-            ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-sm" data-insp-act="rotate-struct">Obróć</button>` : ''}
-            ${!isWave ? `<button type="button" class="kol-btn kol-btn-sm kol-btn-red" data-insp-act="salvage-struct">Rozbierz</button>` : ''}
-          </div>
-        `;
-      }
-    }
-
     function openInGameModal() {
       if (modalEl) return;
       modalOpen = true;
@@ -2544,9 +2393,7 @@
             <h3 class="kol-drawer-title">Opcje kampanii i audio</h3>
             <button type="button" class="kol-x-btn" data-mod-act="close" title="Wznów">×</button>
           </div>
-          <div class="kol-drawer-body">
-            ${buildSettingsRowsHtml()}
-          </div>
+          <div class="kol-drawer-body">${buildSettingsRowsHtml()}</div>
           <div class="kol-drawer-foot" style="flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="kol-btn kol-btn-sm" data-mod-act="export">${gfx.renderIconSvg('save', 14)} Zapisz .json</button>
@@ -2570,12 +2417,9 @@
           const r = sil.exportSaveFile(session);
           ctx.toast(r.ok ? `Zapisano: ${r.filename}` : r.reason, r.ok ? 'ok' : 'error');
         } else if (act === 'import') {
-          closeInGameModal();
-          fileInput.click();
+          closeInGameModal(); fileInput.click();
         } else if (act === 'main-menu') {
-          sil.saveAutosave(session);
-          closeInGameModal();
-          openMainMenu(null);
+          sil.saveAutosave(session); closeInGameModal(); openMainMenu(null);
         }
       });
     }
@@ -2586,7 +2430,7 @@
     }
 
     // =======================================================================
-    // 9. ZDARZENIA HUD, KAMERY, MYSZY I KLAWIATURY
+    // 10. ZDARZENIA HUD, INSPEKTORA, KAMERY, MYSZY I KLAWIATURY
     // =======================================================================
     function bindTopBarEvents(el) {
       el.addEventListener('click', (e) => {
@@ -2596,33 +2440,16 @@
 
         if (act === 'call-wave') {
           const r = sil.startWaveNow(session, simCallbacks);
-          if (!r.ok) {
-            playSfx('playError');
-            ctx.toast(r.reason, 'warn');
-          } else {
-            updateTopBarValues();
-            renderDock();
-          }
+          if (!r.ok) { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
+          else { updateTopBarValues(); renderDock(); }
         } else if (act === 'delay') {
           const r = sil.delayWave(session);
-          if (r.ok) {
-            playSfx('playClick');
-            ctx.toast(`Opóźniono falę o +${r.addedSec}s.`, 'info');
-            updateTopBarValues();
-          } else {
-            playSfx('playError');
-            ctx.toast(r.reason, 'warn');
-          }
+          if (r.ok) { playSfx('playClick'); ctx.toast(`Opóźniono falę o +${r.addedSec}s.`, 'info'); updateTopBarValues(); }
+          else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
         } else if (act === 'repair-all') {
           const r = sil.repairAllStructures(session);
-          if (r.ok) {
-            playSfx('playTile', 4);
-            ctx.toast(`Naprawiono ${r.repaired} uszkodzonych budowli.`, 'ok');
-            updateTopBarValues();
-          } else {
-            playSfx('playError');
-            ctx.toast(r.reason, 'warn');
-          }
+          if (r.ok) { playSfx('playTile', 4); ctx.toast(`Naprawiono ${r.repaired} uszkodzonych budowli.`, 'ok'); updateTopBarValues(); }
+          else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
         } else if (act === 'toggle-music') {
           const nextOn = !settings.musicEnabled;
           settings = sil.saveSettings({ musicEnabled: nextOn });
@@ -2634,8 +2461,7 @@
           playSfx(r.ok ? 'playClick' : 'playError');
           ctx.toast(r.ok ? `Zapisano: ${r.filename}` : r.reason, r.ok ? 'ok' : 'error');
         } else if (act === 'open-modal') {
-          playSfx('playClick');
-          openInGameModal();
+          playSfx('playClick'); openInGameModal();
         }
       });
     }
@@ -2671,22 +2497,20 @@
 
       el.addEventListener('click', (e) => {
         if (!session) return;
-
         const toolBtn = e.target.closest('[data-set-tool]');
         if (toolBtn) {
           session.tool = toolBtn.dataset.setTool;
+          session.commandingMoveUnitId = null;
           playSfx('playClick');
           renderDock();
+          syncInspector(true);
           return;
         }
         const catBtn = e.target.closest('[data-set-cat]');
         if (catBtn) {
           session.buildCat = catBtn.dataset.setCat;
           const first = sil.BLOCKS.find((b) => b.cat === session.buildCat && sil.isDlcUnlocked(session, b.dlcKey));
-          if (first) {
-            session.selectedBlockId = first.id;
-            session.selectedBlockDef = first;
-          }
+          if (first) { session.selectedBlockId = first.id; session.selectedBlockDef = first; }
           playSfx('playTabSwitch');
           renderDock();
           return;
@@ -2705,8 +2529,10 @@
             session.selectedBlockId = def.id;
             session.selectedBlockDef = def;
             session.tool = 'build';
+            session.commandingMoveUnitId = null;
             playSfx('playClick');
             renderDock();
+            syncInspector(true);
           }
           return;
         }
@@ -2731,26 +2557,91 @@
     }
 
     function bindInspectorEvents(el) {
+      el.addEventListener('change', (e) => {
+        if (!session) return;
+        const roleSel = e.target.closest('[data-insp-role]');
+        if (roleSel && session.selectedUnitId) {
+          const r = sil.changeUnitRole(session, session.selectedUnitId, roleSel.value);
+          if (r.ok) {
+            playSfx('playTile', 4);
+            ctx.toast(`Zmieniono profesję ${r.unit.name} na: ${r.roleName}`, 'ok');
+            updateTopBarValues();
+            syncInspector(true);
+          } else {
+            playSfx('playError');
+            ctx.toast(r.reason, 'warn');
+            syncInspector(true);
+          }
+        }
+      });
+
       el.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-insp-act]');
         if (!btn || !session) return;
         const act = btn.dataset.inspAct;
 
         if (act === 'close') {
-          session.selectedUnitId = null;
-          session.selectedStructId = null;
-          renderInspector();
+          clearSelection();
+          playSfx('playClick');
         } else if (act === 'focus-unit' && camera) {
           const u = session.units.find((x) => x.id === session.selectedUnitId);
           if (u) camera.setPosition(u.x * ts, u.y * ts);
+        } else if (act === 'focus-enemy' && camera) {
+          const en = session.defense.enemies.find((x) => x.id === session.selectedEnemyId);
+          if (en) camera.setPosition(en.x * ts, en.y * ts);
+        } else if (act === 'cmd-move' && session.selectedUnitId) {
+          session.commandingMoveUnitId = session.commandingMoveUnitId === session.selectedUnitId ? null : session.selectedUnitId;
+          playSfx('playClick');
+          syncInspector(true);
+        } else if (act === 'cmd-hold' && session.selectedUnitId) {
+          session.commandingMoveUnitId = null;
+          const r = sil.issueUnitOrder(session, session.selectedUnitId, 'hold');
+          playSfx(r.ok ? 'playClick' : 'playError');
+          if (r.ok) ctx.toast(r.msg, 'info');
+          syncInspector(true);
+        } else if (act === 'cmd-retreat' && session.selectedUnitId) {
+          session.commandingMoveUnitId = null;
+          const r = sil.issueUnitOrder(session, session.selectedUnitId, 'retreat');
+          playSfx(r.ok ? 'playClick' : 'playError');
+          if (r.ok) ctx.toast(r.msg, 'info');
+          syncInspector(true);
+        } else if (act === 'cmd-auto' && session.selectedUnitId) {
+          session.commandingMoveUnitId = null;
+          const r = sil.issueUnitOrder(session, session.selectedUnitId, 'auto');
+          playSfx(r.ok ? 'playClick' : 'playError');
+          if (r.ok) ctx.toast(r.msg, 'info');
+          syncInspector(true);
+        } else if (act === 'upgrade-unit' && session.selectedUnitId) {
+          const r = sil.upgradeUnit(session, session.selectedUnitId);
+          if (r.ok) {
+            playSfx('playWin');
+            if (particles) particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts, { count: 18, colors: ['#fef08a', '#38bdf8'] });
+            ctx.toast(`${r.unit.name} awansuje na Poziom ${r.level}!`, 'ok');
+            updateTopBarValues();
+            syncInspector(true);
+          } else {
+            playSfx('playError');
+            ctx.toast(r.reason, 'warn');
+          }
+        } else if (act === 'upgrade-struct' && session.selectedStructId) {
+          const r = sil.upgradeStructure(session, session.selectedStructId);
+          if (r.ok) {
+            playSfx('playTile', 5);
+            ctx.toast(`Ulepszono budowlę na Poziom ${r.level}!`, 'ok');
+            updateTopBarValues();
+            syncInspector(true);
+          } else {
+            playSfx('playError');
+            ctx.toast(r.reason, 'warn');
+          }
         } else if (act === 'toggle-gate') {
           const r = sil.toggleGateAt(session, session.selectedStructId);
-          if (r.ok) { playSfx('playClick'); renderInspector(); }
+          if (r.ok) { playSfx('playClick'); syncInspector(true); }
         } else if (act === 'rotate-struct') {
           const st = session.world.structures.get(session.selectedStructId);
           if (st) {
             const r = sil.rotateStructureAt(session, st.x, st.y);
-            if (r.ok) { playSfx('playClick'); renderInspector(); }
+            if (r.ok) { playSfx('playClick'); syncInspector(true); }
           }
         } else if (act === 'salvage-struct') {
           const st = session.world.structures.get(session.selectedStructId);
@@ -2760,11 +2651,73 @@
               playSfx('playTile', 1);
               ctx.toast('Rozebrano budowlę (+65% zwrotu).', 'info');
               updateTopBarValues();
-              renderInspector();
+              syncInspector(true);
             }
           }
         }
       });
+    }
+
+    function hitTestEnemy(wx, wy) {
+      if (!session || !session.defense) return null;
+      const list = session.defense.enemies;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (!e || e.hp <= 0) continue;
+        if (e.kind === 'siege_tower') {
+          if (Math.abs(wx - (e.x + 0.5)) < 1.35 && wy >= e.y - 2.9 && wy <= e.y + 1.2) return e;
+        } else if (e.kind === 'ram' || e.kind === 'catapult') {
+          if (Math.abs(wx - (e.x + 0.5)) < 1.45 && wy >= e.y - 1.6 && wy <= e.y + 1.15) return e;
+        } else if (e.kind === 'boss') {
+          if (Math.hypot(e.x + 0.5 - wx, e.y - 0.3 - wy) < 1.55) return e;
+        } else {
+          if (Math.hypot(e.x + 0.5 - wx, e.y + 0.1 - wy) < 1.25) return e;
+        }
+      }
+      return null;
+    }
+
+    function hitTestUnit(wx, wy) {
+      if (!session) return null;
+      for (let i = session.units.length - 1; i >= 0; i--) {
+        const u = session.units[i];
+        if (u && u.hp > 0 && Math.hypot(u.x + 0.5 - wx, u.y + 0.1 - wy) < 1.25) return u;
+      }
+      return null;
+    }
+
+    function inspectEntityAt(wx, wy, gx, gy) {
+      const en = hitTestEnemy(wx, wy);
+      if (en) {
+        session.selectedEnemyId = en.id;
+        session.selectedUnitId = null;
+        session.selectedStructId = null;
+        session.commandingMoveUnitId = null;
+        playSfx('playClick');
+        syncInspector(true);
+        return true;
+      }
+      const u = hitTestUnit(wx, wy);
+      if (u) {
+        session.selectedUnitId = u.id;
+        session.selectedEnemyId = null;
+        session.selectedStructId = null;
+        session.commandingMoveUnitId = null;
+        playSfx('playClick');
+        syncInspector(true);
+        return true;
+      }
+      const st = sil.getStructureAt(session.world, gx, gy);
+      if (st) {
+        session.selectedStructId = st.uid;
+        session.selectedUnitId = null;
+        session.selectedEnemyId = null;
+        session.commandingMoveUnitId = null;
+        playSfx('playClick');
+        syncInspector(true);
+        return true;
+      }
+      return false;
     }
 
     function updatePointerTile(canvas, e) {
@@ -2787,14 +2740,47 @@
 
         if (e.button === 2 || e.button === 1) {
           pointer.panning = true;
+          pointer.panStartX = e.clientX;
+          pointer.panStartY = e.clientY;
           pointer.panX = e.clientX;
           pointer.panY = e.clientY;
+          pointer.panMoved = false;
           return;
         }
         if (e.button !== 0) return;
 
         const gx = Math.floor(pointer.worldX);
         const gy = Math.floor(pointer.worldY);
+
+        // 1. Aktywny rozkaz "Idź tu" dla wybranej jednostki
+        if (session.commandingMoveUnitId) {
+          const r = sil.issueUnitOrder(session, session.commandingMoveUnitId, 'move', { x: gx, y: gy });
+          session.commandingMoveUnitId = null;
+          playSfx(r.ok ? 'playFlag' : 'playError', true);
+          if (r.msg) ctx.toast(r.msg, 'ok');
+          syncInspector(true);
+          return;
+        }
+
+        // 2. W trakcie fali lub w trybie Inspekcji / Ludzie -> kliknięcie bada dowolnego wroga, postać lub budowlę!
+        const isWave = session.defense.phase === 'active';
+        if (isWave || session.tool === 'inspect' || session.tool === 'units') {
+          if (!inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy)) {
+            clearSelection();
+          }
+          return;
+        }
+
+        // 3. Kliknięcie bezpośrednio na wroga/pojazd zawsze go podgląda (nawet z innego narzędzia)
+        const directEnemy = hitTestEnemy(pointer.worldX, pointer.worldY);
+        if (directEnemy) {
+          session.selectedEnemyId = directEnemy.id;
+          session.selectedUnitId = null;
+          session.selectedStructId = null;
+          playSfx('playClick');
+          syncInspector(true);
+          return;
+        }
 
         if (session.tool === 'build') {
           const r = sil.placeStructure(session, session.selectedBlockId, gx, gy, session.buildDir, {
@@ -2819,10 +2805,6 @@
         }
 
         if (session.tool === 'dig') {
-          if (session.defense.phase === 'active') {
-            ctx.toast('Kopanie jest wstrzymane podczas aktywnej fali.', 'warn');
-            return;
-          }
           pointer.digDragging = true;
           pointer.digStartX = gx;
           pointer.digStartY = gy;
@@ -2835,39 +2817,11 @@
             playSfx('playTile', 1);
             ctx.toast('Rozebrano budowlę (+65% surowców).', 'info');
             updateTopBarValues();
-            renderInspector();
+            syncInspector(true);
           } else {
             playSfx('playError');
             if (r.reason) ctx.toast(r.reason, 'warn');
           }
-          return;
-        }
-
-        let hitUnit = null;
-        for (let i = 0; i < session.units.length; i++) {
-          const u = session.units[i];
-          if (u.hp > 0 && Math.hypot(u.x + 0.5 - pointer.worldX, u.y + 0.2 - pointer.worldY) < 1.15) {
-            hitUnit = u;
-            break;
-          }
-        }
-        if (hitUnit) {
-          session.selectedUnitId = hitUnit.id;
-          session.selectedStructId = null;
-          playSfx('playClick');
-          renderInspector();
-          return;
-        }
-        const st = sil.getStructureAt(session.world, gx, gy);
-        if (st) {
-          session.selectedStructId = st.uid;
-          session.selectedUnitId = null;
-          playSfx('playClick');
-          renderInspector();
-        } else {
-          session.selectedUnitId = null;
-          session.selectedStructId = null;
-          renderInspector();
         }
       });
 
@@ -2875,6 +2829,9 @@
         if (!session) return;
         pointer.inside = true;
         if (pointer.panning && camera) {
+          if (Math.hypot(e.clientX - pointer.panStartX, e.clientY - pointer.panStartY) > 5) {
+            pointer.panMoved = true;
+          }
           const dx = (e.clientX - pointer.panX) / camera.zoom;
           const dy = (e.clientY - pointer.panY) / camera.zoom;
           camera.setPosition(camera.x - dx * settings.cameraSpeed, camera.y - dy * settings.cameraSpeed);
@@ -2884,7 +2841,25 @@
         updatePointerTile(canvas, e);
       });
 
-      const finishPointer = () => {
+      const finishPointer = (e) => {
+        if (pointer.panning && !pointer.panMoved && e && e.button === 2 && session) {
+          // Krótki prawy klik bez przesuwania kamery:
+          // - jeśli trwa tryb celowania "Idź tu" -> anuluj
+          // - jeśli zaznaczony jest Twój żołnierz/osadnik -> szybki rozkaz RTS "Idź tu"!
+          // - inaczej -> szybki podgląd obiektu pod kursorem
+          if (session.commandingMoveUnitId) {
+            session.commandingMoveUnitId = null;
+            syncInspector(true);
+          } else if (session.selectedUnitId) {
+            const gx = Math.floor(pointer.worldX);
+            const gy = Math.floor(pointer.worldY);
+            const r = sil.issueUnitOrder(session, session.selectedUnitId, 'move', { x: gx, y: gy });
+            if (r.ok) { playSfx('playFlag', true); ctx.toast(r.msg, 'ok'); syncInspector(true); }
+          } else {
+            inspectEntityAt(pointer.worldX, pointer.worldY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
+          }
+        }
+
         pointer.panning = false;
         if (pointer.digDragging && session) {
           pointer.digDragging = false;
@@ -2900,7 +2875,8 @@
       canvas.addEventListener('pointerup', finishPointer);
       canvas.addEventListener('pointerleave', () => {
         pointer.inside = false;
-        finishPointer();
+        pointer.panning = false;
+        pointer.digDragging = false;
       });
 
       canvas.addEventListener('wheel', (e) => {
@@ -2919,18 +2895,23 @@
       if (keysDown.has('d') || keysDown.has('arrowright')) dx += 1;
       if (keysDown.has('w') || keysDown.has('arrowup')) dy -= 1;
       if (keysDown.has('s') || keysDown.has('arrowdown')) dy += 1;
-      if (dx !== 0 || dy !== 0) {
-        camera.setPosition(camera.x + dx * spd * dt, camera.y + dy * spd * dt);
-      }
+      if (dx !== 0 || dy !== 0) camera.setPosition(camera.x + dx * spd * dt, camera.y + dy * spd * dt);
     }
 
     ctx.on(document, 'keydown', (e) => {
-      if (destroyed || screen !== 'play' || !session || modalOpen) return;
+      if (destroyed || screen !== 'play' || !session) return;
       const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const k = e.key.toLowerCase();
+      if (k === 'escape') {
+        if (modalOpen) { closeInGameModal(); return; }
+        if (session.commandingMoveUnitId) { session.commandingMoveUnitId = null; syncInspector(true); return; }
+        if (session.selectedUnitId || session.selectedEnemyId || session.selectedStructId) { clearSelection(); return; }
+      }
+      if (modalOpen) return;
+
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       keysDown.add(k);
 
@@ -2967,14 +2948,8 @@
     }
 
     return {
-      pause() {
-        if (loop) loop.pause();
-        music.setPaused(true);
-      },
-      resume() {
-        if (loop) loop.resume();
-        music.setPaused(false);
-      },
+      pause() { if (loop) loop.pause(); music.setPaused(true); },
+      resume() { if (loop) loop.resume(); music.setPaused(false); },
       getSaveData() {
         if (!session || session.defense.phase === 'defeat') return null;
         sil.saveAutosave(session);
@@ -2994,7 +2969,7 @@
   }
 
   // =========================================================================
-  // 10. REJESTRACJA W UNIWERSALNYM SILNIKU GIER (window.GameEngine)
+  // 11. REJESTRACJA W UNIWERSALNYM SILNIKU GIER (window.GameEngine)
   // =========================================================================
   GameEngine.register(GAME_ID, {
     _instance: null,
@@ -3024,25 +2999,14 @@
         });
     },
 
-    pause() {
-      if (this._instance && typeof this._instance.pause === 'function') this._instance.pause();
-    },
-
-    resume() {
-      if (this._instance && typeof this._instance.resume === 'function') this._instance.resume();
-    },
-
+    pause() { if (this._instance && typeof this._instance.pause === 'function') this._instance.pause(); },
+    resume() { if (this._instance && typeof this._instance.resume === 'function') this._instance.resume(); },
     getSaveData() {
-      if (this._instance && typeof this._instance.getSaveData === 'function') {
-        return this._instance.getSaveData();
-      }
+      if (this._instance && typeof this._instance.getSaveData === 'function') return this._instance.getSaveData();
       return null;
     },
-
     unmount() {
-      if (this._instance && typeof this._instance.unmount === 'function') {
-        this._instance.unmount();
-      }
+      if (this._instance && typeof this._instance.unmount === 'function') this._instance.unmount();
       this._instance = null;
     }
   });
