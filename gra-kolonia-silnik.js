@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Etap 2/4 — Głęboki Świat 15 Bloków + Place
-   Budowy + Fix Zapisu Tuneli + SpeedJitter + Dowódca + Poz. 5/7)
+   Plik: gra-kolonia-silnik.js (Etap 2/4 v9.0 — 47 Wrogów, 17 Klas Gracza,
+   19 Budowli Poz. 1-7, Jednostki Poz. 1-10, Rangi T1-T4, Finał Fali 30)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
      - gra-kolonia-ai.js      (window.KoloniaAI)
@@ -15,9 +15,10 @@
   const SAVE_SIG = 'MECEPY_KOLONIA_V6';
   const SETTINGS_KEY = 'mecepy_kolonia_settings_v2';
   const AUTOSAVE_KEY = 'mecepy_kolonia_autosave_v2';
+  const FINAL_WAVE = 30;
   const MAX_MANUAL_DIG_ORDERS = 16;
   const MAX_BUILD_QUEUE = 6;
-  const MAX_UNIT_LEVEL = 7;
+  const MAX_UNIT_LEVEL = 10;
 
   const TILES = Object.freeze({
     AIR:         0,
@@ -40,6 +41,13 @@
   const FOG = Object.freeze({
     HIDDEN: 0, EXPLORED: 1, VISIBLE: 2
   });
+
+  const ENEMY_TIERS = Object.freeze([
+    { tier: 1, name: '',         hpMult: 1.00, dmgMult: 1.00, armorBonus: 0, rewardMult: 1.00 },
+    { tier: 2, name: 'Weteran',  hpMult: 1.38, dmgMult: 1.18, armorBonus: 2, rewardMult: 1.25 },
+    { tier: 3, name: 'Elita',    hpMult: 1.90, dmgMult: 1.38, armorBonus: 4, rewardMult: 1.60 },
+    { tier: 4, name: 'Czempion', hpMult: 2.60, dmgMult: 1.65, armorBonus: 7, rewardMult: 2.10 }
+  ]);
 
   function eng() { return window.GameEngine || null; }
   function aiMod() { return window.KoloniaAI || null; }
@@ -85,7 +93,7 @@
   }
 
   // =========================================================================
-  // 1. ROZMIARY MAP (GŁĘBSZE PODZIEMIA!), PRESETY, TRUDNOŚĆ I USTAWIENIA
+  // 1. ROZMIARY MAP, PRESETY, TRUDNOŚĆ I USTAWIENIA
   // =========================================================================
   const WORLD_SIZES = Object.freeze([
     { id: 'compact',  label: 'Kompaktowa',  desc: 'Szybkie starcia (96×60)',     width: 96,  height: 60 },
@@ -99,90 +107,57 @@
       id: 'classic_hills',
       name: 'Klasyczne Wzgórza',
       desc: 'Łagodne wzgórza, głębokie warstwy rud i jaskiń pod ziemią oraz szerokie przedpole.',
-      hillAmp: 4.0,
-      waterChance: 0.48,
-      oreMult: 1.0,
-      baseGroundRatio: 0.32
+      hillAmp: 4.0, waterChance: 0.48, oreMult: 1.0, baseGroundRatio: 0.32
     },
     {
       id: 'high_citadel',
       name: 'Górska Twierdza',
       desc: 'Wyżej położony zamek Króla z naturalnym spadkiem terenu i głębokimi pokładami granitu.',
-      hillAmp: 6.0,
-      waterChance: 0.28,
-      oreMult: 1.12,
-      baseGroundRatio: 0.30
+      hillAmp: 6.0, waterChance: 0.28, oreMult: 1.12, baseGroundRatio: 0.30
     },
     {
       id: 'river_valley',
       name: 'Dolina z Fosami',
       desc: 'Płaska dolina z naturalnymi rzekami, złożami gliny, żwiru i mostującymi Budowniczymi wroga.',
-      hillAmp: 2.2,
-      waterChance: 0.95,
-      oreMult: 0.96,
-      baseGroundRatio: 0.34
+      hillAmp: 2.2, waterChance: 0.95, oreMult: 0.96, baseGroundRatio: 0.34
     },
     {
       id: 'deep_mines',
       name: 'Bogate Podziemia',
       desc: 'Ogromne głębie pełne kryształów, złota, miedzi, węgla i rozległych podziemnych jaskiń.',
-      hillAmp: 3.0,
-      waterChance: 0.35,
-      oreMult: 1.55,
-      baseGroundRatio: 0.27
+      hillAmp: 3.0, waterChance: 0.35, oreMult: 1.55, baseGroundRatio: 0.27
     }
   ]);
 
   const DIFFICULTIES = Object.freeze({
     easy: {
-      id: 'easy',
-      label: 'Relaks (Łatwy)',
+      id: 'easy', label: 'Relaks (Łatwy)',
       desc: 'Więcej surowców na start, łagodniejsze fale i pełne 2:00 między atakami.',
       startRes: { gold: 320, wood: 140, stone: 155, iron: 50, food: 165 },
-      enemyHpMult: 0.82,
-      enemyDmgMult: 0.80,
-      prepSec: 120,
-      scoreMult: 0.85
+      enemyHpMult: 0.82, enemyDmgMult: 0.80, prepSec: 120, scoreMult: 0.85
     },
     normal: {
-      id: 'normal',
-      label: 'Standardowy',
+      id: 'normal', label: 'Standardowy',
       desc: 'Zbalansowane tempo fal (1:45 przerwy), uczciwa ekonomia i adaptacja wroga.',
       startRes: { gold: 235, wood: 100, stone: 105, iron: 30, food: 130 },
-      enemyHpMult: 1.0,
-      enemyDmgMult: 1.0,
-      prepSec: 105,
-      scoreMult: 1.0
+      enemyHpMult: 1.0, enemyDmgMult: 1.0, prepSec: 105, scoreMult: 1.0
     },
     hard: {
-      id: 'hard',
-      label: 'Oblężenie (Trudny)',
-      desc: 'Silniejsi najeźdźcy, 1:30 na przygotowanie i wymagające oblężenia.',
+      id: 'hard', label: 'Oblężenie (Trudny)',
+      desc: 'Silniejsi najeźdźcy, 1:30 na przygotowanie i bezlitosny endgame do 30. fali.',
       startRes: { gold: 185, wood: 80, stone: 85, iron: 22, food: 110 },
-      enemyHpMult: 1.24,
-      enemyDmgMult: 1.20,
-      prepSec: 90,
-      scoreMult: 1.3
+      enemyHpMult: 1.25, enemyDmgMult: 1.22, prepSec: 90, scoreMult: 1.35
     }
   });
 
   const DEFAULT_WORLD_CONFIG = Object.freeze({
-    seed: '',
-    mapSize: 'standard',
-    presetId: 'classic_hills',
-    difficulty: 'normal',
-    waterEnabled: true,
-    undergroundFog: true,
-    waveTempo: 'normal'
+    seed: '', mapSize: 'standard', presetId: 'classic_hills',
+    difficulty: 'normal', waterEnabled: true, undergroundFog: true, waveTempo: 'normal'
   });
 
   const DEFAULT_SETTINGS = Object.freeze({
-    cameraSpeed: 1.0,
-    masterVolume: 0.70,
-    musicEnabled: true,
-    showLighting: true,
-    showDamageNumbers: true,
-    showTutorialHints: true
+    cameraSpeed: 1.0, masterVolume: 0.70, musicEnabled: true,
+    showLighting: true, showDamageNumbers: true, showTutorialHints: true
   });
 
   function loadSettings() {
@@ -208,208 +183,258 @@
   }
 
   // =========================================================================
-  // 2. KATALOG 17 KONSTRUKCJI (CZAS BUDOWY WG ROZMIARU I MATERIAŁÓW)
+  // 2. KATALOG 19 KONSTRUKCJI (NOWE WIEŻE ENDGAME + ULEPSZENIA DO POZ. 7!)
   // =========================================================================
   const BLOCKS = Object.freeze([
     {
-      id: 'wall_wood', name: 'Palisada', cat: 'obrona', roleLabel: 'Fortyfikacja', w: 1, h: 2, hp: 220, armor: 2, maxLevel: 5,
+      id: 'wall_wood', name: 'Palisada', cat: 'obrona', roleLabel: 'Fortyfikacja', w: 1, h: 2, hp: 220, armor: 2, maxLevel: 7, unlockWave: 1,
       cost: { wood: 18 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Żelazne rygle (+HP, +pancerz)',
         3: 'Przednie kolce (odbija 8 obr. wręcz)',
         4: 'Kamienna podmurówka + autoregeneracja (+6 HP/s)',
-        5: 'Królewska palisada (odbija 14 obr. + regen +12 HP/s)'
+        5: 'Królewska palisada (odbija 14 obr. + regen +12 HP/s)',
+        6: 'Żelazne bale pancerne (odbija 22 obr. + regen +18 HP/s)',
+        7: 'Twierdza Bastionowa (odbija 32 obr. + regen +26 HP/s)'
       },
-      desc: 'Szybka bariera z zaostrzonych bali. Na wyższych poziomach zyskuje stalowe groty, kolce odbijające ciosy i kamienną podmurówkę.',
+      desc: 'Szybka bariera z zaostrzonych bali. Na wyższych poziomach zyskuje kolce odbijające ciosy, podmurówkę i autoregenerację.',
       tip: 'Ulepsz do Poz. 3+, aby raniła atakujących ją wrogów wręcz.'
     },
     {
-      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', roleLabel: 'Ciężka fortyfikacja', w: 1, h: 2, hp: 520, armor: 8, maxLevel: 5,
+      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', roleLabel: 'Ciężka fortyfikacja', w: 1, h: 2, hp: 520, armor: 8, maxLevel: 7, unlockWave: 1,
       cost: { stone: 24, gold: 10 }, solidForEnemy: true, solidForAlly: true, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Wzmocniona listwa stalowa (+HP, +pancerz)',
         3: 'Kolce zewnętrzne (odbija 10 obr. atakującym)',
         4: 'Herb obronny + autoregeneracja (+7 HP/s)',
-        5: 'Marmurowa Twierdza (odbija 18 obr. + regen +14 HP/s)'
+        5: 'Marmurowa Twierdza (odbija 18 obr. + regen +14 HP/s)',
+        6: 'Runiczny Bastion (odbija 28 obr. + regen +22 HP/s)',
+        7: 'Niezdobyta Cytadela (odbija 40 obr. + regen +34 HP/s)'
       },
-      desc: 'Masywny mur z ciosanego kamienia. Na Poz. 3+ odbija obrażenia kolcami, a na Poz. 4–5 sam się naprawia!',
-      tip: 'Kamienny mur buduje się dłużej od palisady — kilku Robotników przyspiesza budowę.'
+      desc: 'Masywny mur z ciosanego kamienia. Na Poz. 3+ odbija obrażenia kolcami, a na Poz. 4–7 sam się błyskawicznie naprawia!',
+      tip: 'Łącz mury Mostem drewnianym w powietrzu i wzmacniaj je przed falami 15–30.'
     },
     {
-      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 420, armor: 6, maxLevel: 5,
+      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 420, armor: 6, maxLevel: 7, unlockWave: 1,
       cost: { wood: 25, iron: 6 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, isGate: true, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Stalowe okucia (+HP, +pancerz)',
         3: 'Zwornik pancerny (odbija 8 obr. wręcz)',
         4: 'Żelazna krata + autoregeneracja (+7 HP/s)',
-        5: 'Złota Brama Króla (odbija 15 obr. + regen +14 HP/s)'
+        5: 'Złota Brama Króla (odbija 15 obr. + regen +14 HP/s)',
+        6: 'Brama Runiczna (odbija 24 obr. + regen +22 HP/s)',
+        7: 'Brama Wieczności (odbija 35 obr. + regen +32 HP/s)'
       },
       desc: 'Wzmocniona brama przepuszczająca Twoich ludzi i wojsko, a twardo zatrzymująca wrogów.',
-      tip: 'Pozwala Rycerzom, Pikinierom i Dowódcy wybiegać w formacji przed mur i wracać po leczenie.'
+      tip: 'Pozwala piechocie i Czempionom wybiegać w formacji przed mur na kopułowców i artylerię.'
     },
     {
-      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 460, armor: 6, maxLevel: 5,
+      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 460, armor: 6, maxLevel: 7, unlockWave: 1,
       cost: { wood: 35, stone: 30, gold: 25 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
       isTower: true, range: 17.5, damage: 27, fireInterval: 1.15,
       upgradePerks: {
         2: 'Wzmocniona baszta (+28% obr., +1.5 zasięgu)',
         3: 'Ciężkie groty (przebicie pancerza wrogów)',
         4: 'Podwójne strzelnice (strzela w 2 cele naraz!)',
-        5: 'Ognista Baszta (ogniste strzały obszarowe + światło!)'
+        5: 'Ognista Baszta (ogniste strzały obszarowe + światło!)',
+        6: 'Baszta Królewska (3 cele naraz + ogień AOE!)',
+        7: 'Cytadela Strzelców (szybszy ogień + potężne salwy 3x AOE!)'
       },
-      desc: 'Wysoka baszta ostrzeliwująca widocznych najeźdźców. Na Poz. 4 strzela w dwa cele naraz, a na Poz. 5 miota ogniste strzały obszarowe!',
-      tip: 'Duża budowla — z kilkoma Robotnikami albo Inżynierem powstanie znacznie szybciej.'
+      desc: 'Wysoka baszta ostrzeliwująca widocznych najeźdźców (naziemnych i latających). Na Poz. 4–7 razi 2–3 cele naraz ognistymi strzałami!',
+      tip: 'Pamiętaj, że kopuły wroga zatrzymują zwykłe strzały — wspieraj wieże Obeliskiem Runicznym.'
     },
     {
-      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 160, armor: 1, maxLevel: 5,
+      id: 'tower_ballista', name: 'Balista Przeciwlotnicza', cat: 'obrona', roleLabel: 'Obrona P-Lot / P-Panc (Od Fali 7)', w: 2, h: 3, hp: 500, armor: 7, maxLevel: 7, unlockWave: 7,
+      cost: { wood: 45, stone: 35, iron: 18, gold: 55 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, blocksSight: true, needsIronAtHighLvl: true,
+      isTower: true, isBallista: true, range: 22.0, damage: 58, fireInterval: 1.75, antiAirMult: 2.2, antiVehicleMult: 1.65,
+      upgradePerks: {
+        2: 'Wzmocniona cięciwa (+30% obr., +1.8 zasięgu)',
+        3: 'Ciężkie harpuna-bełty (pełne przebicie pancerza)',
+        4: 'Szybki naciąg (-20% czasu przeładowania)',
+        5: 'Podwójne łoże (strzela w 2 balony lub pojazdy naraz!)',
+        6: 'Gromowe bełty (przebijają kopuły z bonusem x1.8!)',
+        7: 'Mistrzowska Balista Korony (maks. zasięg i ogień zaporowy!)'
+      },
+      desc: 'Ciężka wieża z wielką balistą namierzającą przede wszystkim balony, sterowce i maszyny oblężnicze (+120% obrażeń w lotnictwo!).',
+      tip: 'Niezbędna od 8. fali, gdy na niebie pojawią się pierwsze Balony Bojowe i Sterowce.'
+    },
+    {
+      id: 'tower_arcane', name: 'Obelisk Runiczny', cat: 'obrona', roleLabel: 'Niszczyciel Kopuł (Od Fali 8)', w: 2, h: 3, hp: 480, armor: 6, maxLevel: 7, unlockWave: 8,
+      cost: { stone: 40, iron: 16, gold: 80 }, solidForEnemy: true, solidForAlly: false, standOnTop: false, blocksSight: false, needsIronAtHighLvl: true,
+      isTower: true, isArcane: true, range: 19.5, damage: 46, fireInterval: 1.55, lightRadius: 7.5,
+      upgradePerks: {
+        2: 'Wzmocniony kryształ (+30% obr., +1.5 zasięgu)',
+        3: 'Rezonans barier (x3.5 obrażeń w kopuły ochronne!)',
+        4: 'Błyskawica łańcuchowa (razi 2 cele naraz!)',
+        5: 'Fala czystej magii (obszarowy wybuch AOE + spowolnienie)',
+        6: 'Kryształ Arkanów (razi 3 cele naraz + kruszy bariery!)',
+        7: 'Serce Korony (potężne kule arkanów ignorujące pancerz i kopuły!)'
+      },
+      desc: 'Kryształowy obelisk miotający kule czystej magii, które ignorują pancerz i błyskawicznie rozbijają anty-strzeleckie kopuły wrogów (x3 obr. w bariery)!',
+      tip: 'Stawiaj za murami — pociski arkanów omijają zasłonę i rozbijają kopuły, odsłaniając wrogów dla łuczników.'
+    },
+    {
+      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 160, armor: 1, maxLevel: 7, unlockWave: 1,
       cost: { wood: 12, iron: 6 }, solidForEnemy: false, solidForAlly: false, rotatable: true, isSpikes: true, dps: 22, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Hartowane ostrza (+35% DPS)',
         3: 'Gęsty rząd stalowych pali (+75% DPS)',
         4: 'Zatrute groty (spowalniają wrogów o 45% na 3s!)',
-        5: 'Ogniste zasieki (ogromny DPS + spowolnienie 50%)'
+        5: 'Ogniste zasieki (ogromny DPS + spowolnienie 50%)',
+        6: 'Runiczne ciernie (przebijają pancerz + spowolnienie 55%)',
+        7: 'Bariera Zagłady (maksymalny DPS i paraliż szarży)'
       },
-      desc: 'Ostre, kute zasieki. Na Poz. 4–5 zatruwają i spowalniają wrogów, zatrzymując ich pod ostrzałem wież!',
-      tip: 'Najlepiej działają bezpośrednio przed bramą i murem.'
+      desc: 'Ostre, kute zasieki. Na Poz. 4–7 zatruwają i spowalniają wrogów, zatrzymując ich pod ostrzałem wież!',
+      tip: 'Najlepiej działają bezpośrednio przed bramą, murem i nad wyjściami tuneli.'
     },
     {
-      id: 'bridge_wood', name: 'Most drewniany', cat: 'przejscia', roleLabel: 'Kładka / Most', w: 1, h: 1, hp: 170, armor: 2, maxLevel: 4,
+      id: 'bridge_wood', name: 'Most drewniany', cat: 'przejscia', roleLabel: 'Kładka / Most', w: 1, h: 1, hp: 170, armor: 2, maxLevel: 5, unlockWave: 1,
       cost: { wood: 10 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, isBridge: true,
       upgradePerks: {
         2: 'Stalowe barierki (+40% HP)',
         3: 'Kamienne sklepienie (odporny na ogień + pancerz)',
-        4: 'Królewski most z lampionem (oświetla teren + maks. HP)'
+        4: 'Królewski most z lampionem (oświetla teren + HP)',
+        5: 'Pancerny wiadukt (maksymalna wytrzymałość na bomby z powietrza)'
       },
-      desc: 'Kładka stawiana w powietrzu między murami lub nad rzeką. Na Poz. 3 zamienia się w ognioodporny most kamienny, a na Poz. 4 zyskuje lampion.',
+      desc: 'Kładka stawiana w powietrzu między murami lub nad rzeką. Na Poz. 3+ jest ognioodporna i podświetlona.',
       tip: 'Postacie chodzą po wierzchu mostu, a na lądzie mogą swobodnie przechodzić pod spodem!'
     },
     {
-      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', roleLabel: 'Komunikacja', w: 2, h: 2, hp: 150, armor: 1, maxLevel: 4,
+      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', roleLabel: 'Komunikacja', w: 2, h: 2, hp: 150, armor: 1, maxLevel: 5, unlockWave: 1,
       cost: { wood: 14 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
       upgradePerks: {
         2: 'Stalowa poręcz (+40% HP)',
         3: 'Wzmocnione stopnie (+80% HP, +pancerz)',
-        4: 'Złocona galeria (+120% HP, wysoka odporność)'
+        4: 'Złocona galeria (+120% HP)',
+        5: 'Pancerne zejście (+165% HP, odporność na odłamki)'
       },
       desc: 'Dopasowane do wysokości murów — umożliwiają strzelcom wejście na blanki i mosty. Obrót kierunku: klawisz R.',
       tip: 'Stawiaj zawsze od wewnętrznej (lewej) strony muru.'
     },
     {
-      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', roleLabel: 'Komunikacja ciężka', w: 2, h: 2, hp: 350, armor: 5, maxLevel: 4,
+      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', roleLabel: 'Komunikacja ciężka', w: 2, h: 2, hp: 350, armor: 5, maxLevel: 5, unlockWave: 1,
       cost: { stone: 18 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
       upgradePerks: {
         2: 'Barierka z kutej stali (+HP, +pancerz)',
         3: 'Złocone krawędzie (+HP, +pancerz)',
-        4: 'Królewskie schody twierdzy (maks. wytrzymałość)'
+        4: 'Królewskie schody twierdzy (+HP)',
+        5: 'Cytadelowe schody pancerne (maks. wytrzymałość)'
       },
-      desc: 'Trwałe schody z żelazną barierką odporne na ogień Podpalaczy i odłamki katapult.',
-      tip: 'Idealne do wielopoziomowych platform dla Kuszników, Inżynierów i Kanonierów.'
+      desc: 'Trwałe schody z żelazną barierką odporne na ogień Podpalaczy i bomby z balonów.',
+      tip: 'Idealne do wielopoziomowych platform dla Łowców Nieba, Magów i Kanonierów.'
     },
     {
-      id: 'torch_post', name: 'Pochodnia', cat: 'przejscia', roleLabel: 'Oświetlenie', w: 1, h: 1, hp: 70, armor: 0, maxLevel: 1,
+      id: 'torch_post', name: 'Pochodnia', cat: 'przejscia', roleLabel: 'Oświetlenie', w: 1, h: 1, hp: 70, armor: 0, maxLevel: 1, unlockWave: 1,
       cost: { wood: 6, gold: 4 }, solidForEnemy: false, solidForAlly: false, lightRadius: 7.2,
       desc: 'Żelazny koksownik rozświetlający ciemne tunele i mury. W ciemnych podziemiach górnicy stawiają je też automatycznie.',
-      tip: 'Trwale rozprasza podziemną mgłę w szerokim promieniu — pomaga wypatrzeć żyły złota i kryształów.'
+      tip: 'Trwale rozprasza podziemną mgłę — pozwala szybko wypatrzeć tunele podkopywaczy i złoża kryształów.'
     },
     {
       id: 'mine_shaft', name: 'Szyb z drabiną', cat: 'przejscia', roleLabel: 'Automatyczny szyb górniczy',
-      w: 1, h: 1, hp: 180, armor: 2, maxLevel: 1, autoOnly: true,
+      w: 1, h: 1, hp: 180, armor: 2, maxLevel: 1, autoOnly: true, unlockWave: 1,
       cost: {}, solidForEnemy: false, solidForAlly: false, isLadder: true, lightRadius: 4.5,
       desc: 'Drabina kopalniana stawiana i przedłużana automatycznie przez górników wyłącznie tam, gdzie jest potrzebna do wyjścia.',
       tip: 'Górnicy automatycznie pilnują jednej czystej linii szybu bez stawiania zbędnych drabin obok siebie.'
     },
     {
       id: 'enemy_bridge', name: 'Most oblężniczy wroga', cat: 'przejscia', roleLabel: 'Konstrukcja wroga',
-      w: 1, h: 1, hp: 180, armor: 1, maxLevel: 1, autoOnly: true, isEnemyStruct: true,
+      w: 1, h: 1, hp: 180, armor: 1, maxLevel: 1, autoOnly: true, isEnemyStruct: true, unlockWave: 1,
       cost: {}, solidForEnemy: false, solidForAlly: false, standOnTop: true, isBridge: true,
-      desc: 'Tymczasowa przeprawa z ciemnych bali postawiona przez Budowniczych Wroga nad rzeką. Pozwala maszynom oblężniczym szybko przekroczyć wodę.',
-      tip: 'Twoi żołnierze nie polują na ten most, ale jeśli podejdą bardzo blisko (lub wyślesz ich rozkazem „Idź tu”), rozbiją go przy okazji.'
+      desc: 'Tymczasowa przeprawa z ciemnych bali postawiona przez Budowniczych Wroga nad rzeką.',
+      tip: 'Twoi żołnierze rozbiją go przy okazji, gdy podejdą bardzo blisko lub wyślesz ich rozkazem „Idź tu”.'
     },
     {
-      id: 'sawmill', name: 'Tartak', cat: 'kolonia', roleLabel: 'Produkcja drewna', w: 3, h: 2, hp: 260, armor: 2, maxLevel: 5,
+      id: 'sawmill', name: 'Tartak', cat: 'kolonia', roleLabel: 'Produkcja drewna', w: 3, h: 2, hp: 260, armor: 2, maxLevel: 7, unlockWave: 1,
       cost: { gold: 85 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, woodPerMin: 28, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Większy skład bali (+42 drewna/min)',
-        3: 'Podwójne piły tarczowe + podmurówka (+56 drewna/min)',
+        3: 'Podwójne piły tarczowe (+56 drewna/min)',
         4: 'Napęd parowy z kominem (+70 drewna/min)',
-        5: 'Królewska Manufaktura Drzewna (+84 drewna/min!)'
+        5: 'Królewska Manufaktura (+84 drewna/min)',
+        6: 'Huta Drzewna (+105 drewna/min)',
+        7: 'Wielki Kombinat Korony (+128 drewna/min!)'
       },
-      desc: 'Zmechanizowana piła i skład bali napędzający gospodarkę drzewną (+28 drewna/min bazowo, do +84/min na Poz. 5!). Kosztuje wyłącznie złoto.',
+      desc: 'Zmechanizowana piła i skład bali napędzający gospodarkę drzewną (do +128 drewna/min na Poz. 7!). Kosztuje wyłącznie złoto.',
       tip: 'Bez Tartaku drewno przyrasta bardzo wolno — postaw go i ulepszaj jako priorytet.'
     },
     {
-      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 5,
+      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 7, unlockWave: 1,
       cost: { wood: 35, stone: 12 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, beds: 4, lightRadius: 4.0,
       upgradePerks: {
         2: 'Większe poddasze (6 łóżek)',
         3: 'Kamienna podmurówka + kominek (8 łóżek)',
         4: 'Dwór mieszczański (10 łóżek)',
-        5: 'Szlachecka Rezydencja (12 łóżek + bonus złota!)'
+        5: 'Szlachecka Rezydencja (12 łóżek +10 zł/min)',
+        6: 'Kamienica Gildii (14 łóżek +18 zł/min)',
+        7: 'Pałac Królewski (16 łóżek +28 zł/min!)'
       },
-      desc: 'Ciepła chata zapewniająca 4 łóżka (+2 na każdy kolejny poziom, aż do 12 łóżek na Poz. 5).',
-      tip: 'Ulepszaj chaty, aby powiększać populację i limit armii bez zagracania przedpola.'
+      desc: 'Ciepła chata zapewniająca 4 łóżka (+2 na każdy poziom, aż do 16 łóżek i podatków na Poz. 7).',
+      tip: 'Ulepszaj chaty, aby powiększać armię pod późne fale 15–30.'
     },
     {
-      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', roleLabel: 'Produkcja żywności', w: 3, h: 1, hp: 160, armor: 0, maxLevel: 5,
+      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', roleLabel: 'Produkcja żywności', w: 3, h: 1, hp: 160, armor: 0, maxLevel: 7, unlockWave: 1,
       cost: { wood: 25, gold: 10 }, solidForEnemy: false, solidForAlly: false, foodPerMin: 22,
       upgradePerks: {
         2: 'Żyzne bruzdy (+45% plonów)',
-        3: 'Strach na wróble + gęste łany (+90% plonów)',
+        3: 'Strach na wróble (+90% plonów)',
         4: 'Złote ziarno (+135% plonów)',
-        5: 'Wiatrak zbożowy (+180% plonów!)'
+        5: 'Wiatrak zbożowy (+180% plonów)',
+        6: 'Królewskie spichlerze (+235% plonów)',
+        7: 'Złote Łany Imperium (+300% plonów!)'
       },
-      desc: 'Żyzne poletko zboża karmiące kolonię. Z rolnikiem na polu plony rosną ponad dwukrotnie, a na Poz. 5 pojawia się wiatrak!',
+      desc: 'Żyzne poletko zboża karmiące kolonię. Z rolnikiem na polu plony rosną ponad dwukrotnie.',
       tip: 'Zapas żywności powyżej 35 przyciąga darmowych osadników do wolnych chat.'
     },
     {
-      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', roleLabel: 'Wsparcie wojskowe', w: 3, h: 3, hp: 560, armor: 6, maxLevel: 5,
+      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', roleLabel: 'Wsparcie wojskowe', w: 3, h: 3, hp: 560, armor: 6, maxLevel: 7, unlockWave: 1,
       cost: { wood: 45, stone: 50, gold: 35 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, healsAllies: true, needsIronAtHighLvl: true,
       upgradePerks: {
         2: 'Garnizon z proporcami (+21% ataku armii)',
-        3: 'Lazaret polowy (+27% ataku + 1.5x szybsze leczenie)',
-        4: 'Boczne wieżyczki (+33% ataku + szerszy zasięg leczenia)',
-        5: 'Cytadela Gwardii (+39% ataku + 2x leczenie!)'
+        3: 'Lazaret polowy (+27% ataku + 1.5x leczenie)',
+        4: 'Boczne wieżyczki (+33% ataku + szeroki lazaret)',
+        5: 'Cytadela Gwardii (+39% ataku + 2x leczenie)',
+        6: 'Akademia Wojenna (+46% ataku + 2.5x leczenie)',
+        7: 'Wielka Kwatera Króla (+55% ataku + 3x leczenie!)'
       },
-      desc: 'Garnizon leczący rannych żołnierzy w pobliżu i podnoszący siłę ataku całej armii (+15% do +39% na Poz. 5!).',
+      desc: 'Garnizon leczący rannych żołnierzy w pobliżu i podnoszący siłę ataku całej armii (do +55% na Poz. 7!).',
       tip: 'Ranni obrońcy automatycznie wycofują się pod Koszary i wracają na front po wyleczeniu.'
     },
     {
-      id: 'trap_mine_saper', name: 'Mina saperska', cat: 'dlc', roleLabel: 'Pułapka wybuchowa (DLC)', w: 1, h: 1, hp: 90, armor: 0, maxLevel: 1,
+      id: 'trap_mine_saper', name: 'Mina saperska', cat: 'dlc', roleLabel: 'Pułapka wybuchowa (DLC)', w: 1, h: 1, hp: 90, armor: 0, maxLevel: 1, unlockWave: 1,
       cost: { gold: 35, iron: 10 }, solidForEnemy: false, solidForAlly: false,
-      isMine: true, blastDamage: 175, blastRadius: 3.8, dlcKey: 'game_saper_master',
-      desc: 'Dodatek z Sapera: zakopany ładunek wybuchowy detonujący pod ciężkimi oddziałami i pojazdami.',
-      tip: 'Eksplozja przebija pancerz Tarczowników, Ciężkich Młotów i Taranów.'
+      isMine: true, blastDamage: 210, blastRadius: 4.0, dlcKey: 'game_saper_master',
+      desc: 'Dodatek z Sapera: zakopany ładunek wybuchowy detonujący pod ciężkimi oddziałami, wiertnicami i kopułowcami.',
+      tip: 'Eksplozja przebija pancerz i mocno uszkadza kopuły ochronne.'
     },
     {
-      id: 'decor_king_statue', name: 'Posąg Króla', cat: 'dlc', roleLabel: 'Pomnik chwały (DLC)', w: 1, h: 2, hp: 360, armor: 5, maxLevel: 1,
+      id: 'decor_king_statue', name: 'Posąg Króla', cat: 'dlc', roleLabel: 'Pomnik chwały (DLC)', w: 1, h: 2, hp: 360, armor: 5, maxLevel: 1, unlockWave: 1,
       cost: { stone: 25, gold: 40 }, solidForEnemy: false, solidForAlly: false,
       auraBoost: true, dlcKey: 'rank_tier_2',
       desc: 'Dodatek za rangę Srebro I+: złoty monument podnoszący szybkość pracy i walki wszystkich jednostek o 15%.',
-      tip: 'Postaw go bezpiecznie w sercu osady, poza zasięgiem wrogich katapult.'
+      tip: 'Postaw go bezpiecznie w sercu osady, poza zasięgiem wrogich trebuszy i balonów.'
     }
   ]);
 
   const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 
-  // Czas budowy (w sekundach dla 1 Robotnika Poz. 1) zależny od rozmiaru i materiałów!
   function computeBuildTimeSec(def) {
     if (!def || def.autoOnly) return 0;
     const area = Math.max(1, (def.w || 1) * (def.h || 1));
     const c = def.cost || {};
-    const matSec = (c.wood || 0) * 0.08 + (c.stone || 0) * 0.16 + (c.iron || 0) * 0.25 + (c.gold || 0) * 0.05;
-    return Number(clamp(1.8 + area * 1.45 + matSec, 2.5, 28.0).toFixed(1));
+    const matSec = (c.wood || 0) * 0.075 + (c.stone || 0) * 0.14 + (c.iron || 0) * 0.22 + (c.gold || 0) * 0.045;
+    return Number(clamp(1.8 + area * 1.4 + matSec, 2.5, 28.0).toFixed(1));
   }
 
   // =========================================================================
-  // 3. KATALOG 13 JEDNOSTEK GRACZA (Z DOWÓDCĄ, FORMACJAMI I POZ. 1–7)
+  // 3. KATALOG 17 JEDNOSTEK GRACZA (+4 NOWE KLASY ENDGAME, POZ. 1–10)
   // =========================================================================
   const UNITS = Object.freeze([
     {
       id: 'worker', name: 'Robotnik', group: 'civil', roleLabel: 'Cywil · Budowniczy', unlockWave: 1,
       weaponName: 'młot', hp: 105, dmg: 9, armor: 1, range: 1.5, speed: 4.5,
       cost: { gold: 25, food: 15 },
-      desc: 'Wznosi place budowy (dzieli się pracą lub łączy siły z innymi przy dużych konstrukcjach!), naprawia mury, wspiera Tartak i pomaga kopać.',
-      tip: 'Bez Robotników place budowy stoją w miejscu — rekrutuj ich kilku, by szybko stawiać twierdzę!'
+      desc: 'Wznosi place budowy (dzieli się pracą lub łączy siły przy dużych konstrukcjach!), naprawia mury, wspiera Tartak i pomaga kopać.',
+      tip: 'Po 30. fali Robotnicy automatycznie wybudują nową wioskę na zdobytym obozie wroga!'
     },
     {
       id: 'farmer', name: 'Rolnik', group: 'civil', roleLabel: 'Cywil · Gospodarka', unlockWave: 1,
@@ -429,43 +454,43 @@
       id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Tarczownik frontowy', unlockWave: 1,
       weaponName: 'miecz', hp: 245, dmg: 26, armor: 6, range: 1.8, speed: 4.7, isShieldUnit: true,
       cost: { gold: 50, iron: 8, food: 20 },
-      desc: 'Staje w pierwszej linii formacji z uniesioną tarczą, realnie przechwytując i blokując wrogie strzały chroniąc łuczników za sobą!',
-      tip: 'W formacji trzyma przód, a gdy ktoś padnie — formacja automatycznie się domyka.'
+      desc: 'Staje w pierwszej linii formacji z uniesioną tarczą, przechwytując i blokując wrogie strzały oraz osłaniając strzelców za sobą!',
+      tip: 'Wchodzi bezpośrednio w kopuły anty-strzeleckie wroga i rozbija ich nosicieli wręcz.'
     },
     {
       id: 'archer', name: 'Łucznik', group: 'army', roleLabel: 'Armia · Strzelec tylnej linii', unlockWave: 1,
       weaponName: 'łuk', hp: 130, dmg: 21, armor: 1, range: 13.5, speed: 4.9,
       cost: { gold: 45, wood: 15, food: 15 },
-      desc: 'Zajmuje mury albo tylną linię formacji za plecami tarczowników. Wymaga czystej linii wzroku do celu.',
-      tip: 'Z tyłu formacji jest chroniony przez tarcze Rycerzy i Paladynów.'
+      desc: 'Zajmuje mury albo tylną linię formacji za plecami tarczowników. Może strzelać też do latających celów.',
+      tip: 'W późnych falach jego strzały zatrzymują wrogie kopuły — łącz go z Magiem Bitewnym.'
     },
     {
       id: 'pikeman', name: 'Pikinier', group: 'army', roleLabel: 'Armia · 2. linia / Anty-kawaleria (Od Fali 2)', unlockWave: 2,
       weaponName: 'pika', hp: 215, dmg: 24, armor: 4, range: 2.8, speed: 4.6, antiHeavyMult: 1.8,
       cost: { gold: 55, wood: 18, iron: 8, food: 20 },
-      desc: 'Walczy tuż za tarczownikami — długa pika (2.8 pola) sięga ponad pierwszą linią i zadaje +80% obrażeń kawalerii oraz pojazdom!',
+      desc: 'Walczy tuż za tarczownikami — długa pika (2.8 pola) zadaje +80% obrażeń kawalerii, wiertnicom oraz wszystkim pojazdom oblężniczym!',
       tip: 'W razie utraty tarczowników automatycznie wysuwa się na czoło formacji.'
     },
     {
       id: 'crossbowman', name: 'Kusznik Gwardii', group: 'army', roleLabel: 'Armia · Przebicie (Od Fali 3)', unlockWave: 3,
       weaponName: 'kusza', hp: 150, dmg: 31, armor: 3, range: 15.0, speed: 4.6, armorPierce: true,
       cost: { gold: 65, wood: 20, iron: 12, food: 20 },
-      desc: 'Ciężkozbrojny strzelec tylnej linii z przebiciem pancerza. Jego bełty ignorują pawęże Tarczowników i pancerz Ciężkich Młotów.',
+      desc: 'Ciężkozbrojny strzelec tylnej linii z przebiciem pancerza. Jego bełty ignorują pawęże Tarczowników i pancerz kolosów.',
       tip: 'Wchodzi na mury i mosty albo trzyma tylny szereg formacji.'
     },
     {
       id: 'engineer', name: 'Inżynier Oblężniczy', group: 'army', roleLabel: 'Armia · Granaty / Budowa (Od Fali 4)', unlockWave: 4,
-      weaponName: 'granat prochowy', hp: 165, dmg: 32, armor: 3, range: 10.5, speed: 4.5, splashRadius: 2.3, repairMult: 2.2,
+      weaponName: 'granat prochowy', hp: 165, dmg: 32, armor: 3, range: 10.5, speed: 4.5, splashRadius: 2.3, repairMult: 2.2, domeBreakerMult: 1.8,
       cost: { gold: 75, iron: 14, wood: 15, food: 20 },
-      desc: 'Podczas walki ciska wybuchowe granaty prochowe (+60% w maszyny), a w czasie pokoju buduje i naprawia konstrukcje 2.2x szybciej od robotnika!',
-      tip: 'Nieoceniony przy wznoszeniu dużych Wież i Koszar oraz szybkiej odbudowie murów.'
+      desc: 'Ciska wybuchowe granaty (+60% w maszyny i +80% w kopuły!), a w czasie pokoju buduje i naprawia 2.2x szybciej od robotnika!',
+      tip: 'Granaty eksplodują na kopułach wroga, szybko rozbijając ich barierę.'
     },
     {
       id: 'commander', name: 'Dowódca', group: 'army', roleLabel: 'Armia · Oficer / Aura (Od Fali 4)', unlockWave: 4,
       weaponName: 'miecz oficerski', hp: 310, dmg: 30, armor: 8, range: 2.0, speed: 4.9, commandAura: true, isShieldUnit: true,
       cost: { gold: 95, iron: 16, food: 25 },
-      desc: 'Oficer w ciężkiej zbroi ze sztandarem. Maszeruje w centrum formacji, daje aurę (+22% obr., +12% ruchu, +2 panc.) i rzuca Okrzyk Bojowy!',
-      tip: 'Koordynuje formację zbrojną i potrafi zastąpić poległych tarczowników na froncie.'
+      desc: 'Oficer w ciężkiej zbroi ze sztandarem. Wzmacnia pobliskich sojuszników (+22% obr., +12% ruchu, +2 panc.) i rzuca Okrzyk Bojowy!',
+      tip: 'Koordynuje formację zbrojną i prowadzi Wielki Kontratak po 30. fali.'
     },
     {
       id: 'paladin', name: 'Paladyn Królewski', group: 'army', roleLabel: 'Armia · Elitarny Tarczownik (Od Fali 5)', unlockWave: 5,
@@ -476,23 +501,51 @@
     },
     {
       id: 'cannoneer', name: 'Kanonier', group: 'army', roleLabel: 'Armia · Artyleria (Od Fali 6)', unlockWave: 6,
-      weaponName: 'kolubryna', hp: 160, dmg: 44, armor: 2, range: 16.5, speed: 4.2, splashRadius: 2.6,
+      weaponName: 'kolubryna', hp: 160, dmg: 44, armor: 2, range: 16.5, speed: 4.2, splashRadius: 2.6, domeBreakerMult: 2.1,
       cost: { gold: 115, iron: 24, wood: 15, food: 25 },
-      desc: 'Strzela wybuchowymi kulami armatnimi o obrażeniach obszarowych oraz +50% obrażeń pojazdom oblężniczym i Bossom!',
-      tip: 'W formacji trzyma najbezpieczniejszą tylną linię.'
+      desc: 'Strzela wybuchowymi kulami armatnimi (AOE, +50% w maszyny i +110% w kopuły ochronne wroga!).',
+      tip: 'Ustaw go wysoko na murze lub moście — rozbija Tarany, Kopuły i zgrupowania piechoty.'
+    },
+    {
+      id: 'sky_hunter', name: 'Łowca Nieba', group: 'army', roleLabel: 'Armia · Przeciwlotniczy (Od Fali 8)', unlockWave: 8,
+      weaponName: 'długi łuk p-lot', hp: 175, dmg: 36, armor: 3, range: 19.0, speed: 5.0, armorPierce: true, antiAirMult: 2.4,
+      cost: { gold: 100, wood: 28, iron: 16, food: 25 },
+      desc: 'Wyspecjalizowany strzelec dalekiego zasięgu polujący na balony, szybowce i sterowce (+140% obrażeń w jednostki latające!).',
+      tip: 'Priorytetowo zestrzeliwuje Balony Desantowe i Sterowce Bombowe zanim zrzucą ładunek.'
+    },
+    {
+      id: 'battle_mage', name: 'Mag Bitewny', group: 'army', roleLabel: 'Armia · Łamacz Kopuł (Od Fali 9)', unlockWave: 9,
+      weaponName: 'kostur arkanów', hp: 170, dmg: 42, armor: 3, range: 16.0, speed: 4.6, isArcane: true, armorPierce: true, splashRadius: 2.2, domeBreakerMult: 3.4,
+      cost: { gold: 130, iron: 18, food: 25 },
+      desc: 'Mistrz magii miotający wybuchowe kule arkanów! Jego zaklęcia przebijają pancerz i zadają x3.4 obrażeń wrogim kopułom ochronnym!',
+      tip: 'Kluczowa kontra na Nosicieli Egidy, Archontów Kopuły i Arcymaga.'
+    },
+    {
+      id: 'tunnel_warden', name: 'Strażnik Tuneli', group: 'army', roleLabel: 'Armia · Anty-Podkop (Od Fali 11)', unlockWave: 11,
+      weaponName: 'młot górniczy', hp: 360, dmg: 40, armor: 10, range: 2.1, speed: 4.9, antiBurrowerMult: 2.3, antiHeavyMult: 1.5, isShieldUnit: true,
+      cost: { gold: 120, iron: 24, food: 25 },
+      desc: 'Ciężki obrońca polujący na Kretowców, Rozbijaczy Tuneli i Wiertnice (+130% obrażeń w podkopywaczy i +50% w pojazdy)!',
+      tip: 'Automatycznie schodzi do wykopanych tuneli lub przechwytuje podkopywaczy na tyłach osady.'
+    },
+    {
+      id: 'crown_champion', name: 'Czempion Korony', group: 'army', roleLabel: 'Armia · Legenda Endgame (Od Fali 16)', unlockWave: 16,
+      weaponName: 'ostrze króla', hp: 560, dmg: 56, armor: 14, range: 2.3, speed: 5.2, isShieldUnit: true, auraHeal: true, armorPierce: true,
+      cost: { gold: 210, iron: 36, food: 40 },
+      desc: 'Najpotężniejszy wojownik Królestwa! Przebija pancerz, blokuje strzały, leczy sojuszników i stawia czoła Tytanom oraz Imperatorowi na falach 20–30!',
+      tip: 'Warto ulepszać go do Poz. 8–10 na finałowe bitwy 25–30.'
     },
     {
       id: 'merc_berserker', name: 'Najemnik: Berserker', group: 'merc', roleLabel: 'Najemnik · Szturm (60s)', unlockWave: 1,
-      weaponName: 'topór', hp: 360, dmg: 44, armor: 4, range: 1.9, speed: 5.6,
+      weaponName: 'topór', hp: 380, dmg: 48, armor: 5, range: 1.9, speed: 5.6,
       cost: { gold: 75 }, contractSec: 60,
-      desc: 'Natychmiastowe wsparcie (nawet podczas fali) na 60s. Rozbija Tarany, Katapulty i ciężką piechotę.',
+      desc: 'Natychmiastowe wsparcie (nawet podczas fali) na 60s. Rozbija Tarany, Wiertnice, Nosicieli Kopuł i Katapulty.',
       tip: 'Nie zajmuje łóżek w chatach — idealna rezerwa kryzysowa.'
     },
     {
       id: 'merc_crossbow', name: 'Najemnik: Kusznik', group: 'merc', roleLabel: 'Najemnik · Przebicie (60s)', unlockWave: 1,
-      weaponName: 'ciężka kusza', hp: 185, dmg: 38, armor: 2, range: 16.0, speed: 5.2, armorPierce: true,
+      weaponName: 'ciężka kusza', hp: 195, dmg: 42, armor: 3, range: 16.5, speed: 5.2, armorPierce: true, antiAirMult: 1.5,
       cost: { gold: 80 }, contractSec: 60,
-      desc: 'Elitarny strzelec najemny z przebiciem pancerza na 60s. Zdejmuje Szamanów, Budowniczych i Wodza z daleka.',
+      desc: 'Elitarny strzelec najemny z przebiciem pancerza i bonusem +50% w lotnictwo na 60s.',
       tip: 'Dostępny awaryjnie w trakcie każdego oblężenia.'
     }
   ]);
@@ -505,135 +558,369 @@
   ]);
 
   // =========================================================================
-  // 4. KATALOG 15 TYPÓW WROGÓW I POJAZDÓW
+  // 4. KATALOG 47 TYPÓW WROGÓW (KOPUŁY, PODKOPYWACZE, LOTNICTWO, BOSSOWIE)
   // =========================================================================
   const ENEMY_CATALOG = Object.freeze([
+    // --- 15 KLASYCZNYCH WROGÓW ---
     {
       id: 'raider', name: 'Rozbójnik', categoryLabel: 'Lekka piechota',
-      hp: 90, dmg: 14, armor: 1, arrowResist: 0, speed: 3.4, range: 1.4, structMult: 1.1, reward: 12,
-      isVehicle: false, minWave: 1,
+      hp: 90, dmg: 14, armor: 1, arrowResist: 0, speed: 3.4, range: 1.4, structMult: 1.1, reward: 12, minWave: 1,
       desc: 'Szybki najeźdźca uzbrojony w miecz. W głównej fali posuwa się w osłonie maszyn oblężniczych.',
       roleTip: 'Szturm frontalny i osłona Budowniczych oraz Taranów.',
       counterTip: 'Łatwy cel dla Łuczników, Wież i Kolców przed murem.'
     },
     {
       id: 'enemy_builder', name: 'Budowniczy Wroga', categoryLabel: 'Saper mostowy',
-      hp: 135, dmg: 10, armor: 3, arrowResist: 0.15, speed: 3.4, range: 1.4, structMult: 0.9, reward: 28,
-      isVehicle: false, isBridgeBuilder: true, minWave: 2,
-      desc: 'Idzie w awangardzie przed maszynami oblężniczymi. Zatrzymuje się na brzegu rzeki i klocek po klocku buduje trwały most dla całej armii wroga!',
-      roleTip: 'Mostuje naturalne rzeki, aby Tarany, Katapulty i piechota przeszły suchą stopą.',
-      counterTip: 'Zdejmij go z dystansu albo wypadem Rycerzy zanim ukończy przeprawę nad rzeką!'
+      hp: 135, dmg: 10, armor: 3, arrowResist: 0.15, speed: 3.4, range: 1.4, structMult: 0.9, reward: 28, isBridgeBuilder: true, minWave: 2,
+      desc: 'Zatrzymuje się na brzegu rzeki i klocek po klocku buduje trwały most dla całej armii wroga!',
+      roleTip: 'Mostuje naturalne rzeki dla maszyn oblężniczych.',
+      counterTip: 'Zdejmij go z dystansu zanim ukończy przeprawę nad rzeką!'
     },
     {
       id: 'shieldbearer', name: 'Tarczownik', categoryLabel: 'Ciężka piechota',
-      hp: 175, dmg: 13, armor: 7, arrowResist: 0.58, speed: 2.5, range: 1.4, structMult: 1.0, reward: 20,
-      isVehicle: false, minWave: 2,
+      hp: 175, dmg: 13, armor: 7, arrowResist: 0.58, speed: 2.5, range: 1.4, structMult: 1.0, reward: 20, minWave: 2,
       desc: 'Zbrojny w wielką stalową pawęż, która odbija aż 58% obrażeń od zwykłych strzał.',
       roleTip: 'Osłania Budowniczych i natarcie przed ostrzałem z wież.',
-      counterTip: 'Kusznik Gwardii (przebicie), Inżynier, Kanonier albo Rycerze wręcz.'
+      counterTip: 'Kusznik Gwardii (przebicie), Mag Bitewny, Inżynier lub Rycerze.'
     },
     {
       id: 'climber', name: 'Drabiniarz', categoryLabel: 'Szturmowiec murów',
-      hp: 82, dmg: 16, armor: 1, arrowResist: 0, speed: 3.9, range: 1.4, structMult: 0.9, reward: 16,
-      isVehicle: false, minWave: 2,
+      hp: 82, dmg: 16, armor: 1, arrowResist: 0, speed: 3.9, range: 1.4, structMult: 0.9, reward: 16, minWave: 2,
       desc: 'Zwinny najemnik z hakiem i drabiną na plecach. Potrafi wspinać się po murach do 3 kafelków wysokości!',
-      roleTip: 'Omija Twoje mury górą, aby zaatakować strzelców i osadę.',
+      roleTip: 'Omija Twoje mury górą, aby zaatakować strzelców.',
       counterTip: 'Pikinierzy lub Rycerze za murem oraz gęsty ogień wież.'
     },
     {
       id: 'archer_enemy', name: 'Łucznik Wroga', categoryLabel: 'Strzelec dystansowy',
-      hp: 78, dmg: 13, armor: 0, arrowResist: 0, speed: 3.2, range: 11.5, structMult: 0.6, reward: 18,
-      isVehicle: false, minWave: 2,
+      hp: 78, dmg: 13, armor: 0, arrowResist: 0, speed: 3.2, range: 11.5, structMult: 0.6, reward: 18, minWave: 2,
       desc: 'Szuka czystej linii wzroku i prowadzi ogień do Twoich obrońców stojących na murach oraz przed bramą.',
-      roleTip: 'Osłabia garnizon i osłania pojazdy przed piechotą.',
+      roleTip: 'Osłabia garnizon i osłania pojazdy.',
       counterTip: 'Tarczownicy (Rycerze/Paladyni) z przodu formacji przechwytują jego strzały!'
     },
     {
       id: 'sapper', name: 'Saper Wroga', categoryLabel: 'Wyburzacz murów',
-      hp: 115, dmg: 20, armor: 2, arrowResist: 0.1, speed: 3.1, range: 1.5, structMult: 2.6, reward: 22,
-      isVehicle: false, minWave: 3, explodeOnDeath: true,
+      hp: 115, dmg: 20, armor: 2, arrowResist: 0.1, speed: 3.1, range: 1.5, structMult: 2.6, reward: 22, minWave: 3, explodeOnDeath: true,
       desc: 'Niesie beczkę prochu prosto pod Twoje mury. Zadaje ogromne obrażenia budowlom i wybucha przy śmierci!',
-      roleTip: 'Błyskawicznie wybija wyłomy w palisadach i bramach.',
+      roleTip: 'Wybija wyłomy w palisadach i bramach.',
       counterTip: 'Zestrzel go z daleka zanim dobiegnie pod sam mur!'
     },
     {
       id: 'wolf_rider', name: 'Wilczy Jeździec', categoryLabel: 'Szybka kawaleria',
-      hp: 125, dmg: 18, armor: 2, arrowResist: 0.15, speed: 5.5, range: 1.6, structMult: 1.0, reward: 24,
-      isVehicle: false, isCavalry: true, minWave: 3,
-      desc: 'Błyskawiczny jeździec na wielkim wilku. Jako jedyny wyrywa do przodu na szybki rajd przed główną falą.',
+      hp: 125, dmg: 18, armor: 2, arrowResist: 0.15, speed: 5.5, range: 1.6, structMult: 1.0, reward: 24, isCavalry: true, minWave: 3,
+      desc: 'Błyskawiczny jeździec na wielkim wilku, wyrywający naprzód przed główną falą.',
       roleTip: 'Błyskawiczne rajdy i wyłapywanie wysuniętych żołnierzy.',
-      counterTip: 'Pikinier (bonus +80% przeciw kawalerii!) oraz Kolce przed bramą.'
+      counterTip: 'Pikinier (+80% przeciw kawalerii!) oraz Kolce przed bramą.'
     },
     {
       id: 'ram', name: 'Taran Oblężniczy', categoryLabel: 'Pojazd oblężniczy',
-      hp: 430, dmg: 46, armor: 9, arrowResist: 0.50, speed: 2.1, range: 1.7, structMult: 3.6, reward: 55,
-      isVehicle: true, minWave: 3,
-      desc: 'Jedzie na czele głównego natarcia jako taran i osłona dla piechoty! Zadaszenie odbija połowę strzał, a uderzenia kruszą kamienne mury.',
-      roleTip: 'Prowadzi natarcie, przyjmuje ogień i rozbija bramy oraz mury.',
-      counterTip: 'Pikinierzy, Inżynierowie, Kanonierzy albo Berserker rozkazem „Idź tu”.'
+      hp: 430, dmg: 46, armor: 9, arrowResist: 0.50, speed: 2.1, range: 1.7, structMult: 3.6, reward: 55, isVehicle: true, minWave: 3,
+      desc: 'Jedzie na czele natarcia jako taran i osłona! Zadaszenie odbija połowę strzał, a uderzenia kruszą mury.',
+      roleTip: 'Prowadzi natarcie i rozbija bramy oraz mury.',
+      counterTip: 'Pikinierzy, Inżynierowie, Kanonierzy albo Balista.'
     },
     {
       id: 'heavy_crossbow', name: 'Ciężki Kusznik Wroga', categoryLabel: 'Strzelec przeciwpancerny',
-      hp: 115, dmg: 22, armor: 3, arrowResist: 0.1, speed: 2.8, range: 13.0, structMult: 0.7, reward: 26,
-      isVehicle: false, armorPierce: true, minWave: 4,
-      desc: 'Elitarny kusznik maszerujący za Taranami. Jego ciężkie bełty przebijają aż 60% pancerza Twoich Rycerzy i Paladynów!',
+      hp: 115, dmg: 22, armor: 3, arrowResist: 0.1, speed: 2.8, range: 13.0, structMult: 0.7, reward: 26, armorPierce: true, minWave: 4,
+      desc: 'Elitarny kusznik maszerujący za Taranami. Jego ciężkie bełty przebijają aż 60% pancerza!',
       roleTip: 'Eliminuje ciężko opancerzonych obrońców przy bramie.',
       counterTip: 'Kusznicy na murach, Kanonierzy oraz granaty Inżyniera.'
     },
     {
       id: 'pyromancer', name: 'Podpalacz', categoryLabel: 'Miotacz ognia',
-      hp: 96, dmg: 19, armor: 1, arrowResist: 0, speed: 3.1, range: 9.5, structMult: 2.0, reward: 26,
-      isVehicle: false, minWave: 4,
-      desc: 'Rzuca płonące butelki z oliwą o obrażeniach obszarowych — błyskawicznie pali drewniane palisady, tartaki, mosty i stłoczoną piechotę!',
-      roleTip: 'Niszczy drewniane umocnienia i rani grupy obrońców ogniem.',
-      counterTip: 'Zastąp palisady kamiennymi murami i zdejmuj Podpalaczy Kusznikami z dystansu.'
+      hp: 96, dmg: 19, armor: 1, arrowResist: 0, speed: 3.1, range: 9.5, structMult: 2.0, reward: 26, minWave: 4,
+      desc: 'Rzuca płonące butelki z oliwą (AOE) — błyskawicznie pali drewniane palisady, tartaki i stłoczoną piechotę!',
+      roleTip: 'Niszczy drewniane umocnienia i rani grupy obrońców.',
+      counterTip: 'Zastąp palisady kamiennymi murami i zdejmuj Podpalaczy z dystansu.'
     },
     {
       id: 'catapult', name: 'Katapulta (Onager)', categoryLabel: 'Pojazd artyleryjski',
-      hp: 265, dmg: 46, armor: 4, arrowResist: 0.25, speed: 1.7, range: 18.0, structMult: 2.2, reward: 65,
-      isVehicle: true, minWave: 4,
-      desc: 'Machina oblężnicza miotająca wysokim łukiem ponad murami płonące głazy o obrażeniach obszarowych w Twoje wieże i mury.',
-      roleTip: 'Zatrzymuje się daleko na przedpolu i prowadzi ciągły ostrzał artyleryjski.',
-      counterTip: 'Nie umie walczyć wręcz — wyślij przez bramę Rycerzy, Pikinierów lub Berserkera!'
+      hp: 265, dmg: 46, armor: 4, arrowResist: 0.25, speed: 1.7, range: 18.0, structMult: 2.2, reward: 65, isVehicle: true, minWave: 4,
+      desc: 'Machina oblężnicza miotająca wysokim łukiem ponad murami płonące głazy w Twoje wieże i mury.',
+      roleTip: 'Ciągły ostrzał artyleryjski z daleka.',
+      counterTip: 'Wyślij przez bramę Rycerzy, Pikinierów albo użyj Balisty.'
     },
     {
       id: 'war_shaman', name: 'Szaman Wojenny', categoryLabel: 'Uzdrowiciel wroga',
-      hp: 135, dmg: 11, armor: 2, arrowResist: 0.15, speed: 2.9, range: 7.5, structMult: 0.5, reward: 34,
-      isVehicle: false, isHealer: true, minWave: 5,
-      desc: 'Trzyma się za plecami najeźdźców i co kilka sekund rzuca falę leczącą pobliskich wrogów (+38 HP wszystkim w zasięgu)!',
-      roleTip: 'Utrzymuje przy życiu Tarczowników, Ciężkie Młoty i Bossów.',
-      counterTip: 'Cel priorytetowy! Zdejmij go Kusznikami, Kanonierem albo wypadem Rycerzy.'
+      hp: 135, dmg: 11, armor: 2, arrowResist: 0.15, speed: 2.9, range: 7.5, structMult: 0.5, reward: 34, isHealer: true, minWave: 5,
+      desc: 'Trzyma się za plecami najeźdźców i regularnie rzuca falę leczącą pobliskich wrogów (+38 HP wszystkim)!',
+      roleTip: 'Utrzymuje przy życiu kolosów, maszyny i Bossów.',
+      counterTip: 'Cel priorytetowy dla Kuszników, Magów i Kanonierów.'
     },
     {
       id: 'siege_tower', name: 'Wieża Oblężnicza', categoryLabel: 'Ciężki pojazd szturmowy',
-      hp: 580, dmg: 26, armor: 10, arrowResist: 0.62, speed: 1.65, range: 1.8, structMult: 1.8, reward: 85,
-      isVehicle: true, minWave: 5, carriesTroops: 3,
-      desc: 'Gigantyczna, okuta żelazem wieża na kołach jadąca w szpicy fali. Gdy dojedzie pod mur lub padnie, wysadza 3 szturmowców!',
-      roleTip: 'Osłania natarcie i przewozi szturmowców pod sam mur przez grad strzał.',
-      counterTip: 'Kanonierzy (+50% w pojazdy), Inżynierowie, Pikinierzy i Kusznicy.'
+      hp: 580, dmg: 26, armor: 10, arrowResist: 0.62, speed: 1.65, range: 1.8, structMult: 1.8, reward: 85, isVehicle: true, minWave: 5, carriesTroops: 3,
+      desc: 'Gigantyczna, okuta żelazem wieża na kołach. Gdy dojedzie pod mur lub padnie, wysadza 3 szturmowców!',
+      roleTip: 'Przewozi szturmowców pod sam mur przez grad strzał.',
+      counterTip: 'Balista, Kanonierzy, Inżynierowie i Pikinierzy.'
     },
     {
       id: 'juggernaut', name: 'Ciężki Młot', categoryLabel: 'Opancerzony kolos',
-      hp: 340, dmg: 32, armor: 11, arrowResist: 0.52, speed: 2.0, range: 1.7, structMult: 2.1, reward: 48,
-      isVehicle: false, minWave: 6,
-      desc: 'Wielki wojownik w czarnej zbroi płytowej z dwuręcznym młotem. Ogromny pancerz tłumi zwykłe strzały i ciosy.',
+      hp: 340, dmg: 32, armor: 11, arrowResist: 0.52, speed: 2.0, range: 1.7, structMult: 2.1, reward: 48, minWave: 6,
+      desc: 'Wielki wojownik w czarnej zbroi płytowej z dwuręcznym młotem. Ogromny pancerz tłumi zwykłe strzały.',
       roleTip: 'Kruszy bramy, mury i pierwszą linię Twoich żołnierzy.',
-      counterTip: 'Kusznicy Gwardii (przebicie pancerza), Inżynierowie, Kanonierzy i Paladyni.'
+      counterTip: 'Kusznicy Gwardii, Magowie Bitewni, Kanonierzy i Paladyni.'
     },
     {
-      id: 'boss', name: 'Wódz Oblężenia', categoryLabel: 'BOSS',
-      hp: 780, dmg: 42, armor: 8, arrowResist: 0.28, speed: 2.5, range: 1.9, structMult: 2.3, reward: 130,
-      isVehicle: false, minWave: 5,
-      desc: 'Potężny wódz najeźdźców w rogatym hełmie. Dzierży ogromny topór kruszący tarcze i kamienne mury.',
-      roleTip: 'Pojawia się co 5 fal i prowadzi główne uderzenie na Tron Króla.',
-      counterTip: 'Dowódca + Paladyni + Kanonierzy + ulepszone Wieże Poz. 4-5!'
+      id: 'boss', name: 'Wódz Oblężenia', categoryLabel: 'BOSS (Fala 5 / 10)',
+      hp: 820, dmg: 44, armor: 8, arrowResist: 0.28, speed: 2.5, range: 1.9, structMult: 2.3, reward: 145, isBoss: true, minWave: 5,
+      desc: 'Potężny wódz najeźdźców w rogatym hełmie. Dzierży wielki topór kruszący tarcze i kamienne mury.',
+      roleTip: 'Prowadzi wczesne oblężenia na Tron Króla.',
+      counterTip: 'Dowódca + Paladyni + Kanonierzy i ulepszone wieże.'
+    },
+
+    // --- NOWI WROGOWIE: KOPUŁY ANTY-STRZELECKIE (BARIERY) ---
+    {
+      id: 'aegis_bearer', name: 'Nosiciel Egidy', categoryLabel: 'Kopuła anty-strzelecka',
+      hp: 210, dmg: 12, armor: 5, arrowResist: 0.35, speed: 2.4, range: 1.5, structMult: 0.8, reward: 52,
+      domeHp: 280, domeRadius: 4.5, domeRegenDelay: 9.0, minWave: 7,
+      desc: 'Generuje błękitną KOPUŁĘ OCHRONNĄ (promień 4.5 pola), która pochłania strzały i bełty lecące w niego oraz wszystkich sojuszników w środku!',
+      roleTip: 'Neutralizuje spam łuczników i wież łuczniczych gracza.',
+      counterTip: 'Obelisk Runiczny (x3.5 obr. w kopułę!), Mag Bitewny, Kanonier albo wypad piechoty wręcz!'
+    },
+    {
+      id: 'dome_archon', name: 'Archont Kopuły', categoryLabel: 'Wielka Kopuła (Endgame)',
+      hp: 360, dmg: 22, armor: 8, arrowResist: 0.45, speed: 2.1, range: 10.5, structMult: 1.0, reward: 88,
+      domeHp: 620, domeRadius: 6.2, domeRegenDelay: 7.5, isMagicRanged: true, minWave: 14,
+      desc: 'Potężny mag bitewny wroga otaczający pół armii ogromną kopułą (6.2 pola), która blokuje strzały i regeneruje się po rozbiciu!',
+      roleTip: 'Osłania ciężkie natarcie przed ogniem z murów i ciska mroczne kule.',
+      counterTip: 'Skup ogień Obelisków Runicznych, Magów Bitewnych albo wyślij Czempiona Korony do środka kopuły!'
+    },
+    {
+      id: 'iron_bastion_wagon', name: 'Wóz Bastionu (Kopuła)', categoryLabel: 'Opancerzony Generator Kopuły',
+      hp: 760, dmg: 30, armor: 13, arrowResist: 0.65, speed: 1.55, range: 1.8, structMult: 2.2, reward: 125,
+      isVehicle: true, domeHp: 850, domeRadius: 6.8, domeRegenDelay: 8.0, minWave: 21,
+      desc: 'Pancerny wóz oblężniczy z kryształowym generatorem! Tworzy gigantyczną kopułę anty-strzelecką o ogromnej wytrzymałości.',
+      roleTip: 'Mobilna forteca przeprowadzająca armię pod same mury.',
+      counterTip: 'Obelisk Runiczny + Mag Bitewny + Balista Poz. 6 + Pikinierzy wręcz.'
+    },
+
+    // --- NOWI WROGOWIE: PODKOPYWACZE (KOPANIE TUNELI POD MURAMI!) ---
+    {
+      id: 'mole_sapper', name: 'Kretowiec Saper', categoryLabel: 'Podkopywacz tuneli',
+      hp: 155, dmg: 22, armor: 4, arrowResist: 0.2, speed: 3.1, range: 1.5, structMult: 1.8, reward: 44,
+      isBurrower: true, burrowDepth: 4, burrowDigSpeed: 1.5, minWave: 9,
+      desc: 'Wkopuje się pod ziemię przed Twoimi murami, drąży tunel głęboko pod fortyfikacjami i wychodzi prosto za plecami strzelców lub w sercu osady!',
+      roleTip: 'Omija mury i kolce pod ziemią, niszcząc gospodarkę i strzelców z tyłu.',
+      counterTip: 'Strażnik Tuneli (+130% obr. w podkopywaczy!) oraz Rycerze pilnujący tyłów.'
+    },
+    {
+      id: 'tunnel_breaker', name: 'Rozbijacz Tuneli', categoryLabel: 'Ciężki Podkopywacz',
+      hp: 295, dmg: 34, armor: 8, arrowResist: 0.35, speed: 2.7, range: 1.6, structMult: 2.4, reward: 68,
+      isBurrower: true, burrowDepth: 5, burrowDigSpeed: 2.2, explodeOnDeath: true, minWave: 15,
+      desc: 'Opancerzony górnik szturmowy błyskawicznie drążący głębokie tunele pod murami. Wybucha przy śmierci!',
+      roleTip: 'Otwiera głębokie podkopy prosto pod Zamek i Koszary.',
+      counterTip: 'Strażnik Tuneli + Mag Bitewny oraz dobrze oświetlone podziemia.'
+    },
+    {
+      id: 'drill_engine', name: 'Wiertnica Oblężnicza', categoryLabel: 'Maszyna Podziemna',
+      hp: 680, dmg: 52, armor: 12, arrowResist: 0.55, speed: 1.9, range: 1.8, structMult: 3.8, reward: 120,
+      isVehicle: true, isBurrower: true, burrowDepth: 5, burrowDigSpeed: 3.2, carriesTroops: 3, minWave: 19,
+      desc: 'Żelazny kret mechaniczny! Przewierca się pod murem i po wynurzeniu na tyłach wysadza 3 szturmowców!',
+      roleTip: 'Przełamuje każdą linię murów dołem i desantuje załogę w wiosce.',
+      counterTip: 'Strażnik Tuneli + Pikinierzy + Czempion Korony przy Zamku.'
+    },
+
+    // --- NOWI WROGOWIE: LOTNICTWO (BALONY, SZYBOWCE, STEROWCE) ---
+    {
+      id: 'war_balloon', name: 'Balon Bojowy', categoryLabel: 'Jednostka latająca',
+      hp: 210, dmg: 30, armor: 2, arrowResist: 0.15, speed: 2.4, range: 3.0, structMult: 2.0, reward: 46,
+      isFlying: true, flyAltitude: 6.2, bombInterval: 2.9, minWave: 8,
+      desc: 'Leci wysoko ponad murami, fosami i piechotą wręcz, zrzucając wybuchowe bomby prosto na Twoje budynki i strzelców!',
+      roleTip: 'Omija linię murów górą i bombarduje osadę.',
+      counterTip: 'Balista Przeciwlotnicza (+120% w lotnictwo!) oraz Łowca Nieba (+140%!).'
+    },
+    {
+      id: 'sky_glider', name: 'Lotniarz Szturmowy', categoryLabel: 'Szybkie lotnictwo',
+      hp: 135, dmg: 22, armor: 1, arrowResist: 0.1, speed: 4.5, range: 8.5, structMult: 1.0, reward: 36,
+      isFlying: true, flyAltitude: 5.0, isAirRanged: true, minWave: 10,
+      desc: 'Błyskawiczny szybownik ostrzeliwujący strzelców na murach i wieżach z powietrza!',
+      roleTip: 'Szybkie rajdy powietrzne na niechronione dachy i wieże.',
+      counterTip: 'Łowca Nieba, Balista Przeciwlotnicza oraz ulepszone Wieże Łucznicze.'
+    },
+    {
+      id: 'drop_balloon', name: 'Balon Desantowy', categoryLabel: 'Transport powietrzny',
+      hp: 310, dmg: 18, armor: 4, arrowResist: 0.25, speed: 2.2, range: 2.5, structMult: 1.2, reward: 64,
+      isFlying: true, flyAltitude: 6.8, carriesTroops: 3, dropPastWall: true, minWave: 13,
+      desc: 'Przelatuje nad Twoimi murami i zrzuca na tyły kolonii 3 elitarnych szturmowców!',
+      roleTip: 'Przerzuca piechotę wroga za linię Twoich fortyfikacji.',
+      counterTip: 'Zestrzel go Balistą lub Łowcami Nieba zanim doleci nad Twoje mury!'
+    },
+    {
+      id: 'bomb_zeppelin', name: 'Sterowiec Bombowy', categoryLabel: 'Ciężki bombowiec',
+      hp: 560, dmg: 54, armor: 7, arrowResist: 0.38, speed: 1.75, range: 3.5, structMult: 2.8, reward: 105,
+      isFlying: true, isVehicle: true, flyAltitude: 7.4, bombInterval: 2.4, minWave: 17,
+      desc: 'Wielki, opancerzony sterowiec zrzucający potężne salwy bomb burzących kamienne mury i wieże!',
+      roleTip: 'Ciężkie bombardowanie z powietrza trudne do strącenia zwykłym łukiem.',
+      counterTip: 'Ulepszona Balista Poz. 4–7 oraz oddział Łowców Nieba.'
+    },
+    {
+      id: 'sky_raider', name: 'Podniebny Mag', categoryLabel: 'Lotnictwo magiczne',
+      hp: 250, dmg: 32, armor: 3, arrowResist: 0.25, speed: 3.5, range: 11.0, structMult: 1.5, reward: 62,
+      isFlying: true, flyAltitude: 6.0, isAirRanged: true, isMagicRanged: true, minWave: 18,
+      desc: 'Latający czarownik miotający z powietrza mroczne kule w wieże, Balisty i strzelców!',
+      roleTip: 'Niszczy Twoją obronę przeciwlotniczą z dużego dystansu.',
+      counterTip: 'Łowca Nieba (większy zasięg) oraz Obelisk Runiczny.'
+    },
+    {
+      id: 'sky_dreadnought', name: 'Podniebny Pancernik', categoryLabel: 'Latająca Forteca (Endgame)',
+      hp: 1150, dmg: 68, armor: 12, arrowResist: 0.55, speed: 1.4, range: 6.5, structMult: 3.0, reward: 185,
+      isFlying: true, isVehicle: true, flyAltitude: 7.8, bombInterval: 2.0, carriesTroops: 4, domeHp: 450, domeRadius: 4.2, domeRegenDelay: 11.0, minWave: 23,
+      desc: 'Monstrualny okręt powietrzny z własną kopułą ochronną, bombami i załogą 4 desantowców!',
+      roleTip: 'Ostateczne zagrożenie z powietrza na falach 23–30.',
+      counterTip: 'Obelisk Runiczny (zdejmie kopułę) + Balisty Poz. 5–7 + Łowcy Nieba!'
+    },
+
+    // --- NOWI WROGOWIE: CIĘŻKA ARTYLERIA, KAWALERIA I ELITA ---
+    {
+      id: 'war_boar', name: 'Dzik Bojowy', categoryLabel: 'Taranująca kawaleria',
+      hp: 240, dmg: 26, armor: 5, arrowResist: 0.25, speed: 4.8, range: 1.6, structMult: 2.1, reward: 36, isCavalry: true, minWave: 8,
+      desc: 'Ciężko opancerzony jeździec na wielkim dziku, który taranuje palisady i pierwszą linię piechoty.',
+      roleTip: 'Szybkie przełamanie przedpola i rozbicie formacji.',
+      counterTip: 'Pikinierzy (+80% w kawalerię) i zatrute Kolce Poz. 4+.'
+    },
+    {
+      id: 'bomb_runner', name: 'Biegacz z Prochem', categoryLabel: 'Szybki samobójca',
+      hp: 85, dmg: 28, armor: 0, arrowResist: 0, speed: 5.4, range: 1.4, structMult: 3.2, reward: 26, explodeOnDeath: true, minWave: 9,
+      desc: 'Błyskawicznie sprintuje z zapalonym ładunkiem prosto pod bramy, wieże i gęste zgrupowania obrońców!',
+      roleTip: 'Wymusza szybkie zdjęcie zanim wybuchnie w Twojej formacji.',
+      counterTip: 'Wieże Łucznicze Poz. 4+, zatrute Kolce i Łucznicy.'
+    },
+    {
+      id: 'assassin', name: 'Skrytobójca', categoryLabel: 'Łowca strzelców',
+      hp: 145, dmg: 38, armor: 2, arrowResist: 0.40, speed: 5.2, range: 1.5, structMult: 0.8, reward: 42, armorPierce: true, canClimb: true, minWave: 10,
+      desc: 'Wspina się po murach jak Drabiniarz, unika 40% strzał i zadaje zabójcze ciosy przebijające pancerz!',
+      roleTip: 'Wdziera się na mury, by wyeliminować Kuszników, Magów i Łowców Nieba.',
+      counterTip: 'Czujni Rycerze/Paladyni, Obelisk Runiczny i Kanonierzy.'
+    },
+    {
+      id: 'iron_ram', name: 'Żelazny Taran', categoryLabel: 'Opancerzony Taran',
+      hp: 780, dmg: 66, armor: 14, arrowResist: 0.72, speed: 1.85, range: 1.8, structMult: 4.2, reward: 95, isVehicle: true, minWave: 11,
+      desc: 'Całkowicie okuty żelazem taran, który odbija aż 72% strzał i miażdży nawet ulepszone kamienne mury!',
+      roleTip: 'Bezwzględny niszczyciel murów odporny na zwykły ostrzał.',
+      counterTip: 'Balista, Kanonierzy, Pikinierzy i Magowie Bitewni.'
+    },
+    {
+      id: 'armored_lancer', name: 'Pancerny Kopijnik', categoryLabel: 'Ciężka kawaleria',
+      hp: 290, dmg: 36, armor: 9, arrowResist: 0.40, speed: 5.0, range: 2.2, structMult: 1.3, reward: 50, isCavalry: true, armorPierce: true, minWave: 11,
+      desc: 'Elitarny jeździec w zbroi płytowej z długą kopią przebijającą pancerz piechoty.',
+      roleTip: 'Przełamuje ciężką pierwszą linię szarżą z daleka.',
+      counterTip: 'Pikinierzy (kontra na kawalerię!), Kolce Poz. 4+ i Kusznicy.'
+    },
+    {
+      id: 'plague_thrower', name: 'Miotacz Zarazy', categoryLabel: 'Alchemik obszarowy',
+      hp: 175, dmg: 26, armor: 2, arrowResist: 0.1, speed: 2.9, range: 10.5, structMult: 1.2, reward: 44, minWave: 11,
+      desc: 'Rzuca kolby z trucizną raniące obszarowo wszystkich stłoczonych obrońców przy bramie i na murach.',
+      roleTip: 'Kara za brak leczenia i zbyt ciasne zgrupowanie piechoty.',
+      counterTip: 'Paladyni + Dowódca (leczenie) oraz szybki ostrzał Kuszników.'
+    },
+    {
+      id: 'berserker_enemy', name: 'Szałowy Berserker', categoryLabel: 'Szturmowiec furii',
+      hp: 260, dmg: 44, armor: 4, arrowResist: 0.15, speed: 4.5, range: 1.6, structMult: 1.7, reward: 46, minWave: 11,
+      desc: 'Pędzi z dwoma toporami z ogromną prędkością, tnąc bramy i pierwszą linię obrony.',
+      roleTip: 'Błyskawiczny napór fizyczny wspierany przez kopuły.',
+      counterTip: 'Zatrute Kolce Poz. 4+, ściana tarcz i Kanonierzy.'
+    },
+    {
+      id: 'trebuchet', name: 'Trebusz Oblężniczy', categoryLabel: 'Super-Artyleria',
+      hp: 460, dmg: 78, armor: 6, arrowResist: 0.35, speed: 1.35, range: 24.0, structMult: 3.0, reward: 110, isVehicle: true, minWave: 12,
+      desc: 'Kolosalna machina z przeciwwagą miotająca głazy na 24 pola — spoza zasięgu zwykłych Łuczników i Wież!',
+      roleTip: 'Zmusza gracza do wypadu poza mury lub budowy Balist.',
+      counterTip: 'Wypad Rycerzy/Czempiona rozkazem „Idź tu” albo Balista Poz. 3+!'
+    },
+    {
+      id: 'tower_shield_elite', name: 'Gwardzista Pawężnik', categoryLabel: 'Ściana Anty-Strzelecka',
+      hp: 380, dmg: 22, armor: 12, arrowResist: 0.82, speed: 2.1, range: 1.5, structMult: 1.1, reward: 52, minWave: 12,
+      desc: 'Niesie gigantyczną stalową pawęż odbijającą aż 82% zwykłych strzał!',
+      roleTip: 'Praktycznie niewrażliwy na podstawowych Łuczników.',
+      counterTip: 'Mag Bitewny, Kusznik Gwardii (przebicie), Kanonier i walka wręcz.'
+    },
+    {
+      id: 'banner_orc', name: 'Chorąży Hordy', categoryLabel: 'Oficer Wroga (Aura)',
+      hp: 290, dmg: 24, armor: 7, arrowResist: 0.25, speed: 2.8, range: 1.6, structMult: 1.2, reward: 58, enemyAura: true, minWave: 12,
+      desc: 'Niesie krwawy sztandar wzmacniający wszystkich wrogów w promieniu 6 pól (+25% prędkości i +25% obrażeń)!',
+      roleTip: 'Przyspiesza ciężkie maszyny i piechotę wroga.',
+      counterTip: 'Cel priorytetowy dla Magów, Kuszników i Balist!'
+    },
+    {
+      id: 'sniper_enemy', name: 'Strzelec Wyborowy', categoryLabel: 'Snajper dalekiego zasięgu',
+      hp: 165, dmg: 38, armor: 3, arrowResist: 0.15, speed: 2.7, range: 18.0, structMult: 0.8, reward: 48, armorPierce: true, minWave: 13,
+      desc: 'Prowadzi celny ogień z 18 pól, przebijając pancerz Twoich strzelców na murach i Dowódcy!',
+      roleTip: 'Kontruje wysuniętych Łuczników i Kuszników.',
+      counterTip: 'Balista, Łowca Nieba (19 pól zasięgu) lub szarża piechoty.'
+    },
+    {
+      id: 'spear_breaker', name: 'Łamacz Tarcz', categoryLabel: 'Anty-Piechota',
+      hp: 290, dmg: 36, armor: 7, arrowResist: 0.25, speed: 3.1, range: 2.0, structMult: 1.5, reward: 48, armorPierce: true, minWave: 13,
+      desc: 'Specjalista od rozbijania formacji tarczowników — jego broń ignoruje 60% pancerza Rycerzy i Paladynów!',
+      roleTip: 'Przełamuje ciężką linię frontu przed bramą.',
+      counterTip: 'Zdejmij go z dystansu zanim dotrze do Twoich tarczowników.'
+    },
+    {
+      id: 'war_mage', name: 'Mroczny Mag', categoryLabel: 'Czarownik Oblężniczy',
+      hp: 230, dmg: 40, armor: 4, arrowResist: 0.30, speed: 2.8, range: 13.5, structMult: 1.9, reward: 64, isMagicRanged: true, minWave: 14,
+      desc: 'Ciska potężne wybuchowe kule ciemnej energii przebijające tarcze i raniące grupy obrońców oraz mury!',
+      roleTip: 'Niszczy zwartą formację obrońców magicznym AOE.',
+      counterTip: 'Zdejmij go szybko Magiem Bitewnym, Kusznikiem lub Balistą.'
+    },
+    {
+      id: 'war_cannon', name: 'Armata Oblężnicza', categoryLabel: 'Ciężka Artyleria Prochowa',
+      hp: 520, dmg: 85, armor: 8, arrowResist: 0.42, speed: 1.5, range: 21.0, structMult: 3.5, reward: 120, isVehicle: true, minWave: 16,
+      desc: 'Masywna kolubryna wroga strzelająca płaskim, szybkim torem w mury i wieże z potężnym wybuchem!',
+      roleTip: 'Kruszy nawet Mury Poz. 5–7 z bezpiecznej odległości.',
+      counterTip: 'Szarża Czempiona/Rycerzy + ogień Balisty.'
+    },
+    {
+      id: 'executioner', name: 'Kat Oblężniczy', categoryLabel: 'Elitarny Zabójca',
+      hp: 460, dmg: 64, armor: 10, arrowResist: 0.35, speed: 2.6, range: 1.9, structMult: 2.4, reward: 78, armorPierce: true, minWave: 16,
+      desc: 'Olbrzym z katowskim toporem zadający śmiertelne, przeciwpancerne ciosy w walce wręcz.',
+      roleTip: 'Szybko eliminuje pojedynczych obrońców i rozbija bramy.',
+      counterTip: 'Zatrute kolce, spowolnienie Obelisku i skoncentrowany ogień.'
+    },
+    {
+      id: 'necromancer', name: 'Nekromanta', categoryLabel: 'Przywoływacz',
+      hp: 280, dmg: 26, armor: 4, arrowResist: 0.25, speed: 2.5, range: 12.0, structMult: 1.0, reward: 82, isSummoner: true, isMagicRanged: true, minWave: 17,
+      desc: 'Co kilka sekund przywołuje z ziemi nowych wojowników na linii frontu, zalewając Twoją obronę!',
+      roleTip: 'Nieskończenie wzmacnia falę dopóki żyje.',
+      counterTip: 'Absolutny priorytet! Zlikwiduj go Balistą, Magiem lub snajperami.'
+    },
+    {
+      id: 'iron_colossus', name: 'Żelazny Kolos', categoryLabel: 'Pancerny Gigant',
+      hp: 920, dmg: 58, armor: 16, arrowResist: 0.75, speed: 1.7, range: 2.0, structMult: 3.0, reward: 125, minWave: 18,
+      desc: 'Góra żywej stali! Odbija 75% strzał i ma 16 pancerza — niemal niewrażliwy na słabsze jednostki.',
+      roleTip: 'Przechodzi przez ogień zaporowy jak czołg.',
+      counterTip: 'Mag Bitewny, Obelisk Runiczny, Kusznicy, Kanonierzy i Czempion Korony.'
+    },
+
+    // --- NOWI BOSSOWIE ENDGAME (FALE 15, 20, 25, 30!) ---
+    {
+      id: 'boss_titan', name: 'Tytan Żelaza', categoryLabel: 'BOSS (Fala 15 / 25)',
+      hp: 2400, dmg: 76, armor: 15, arrowResist: 0.60, speed: 1.95, range: 2.2, structMult: 3.5, reward: 280, isBoss: true, minWave: 15,
+      desc: 'Kolosalny olbrzym w pancerzu z czarnego żelaza. Jednym ciosem kruszy kamienne mury i tarcze!',
+      roleTip: 'Główny taran oblężenia na falach 15 i 25.',
+      counterTip: 'Czempion Korony + Paladyni + Magowie Bitewni + Balisty i Obeliski.'
+    },
+    {
+      id: 'boss_archmage', name: 'Arcymag Kopuły', categoryLabel: 'BOSS (Fala 20)',
+      hp: 2200, dmg: 68, armor: 11, arrowResist: 0.50, speed: 2.2, range: 13.5, structMult: 2.6, reward: 320,
+      isBoss: true, domeHp: 1400, domeRadius: 7.2, domeRegenDelay: 7.0, isMagicRanged: true, isSummoner: true, minWave: 20,
+      desc: 'Władca barier! Otacza całą armię potężną kopułą (1400 HP), miota kule ciemnej magii i przywołuje posiłki!',
+      roleTip: 'Najtrudniejsza próba przeciwko obronie opartej na łucznikach.',
+      counterTip: 'Obeliski Runiczne + Magowie Bitewni + szybkie przełamanie kopuły wręcz!'
+    },
+    {
+      id: 'boss_emperor', name: 'Imperator Oblężenia', categoryLabel: 'FINAŁOWY BOSS (Fala 30)',
+      hp: 4600, dmg: 96, armor: 16, arrowResist: 0.55, speed: 2.15, range: 2.5, structMult: 4.0, reward: 600,
+      isBoss: true, domeHp: 1800, domeRadius: 6.5, domeRegenDelay: 8.5, enemyAura: true, isSummoner: true, minWave: 30,
+      desc: 'Władca Najeźdźców! Łączy potężną kopułę anty-strzelecką, aurę dowodzenia, przywoływanie gwardii i ciosy kruszące twierdzę. Jego upadek otwiera drogę do Wielkiego Kontrataku!',
+      roleTip: 'Ostateczna bitwa 30. fali o los całego Królestwa.',
+      counterTip: 'Pełna armia Poz. 7–10: Czempioni, Dowódca, Magowie, Łowcy Nieba, Obeliski i Balisty!'
     }
   ]);
 
   const ENEMY_MAP = new Map(ENEMY_CATALOG.map((e) => [e.id, e]));
 
   // =========================================================================
-  // 5. ULEPSZONY GENERATOR GŁĘBOKIEGO ŚWIATA 2D (15 BLOKÓW + JASKINIE)
+  // 5. GENERATOR GŁĘBOKIEGO ŚWIATA 2D (15 BLOKÓW NATURALNYCH + JASKINIE)
   // =========================================================================
   function isSolidTerrain(tileId) {
     return tileId !== TILES.AIR && tileId !== TILES.WATER;
@@ -666,10 +953,10 @@
     for (let x = 0; x < width; x++) {
       let y = baseY;
       if (x <= 32) y = baseY;
-      else if (x >= width - 16) y = baseY + (preset.id === 'high_citadel' ? 3 : 0);
+      else if (x >= width - 22) y = baseY + (preset.id === 'high_citadel' ? 3 : 0);
       else {
         const n = noise.fbm(x * 0.055, 1.4, { octaves: 3 });
-        const slope = preset.id === 'high_citadel' ? ((x - 32) / Math.max(1, width - 48)) * 3.5 : 0;
+        const slope = preset.id === 'high_citadel' ? ((x - 32) / Math.max(1, width - 54)) * 3.5 : 0;
         y = Math.round(baseY + (n - 0.5) * 2 * preset.hillAmp + slope);
       }
       surfaceY[x] = clamp(y, 12, Math.min(28, height - 32));
@@ -677,7 +964,7 @@
 
     for (let pass = 0; pass < 6; pass++) {
       for (let x = 1; x < width - 1; x++) {
-        if (x <= 31 || x >= width - 15) continue;
+        if (x <= 31 || x >= width - 21) continue;
         if (surfaceY[x] > surfaceY[x - 1] + 1) surfaceY[x] = surfaceY[x - 1] + 1;
         if (surfaceY[x] < surfaceY[x - 1] - 1) surfaceY[x] = surfaceY[x - 1] - 1;
       }
@@ -689,14 +976,14 @@
         ? Math.max(2, Math.floor(width / 55))
         : Math.max(1, Math.floor(width / 85));
 
-      const playableSpan = (width - 28) - 42;
+      const playableSpan = (width - 32) - 42;
       if (playableSpan > 16) {
         const sectorW = Math.floor(playableSpan / maxPools);
         for (let p = 0; p < maxPools; p++) {
           if (!rng.chance(preset.waterChance + 0.2)) continue;
           const poolW = rng.int(4, 7);
           const secStart = 42 + p * sectorW;
-          const secEnd = Math.min(width - 28 - poolW, secStart + sectorW - poolW - 6);
+          const secEnd = Math.min(width - 32 - poolW, secStart + sectorW - poolW - 6);
           if (secEnd <= secStart) continue;
           const leftX = rng.int(secStart, secEnd);
           const rightX = leftX + poolW - 1;
@@ -708,7 +995,7 @@
             else if (surfaceY[k] < surfaceY[k + 1] - 1) surfaceY[k] = surfaceY[k + 1] - 1;
             else break;
           }
-          for (let k = rightX + 3; k <= width - 16; k++) {
+          for (let k = rightX + 3; k <= width - 22; k++) {
             if (surfaceY[k] > surfaceY[k - 1] + 1) surfaceY[k] = surfaceY[k - 1] + 1;
             else if (surfaceY[k] < surfaceY[k - 1] - 1) surfaceY[k] = surfaceY[k - 1] - 1;
             else break;
@@ -718,7 +1005,6 @@
       }
     }
 
-    // Warstwowe generowanie 15 naturalnych bloków (gleba, glina, żwir, węgiel, miedź, żelazo, złoto, granit, kryształy)
     const oreBonus = (preset.oreMult - 1) * 0.11;
     for (let x = 0; x < width; x++) {
       const sy = surfaceY[x];
@@ -727,13 +1013,10 @@
 
       for (let y = 0; y < height; y++) {
         const idx = y * width + x;
-        if (y < sy) {
-          tiles[idx] = TILES.AIR;
-        } else if (y === sy) {
-          tiles[idx] = TILES.GRASS;
-        } else if (y >= height - 2) {
-          tiles[idx] = TILES.BEDROCK;
-        } else {
+        if (y < sy) tiles[idx] = TILES.AIR;
+        else if (y === sy) tiles[idx] = TILES.GRASS;
+        else if (y >= height - 2) tiles[idx] = TILES.BEDROCK;
+        else {
           const depth = y - sy;
           if (depth <= dirtDepth) {
             const nClay = noise.fbm(x * 0.16 + 3.2, y * 0.16 + 9.4, { octaves: 2 });
@@ -753,40 +1036,27 @@
 
             const isDeepGranite = depth >= graniteStart || (depth >= 16 && vGranite > 0.66);
 
-            if (depth >= 26 && vCrystal > clamp(0.76 - oreBonus, 0.64, 0.80)) {
-              tiles[idx] = TILES.ORE_CRYSTAL;
-            } else if (depth >= 12 && vGold > clamp(0.74 - oreBonus, 0.60, 0.78)) {
-              tiles[idx] = TILES.ORE_GOLD;
-            } else if (depth >= 6 && vIron > clamp(0.68 - oreBonus, 0.55, 0.73)) {
-              tiles[idx] = TILES.ORE_IRON;
-            } else if (depth >= 5 && depth <= 26 && vCopper > clamp(0.69 - oreBonus, 0.56, 0.74)) {
-              tiles[idx] = TILES.ORE_COPPER;
-            } else if (depth >= 4 && depth <= 22 && vCoal > clamp(0.66 - oreBonus, 0.54, 0.72)) {
-              tiles[idx] = TILES.ORE_COAL;
-            } else if (depth <= 10 && vGrav > 0.74) {
-              tiles[idx] = TILES.GRAVEL;
-            } else if (!isDeepGranite && depth <= 14 && vMoss > 0.72) {
-              tiles[idx] = TILES.MOSSY_STONE;
-            } else {
-              tiles[idx] = isDeepGranite ? TILES.GRANITE : TILES.STONE;
-            }
+            if (depth >= 26 && vCrystal > clamp(0.76 - oreBonus, 0.64, 0.80)) tiles[idx] = TILES.ORE_CRYSTAL;
+            else if (depth >= 12 && vGold > clamp(0.74 - oreBonus, 0.60, 0.78)) tiles[idx] = TILES.ORE_GOLD;
+            else if (depth >= 6 && vIron > clamp(0.68 - oreBonus, 0.55, 0.73)) tiles[idx] = TILES.ORE_IRON;
+            else if (depth >= 5 && depth <= 26 && vCopper > clamp(0.69 - oreBonus, 0.56, 0.74)) tiles[idx] = TILES.ORE_COPPER;
+            else if (depth >= 4 && depth <= 22 && vCoal > clamp(0.66 - oreBonus, 0.54, 0.72)) tiles[idx] = TILES.ORE_COAL;
+            else if (depth <= 10 && vGrav > 0.74) tiles[idx] = TILES.GRAVEL;
+            else if (!isDeepGranite && depth <= 14 && vMoss > 0.72) tiles[idx] = TILES.MOSSY_STONE;
+            else tiles[idx] = isDeepGranite ? TILES.GRANITE : TILES.STONE;
           }
         }
       }
     }
 
-    // Naturalne podziemne jaskinie z zamszonym kamieniem na ścianach (głębokość >= 11, bezpiecznie od powierzchni i wody)
     const caveThresh = preset.id === 'deep_mines' ? 0.73 : 0.77;
     for (let x = 15; x < width - 12; x++) {
       const sy = surfaceY[x];
       for (let y = sy + 11; y < height - 5; y++) {
         const cv = noise.fbm(x * 0.12 + 73.1, y * 0.12 + 19.7, { octaves: 2 });
-        if (cv > caveThresh) {
-          tiles[y * width + x] = TILES.AIR;
-        }
+        if (cv > caveThresh) tiles[y * width + x] = TILES.AIR;
       }
     }
-    // Obramuj wygenerowane jaskinie zamszonym kamieniem dla klimatu
     for (let x = 15; x < width - 12; x++) {
       const sy = surfaceY[x];
       for (let y = sy + 10; y < height - 4; y++) {
@@ -803,7 +1073,6 @@
       }
     }
 
-    // Rzeki i fosy z brzegami z gliny/żwiru
     for (let i = 0; i < basins.length; i++) {
       const b = basins[i];
       const span = b.rightX - b.leftX + 1;
@@ -846,7 +1115,6 @@
       }
     }
 
-    // FIX ZAPISU TUNELI: metody ZAWSZE czytają world.tiles / world.fog / world.width / world.height!
     const world = {
       config: cfg,
       width,
@@ -864,9 +1132,7 @@
       nextStructId: 1,
       navVersion: 1,
 
-      inBounds(x, y) {
-        return x >= 0 && x < world.width && y >= 0 && y < world.height;
-      },
+      inBounds(x, y) { return x >= 0 && x < world.width && y >= 0 && y < world.height; },
       getTile(x, y) {
         return (x >= 0 && x < world.width && y >= 0 && y < world.height)
           ? world.tiles[y * world.width + x]
@@ -942,6 +1208,42 @@
     refreshFogForWorld(session.world, session.units);
     if (callbacks.onBuildComplete) callbacks.onBuildComplete(st, def);
     return true;
+  }
+
+  // Plac budowy stawiany w Epilogu Zwycięstwa na przejętej bazie wroga (omija limit i granicę spawnX-6)
+  function placeEpilogueSite(session, defId, gx, gy, dir = 1) {
+    const def = BLOCK_MAP.get(defId);
+    const world = session.world;
+    if (!def || def.autoOnly) return null;
+
+    for (let dx = 0; dx < def.w; dx++) {
+      for (let dy = 0; dy < def.h; dy++) {
+        const tx = gx + dx;
+        const ty = gy - dy;
+        if (!world.inBounds(tx, ty)) return null;
+        if (world.getTile(tx, ty) !== TILES.AIR) return null;
+        if (getStructureAt(world, tx, ty)) return null;
+      }
+    }
+
+    const st = {
+      uid: `st_${world.nextStructId++}`,
+      defId: def.id,
+      level: 1,
+      x: gx, y: gy, w: def.w, h: def.h,
+      dir: dir === -1 ? -1 : 1,
+      isOpen: false,
+      isEpilogueSite: true,
+      underConstruction: true,
+      buildProgress: 0,
+      buildTimeTotal: Math.max(2.0, computeBuildTimeSec(def) * 0.48), // szybsze tempo na pokazie epilogu
+      activeBuilders: 0,
+      hp: Math.max(25, Math.round(def.hp * 0.25)),
+      maxHp: def.hp,
+      fireCooldown: 0
+    };
+    registerStructure(world, st);
+    return st;
   }
 
   function placeEnemyBridgeAt(world, gx, gy) {
@@ -1139,9 +1441,7 @@
       let lr = (def && def.lightRadius) || 0;
       if (st.defId === 'bridge_wood' && (st.level || 1) >= 4) lr = Math.max(lr, 4.5);
       if (st.defId === 'tower_archer' && (st.level || 1) >= 5) lr = Math.max(lr, 6.5);
-      if (lr > 0) {
-        revealFogCircle(world, st.x + st.w * 0.5, st.y - st.h * 0.5 + 0.5, lr);
-      }
+      if (lr > 0) revealFogCircle(world, st.x + st.w * 0.5, st.y - st.h * 0.5 + 0.5, lr);
     });
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
@@ -1149,13 +1449,13 @@
       const gx = Math.round(u.x);
       const gy = Math.round(u.y);
       if (!isSolidTerrain(world.getTile(gx, gy))) {
-        revealFogCircle(world, gx, gy, u.role === 'miner' ? 5.2 : 3.2);
+        revealFogCircle(world, gx, gy, u.role === 'miner' || u.role === 'tunnel_warden' ? 5.5 : 3.2);
       }
     }
   }
 
   // =========================================================================
-  // 7. FIZYKA GRAWITACJI (IGNORUJE PLACE BUDOWY!), LOS I A*
+  // 7. FIZYKA GRAWITACJI, LOS I A*
   // =========================================================================
   function getActiveStructureAt(world, gx, gy) {
     const st = getStructureAt(world, gx, gy);
@@ -1443,6 +1743,10 @@
   }
 
   function enforceEntitySurface(entity, world, faction) {
+    if (entity.isFlying || entity.burrowState === 'underground' || entity.burrowState === 'digging_down' || entity.burrowState === 'surfacing') {
+      entity.inWater = false;
+      return;
+    }
     const gx = clamp(Math.round(entity.x), 0, world.width - 1);
     let gy = clamp(Math.round(entity.y), 0, world.height - 1);
 
@@ -1497,6 +1801,12 @@
   }
 
   function stepEntityGravity(entity, world, dt, faction) {
+    if (entity.isFlying || entity.burrowState === 'underground' || entity.burrowState === 'digging_down' || entity.burrowState === 'surfacing') {
+      entity.vy = 0;
+      entity.falling = false;
+      return false;
+    }
+
     enforceEntitySurface(entity, world, faction);
 
     if (isFollowingValidPathStep(entity, world, faction)) {
@@ -1675,11 +1985,18 @@
   }
 
   // =========================================================================
-  // 8. JEDNOSTKI (SPEED JITTER!), SKÓRKI, SESJA, EKONOMIA I ULEPSZENIA POZ. 5/7
+  // 8. JEDNOSTKI (POZ. 1–10), BUDOWLE (POZ. 1–7), SKÓRKI, SESJA I EKONOMIA
   // =========================================================================
   function isUnitUnlocked(session, unitId) {
     const def = UNIT_MAP.get(unitId);
     if (!def) return false;
+    return session.defense.waveNumber >= (def.unlockWave || 1);
+  }
+
+  function isBlockUnlocked(session, defId) {
+    const def = BLOCK_MAP.get(defId);
+    if (!def) return false;
+    if (!isDlcUnlocked(session, def.dlcKey)) return false;
     return session.defense.waveNumber >= (def.unlockWave || 1);
   }
 
@@ -1719,13 +2036,13 @@
     const jitter = Number(u.speedJitter) || 1.0;
 
     return {
-      maxHp: Math.round(base.hp * (1 + (lvl - 1) * 0.22)),
-      dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.21) * atkBuff),
-      armor: (base.armor || 0) + Math.floor((lvl - 1) * 1.15) + armBuff,
-      speed: Number((base.speed * (1 + (lvl - 1) * 0.04) * spdBuff * jitter).toFixed(2)),
-      range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.55 : 0)).toFixed(1)),
+      maxHp: Math.round(base.hp * (1 + (lvl - 1) * 0.24)),
+      dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.22) * atkBuff),
+      armor: (base.armor || 0) + Math.floor((lvl - 1) * 1.25) + armBuff,
+      speed: Number((base.speed * (1 + (lvl - 1) * 0.035) * spdBuff * jitter).toFixed(2)),
+      range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.50 : 0)).toFixed(1)),
       workMult: 1 + (lvl - 1) * 0.18,
-      critChance: lvl >= 4 ? Math.min(0.40, 0.10 + (lvl - 4) * 0.10) : 0
+      critChance: lvl >= 4 ? Math.min(0.50, 0.10 + (lvl - 4) * 0.07) : 0
     };
   }
 
@@ -1735,49 +2052,18 @@
     const name = UNIT_NAMES[id % UNIT_NAMES.length];
     const jitter = session.rng ? Number(session.rng.range(0.92, 1.08).toFixed(3)) : Number((0.92 + ((id * 37) % 16) * 0.01).toFixed(3));
     return {
-      id,
-      role: def.id,
-      name,
-      level: 1,
-      skinId: 'default',
-      speedJitter: jitter,
-      formationRole: null,
-      isBuildingNow: false,
-      assignedBuildUid: null,
-      x: gx,
-      y: gy,
-      vx: 0,
-      vy: 0,
-      falling: false,
-      facing: 1,
-      inWater: false,
-      hp: def.hp,
-      maxHp: def.hp,
-      atkCooldown: 0,
-      healPulseCd: 0,
-      warCryCd: 0,
-      buffTimer: 0,
-      buffAtkMult: 1.0,
-      buffSpdMult: 1.0,
-      buffArmorBonus: 0,
-      repathTimer: 0,
-      stateLockTimer: 0,
-      idleWaitTimer: 0,
-      retreatingForHeal: false,
-      assignedDigKey: null,
-      digStuckTimer: 0,
-      lastDigX: gx,
-      lastDigY: gy,
-      reservedSpot: null,
-      contractSec: def.contractSec || 0,
-      contractMax: def.contractSec || 0,
-      orderMode: 'auto',
-      orderTarget: null,
-      path: [],
-      pathNavVersion: 0,
-      stateLabel: 'Gotowy',
-      tasks: [],
-      kills: 0
+      id, role: def.id, name, level: 1, skinId: 'default', speedJitter: jitter,
+      formationRole: null, isBuildingNow: false, assignedBuildUid: null,
+      x: gx, y: gy, vx: 0, vy: 0, falling: false, facing: 1, inWater: false,
+      hp: def.hp, maxHp: def.hp,
+      atkCooldown: 0, healPulseCd: 0, warCryCd: 0,
+      buffTimer: 0, buffAtkMult: 1.0, buffSpdMult: 1.0, buffArmorBonus: 0,
+      repathTimer: 0, stateLockTimer: 0, idleWaitTimer: 0,
+      retreatingForHeal: false, assignedDigKey: null, digStuckTimer: 0,
+      lastDigX: gx, lastDigY: gy, reservedSpot: null,
+      contractSec: def.contractSec || 0, contractMax: def.contractSec || 0,
+      orderMode: 'auto', orderTarget: null, path: [], pathNavVersion: 0,
+      stateLabel: 'Gotowy', tasks: [], kills: 0
     };
   }
 
@@ -1797,30 +2083,20 @@
     u.retreatingForHeal = false;
 
     if (mode === 'auto') {
-      u.orderMode = 'auto';
-      u.orderTarget = null;
-      u.path = [];
-      u.stateLockTimer = 0;
-      u.stateLabel = 'Tryb Auto AI';
-      u.tasks = buildUnitTaskQueue(session, u);
+      u.orderMode = 'auto'; u.orderTarget = null; u.path = []; u.stateLockTimer = 0;
+      u.stateLabel = 'Tryb Auto AI'; u.tasks = buildUnitTaskQueue(session, u);
       return { ok: true, msg: `${u.name}: przywrócono Auto AI.` };
     }
     if (mode === 'hold') {
-      u.orderMode = 'hold';
-      u.orderTarget = { x: Math.round(u.x), y: Math.round(u.y) };
-      u.path = [];
-      u.stateLabel = 'Broni pozycji';
-      u.tasks = buildUnitTaskQueue(session, u);
+      u.orderMode = 'hold'; u.orderTarget = { x: Math.round(u.x), y: Math.round(u.y) }; u.path = [];
+      u.stateLabel = 'Broni pozycji'; u.tasks = buildUnitTaskQueue(session, u);
       return { ok: true, msg: `${u.name}: broni obecnej pozycji.` };
     }
     if (mode === 'retreat') {
       const rx = session.world.kingX + 4;
       const ry = session.world.surfaceY[rx] - 1;
-      u.orderMode = 'retreat';
-      u.orderTarget = { x: rx, y: ry };
-      u.repathTimer = 0;
-      u.stateLabel = 'Wraca do Warowni';
-      u.tasks = buildUnitTaskQueue(session, u);
+      u.orderMode = 'retreat'; u.orderTarget = { x: rx, y: ry }; u.repathTimer = 0;
+      u.stateLabel = 'Wraca do Warowni'; u.tasks = buildUnitTaskQueue(session, u);
       return { ok: true, msg: `${u.name}: wycofuje się do Zamku Króla.` };
     }
     if (mode === 'move' && target) {
@@ -1831,12 +2107,9 @@
         if (below !== null) ty = below;
         else ty = session.world.surfaceY[tx] - 1;
       }
-      u.orderMode = 'move';
-      u.orderTarget = { x: tx, y: ty };
-      u.repathTimer = 0;
+      u.orderMode = 'move'; u.orderTarget = { x: tx, y: ty }; u.repathTimer = 0;
       setEntityTarget(u, session.world, tx, ty, 'ally', { repathInterval: 0.6, force: true });
-      u.stateLabel = 'Marsz na rozkaz';
-      u.tasks = buildUnitTaskQueue(session, u);
+      u.stateLabel = 'Marsz na rozkaz'; u.tasks = buildUnitTaskQueue(session, u);
       return { ok: true, msg: `${u.name}: rusza na wyznaczoną pozycję.` };
     }
     return { ok: false, reason: 'Nieznany rozkaz.' };
@@ -1846,8 +2119,8 @@
     if (!u || u.contractSec > 0 || (u.level || 1) >= MAX_UNIT_LEVEL) return null;
     const lvl = u.level || 1;
     const isArmy = (UNIT_MAP.get(u.role) || {}).group === 'army';
-    const cost = { gold: 30 + lvl * 28, food: 15 + lvl * 11 };
-    if (isArmy) cost.iron = 6 + lvl * 5;
+    const cost = { gold: 30 + lvl * 32 + (lvl >= 6 ? (lvl - 5) * 28 : 0), food: 15 + lvl * 12 };
+    if (isArmy) cost.iron = 6 + lvl * 6;
     return cost;
   }
 
@@ -1877,8 +2150,8 @@
     if (!isUnitUnlocked(session, newRole)) return { ok: false, reason: `Ta klasa odblokuje się na Fali ${def.unlockWave}.` };
     if (u.role === newRole) return { ok: false, reason: 'Jednostka już pełni tę rolę.' };
 
-    const fee = { gold: 15 + (def.unlockWave > 1 ? def.unlockWave * 6 : 0) };
-    if (def.group === 'army') fee.iron = 4 + (def.unlockWave >= 4 ? 6 : 0);
+    const fee = { gold: 15 + (def.unlockWave > 1 ? def.unlockWave * 7 : 0) };
+    if (def.group === 'army') fee.iron = 4 + (def.unlockWave >= 4 ? Math.min(20, def.unlockWave) : 0);
     if (!canAfford(session.resources, fee)) return { ok: false, reason: 'Za mało surowców na przekwalifikowanie.' };
 
     spendResources(session.resources, fee);
@@ -1887,14 +2160,9 @@
     const ratio = u.hp / Math.max(1, u.maxHp);
     u.maxHp = st.maxHp;
     u.hp = Math.max(10, Math.round(u.maxHp * ratio));
-    u.orderMode = 'auto';
-    u.orderTarget = null;
-    u.assignedDigKey = null;
-    u.assignedBuildUid = null;
-    u.isBuildingNow = false;
-    u.reservedSpot = null;
-    u.formationRole = null;
-    u.path = [];
+    u.orderMode = 'auto'; u.orderTarget = null; u.assignedDigKey = null;
+    u.assignedBuildUid = null; u.isBuildingNow = false; u.reservedSpot = null;
+    u.formationRole = null; u.path = [];
     u.tasks = buildUnitTaskQueue(session, u);
     recomputeRates(session);
     return { ok: true, unit: u, roleName: def.name };
@@ -1905,15 +2173,15 @@
     const def = BLOCK_MAP.get(st.defId);
     const curLvl = st.level || 1;
     if (!def || def.autoOnly || curLvl >= (def.maxLevel || 1)) return null;
-    const mults = [0, 0.9, 1.4, 2.0, 2.8];
-    const mult = mults[curLvl] || (curLvl * 0.75);
+    const mults = [0, 0.9, 1.4, 2.0, 2.7, 3.6, 4.8];
+    const mult = mults[curLvl] || (curLvl * 0.85);
     const cost = {};
     for (const [k, v] of Object.entries(def.cost || {})) {
       cost[k] = Math.max(4, Math.round(v * mult));
     }
-    cost.gold = (cost.gold || 0) + curLvl * 18;
+    cost.gold = (cost.gold || 0) + curLvl * 20;
     if (def.needsIronAtHighLvl && curLvl >= 2) {
-      cost.iron = (cost.iron || 0) + (curLvl - 1) * 5;
+      cost.iron = (cost.iron || 0) + (curLvl - 1) * 6;
     }
     return cost;
   }
@@ -1938,7 +2206,7 @@
     spendResources(session.resources, cost);
     st.level = (st.level || 1) + 1;
     const def = BLOCK_MAP.get(st.defId);
-    const newMax = Math.round(def.hp * (1 + (st.level - 1) * 0.42));
+    const newMax = Math.round(def.hp * (1 + (st.level - 1) * 0.44));
     const gain = newMax - st.maxHp;
     st.maxHp = newMax;
     st.hp = Math.min(st.maxHp, st.hp + gain + Math.round(newMax * 0.25));
@@ -1960,7 +2228,7 @@
     const prepSec = Math.max(90, Math.round(diff.prepSec * tempoMult));
 
     const session = {
-      version: 8,
+      version: 9,
       isTutorialSandbox: false,
       world,
       rng,
@@ -1992,8 +2260,9 @@
       },
 
       defense: {
-        phase: 'prep',
+        phase: 'prep', // 'prep' | 'active' | 'victory_march' | 'victory_epilogue' | 'victory_done' | 'defeat'
         waveNumber: 1,
+        finalWave: FINAL_WAVE,
         prepRemainingSec: prepSec,
         basePrepSec: prepSec,
         delaysUsed: 0,
@@ -2001,6 +2270,10 @@
         isBreatherWave: false,
         combatIntensity: 0,
         throne: { hp: 1500, maxHp: 1500 },
+        campHp: 600,
+        campMaxHp: 600,
+        campCaptured: false,
+        epilogue: null,
         enemies: [],
         spawnQueue: [],
         spawnTimer: 0,
@@ -2013,11 +2286,14 @@
         waveRangedKills: 0,
         waveMeleeKills: 0,
         waveWallStallSec: 0,
+        waveClosestEnemyX: world.spawnX,
         aiMemory: {
           rangedThreat: 0,
           wallThreat: 0,
           meleeThreat: 0,
           quickDefeatStreak: 0,
+          longRangeSlaughterStreak: 0,
+          escalationLevel: 0,
           needsBreather: false,
           intensityMult: 1.0,
           lastAdaptationNote: 'Wróg dopiero rozpoznaje Twoje umocnienia.'
@@ -2052,16 +2328,10 @@
       const gy = world.surfaceY[x] - 1;
       const st = {
         uid: `st_${world.nextStructId++}`,
-        defId: def.id,
-        level: 1,
-        x, y: gy, w: def.w, h: def.h,
-        dir, isOpen: false,
-        underConstruction: false,
-        buildProgress: 1,
-        buildTimeTotal: computeBuildTimeSec(def),
-        activeBuilders: 0,
-        hp: def.hp, maxHp: def.hp,
-        fireCooldown: 0
+        defId: def.id, level: 1, x, y: gy, w: def.w, h: def.h,
+        dir, isOpen: false, underConstruction: false, buildProgress: 1,
+        buildTimeTotal: computeBuildTimeSec(def), activeBuilders: 0,
+        hp: def.hp, maxHp: def.hp, fireCooldown: 0
       };
       registerStructure(world, st);
     };
@@ -2081,7 +2351,7 @@
       session.units.push(u);
     };
     addStartUnit('worker', 15);
-    addStartUnit('worker', 17); // 2 robotników na start do płynnego budowania!
+    addStartUnit('worker', 17);
     addStartUnit('farmer', 19);
     addStartUnit('miner', 22);
     addStartUnit('knight', 24);
@@ -2108,7 +2378,11 @@
     let hasStatue = false;
     session.world.structures.forEach((st) => {
       if (st.underConstruction) return;
-      if (st.defId === 'barracks') barracksBonus = Math.max(barracksBonus, 0.15 + ((st.level || 1) - 1) * 0.06);
+      if (st.defId === 'barracks') {
+        const lvl = st.level || 1;
+        const b = 0.15 + Math.min(4, lvl - 1) * 0.06 + (lvl >= 6 ? (lvl - 5) * 0.08 : 0);
+        barracksBonus = Math.max(barracksBonus, b);
+      }
       if (st.defId === 'decor_king_statue') hasStatue = true;
     });
     if (hasStatue) mult += 0.15;
@@ -2150,9 +2424,9 @@
     session.world.structures.forEach((st) => {
       if (st.underConstruction) return;
       const lvl = st.level || 1;
-      if (st.defId === 'farm_wheat') farmPower += 1 + (lvl - 1) * 0.45;
-      if (st.defId === 'sawmill') sawmillPower += 1 + (lvl - 1) * 0.50;
-      if (st.defId === 'house_cottage' && lvl >= 5) nobleHouseBonusGold += 10;
+      if (st.defId === 'farm_wheat') farmPower += 1 + (lvl - 1) * 0.48;
+      if (st.defId === 'sawmill') sawmillPower += 1 + (lvl - 1) * 0.56;
+      if (st.defId === 'house_cottage' && lvl >= 5) nobleHouseBonusGold += (lvl === 5 ? 10 : (lvl === 6 ? 18 : 28));
       if (st.defId === 'mine_shaft') shaftLevels += 0.35;
     });
 
@@ -2173,13 +2447,13 @@
 
     session.ratesPerMin.food = Math.round((activeFarms * 36 + passiveFarms * 16) * aura.workMult - pop * 3);
     session.ratesPerMin.wood = Math.round((baseWood + sawmillWood) * aura.workMult);
-    session.ratesPerMin.stone = Math.round((5 + Math.min(18, shaftLevels * 4)) * aura.workMult);
-    session.ratesPerMin.iron = Math.round(Math.min(10, shaftLevels * 1.8) * aura.workMult);
+    session.ratesPerMin.stone = Math.round((5 + Math.min(24, shaftLevels * 4)) * aura.workMult);
+    session.ratesPerMin.iron = Math.round(Math.min(14, shaftLevels * 2.0) * aura.workMult);
     session.ratesPerMin.gold = Math.round((14 + pop * 3 + nobleHouseBonusGold) * aura.workMult);
   }
 
   // =========================================================================
-  // 9. BUDOWANIE NA SIATCE (PLACE BUDOWY + LIMIT KOLEJKI), KOPANIE I ODZNACZANIE
+  // 9. BUDOWANIE NA SIATCE, KOPANIE I ODZNACZANIE WYKOPÓW
   // =========================================================================
   function isDlcUnlocked(session, dlcKey) {
     if (!dlcKey) return true;
@@ -2193,7 +2467,7 @@
     if (!st) return false;
     const def = BLOCK_MAP.get(st.defId);
     if (!def) return false;
-    if (def.isBridge) return true; // Pozwala planować serię przęseł mostu naraz
+    if (def.isBridge) return true;
     return Boolean(!st.underConstruction && (def.standOnTop || def.isStairs));
   }
 
@@ -2218,8 +2492,9 @@
   function canPlaceStructure(session, defId, gx, gy) {
     const def = BLOCK_MAP.get(defId);
     if (!def || def.autoOnly) return { ok: false, reason: 'Ten obiekt stawiają automatycznie jednostki.' };
-    if (session.defense.phase === 'active') return { ok: false, reason: 'Budowanie jest zablokowane podczas fali.' };
+    if (session.defense.phase !== 'prep') return { ok: false, reason: 'Budowanie jest możliwe wyłącznie w czasie przygotowań.' };
     if (!isDlcUnlocked(session, def.dlcKey)) return { ok: false, reason: 'Ten dodatek DLC jest jeszcze zablokowany.' };
+    if (session.defense.waveNumber < (def.unlockWave || 1)) return { ok: false, reason: `Ta budowla odblokuje się na Fali ${def.unlockWave}.` };
 
     const activeSites = getActiveBuildSiteCount(session);
     if (activeSites >= MAX_BUILD_QUEUE) {
@@ -2288,18 +2563,10 @@
     const buildTime = computeBuildTimeSec(def);
     const st = {
       uid: `st_${session.world.nextStructId++}`,
-      defId: def.id,
-      level: 1,
-      x: gx, y: gy, w: def.w, h: def.h,
-      dir: dir === -1 ? -1 : 1,
-      isOpen: false,
-      underConstruction: true,
-      buildProgress: 0,
-      buildTimeTotal: buildTime,
-      activeBuilders: 0,
-      hp: Math.max(25, Math.round(def.hp * 0.25)),
-      maxHp: def.hp,
-      fireCooldown: 0
+      defId: def.id, level: 1, x: gx, y: gy, w: def.w, h: def.h,
+      dir: dir === -1 ? -1 : 1, isOpen: false,
+      underConstruction: true, buildProgress: 0, buildTimeTotal: buildTime, activeBuilders: 0,
+      hp: Math.max(25, Math.round(def.hp * 0.25)), maxHp: def.hp, fireCooldown: 0
     };
     registerStructure(session.world, st);
     if (fxCallbacks.onBuild) fxCallbacks.onBuild(st);
@@ -2308,7 +2575,7 @@
   }
 
   function rotateStructureAt(session, gx, gy) {
-    if (session.defense.phase === 'active') return { ok: false, reason: 'Nie można przebudowywać w trakcie fali.' };
+    if (session.defense.phase !== 'prep') return { ok: false, reason: 'Nie można przebudowywać w trakcie fali.' };
     const st = getStructureAt(session.world, gx, gy);
     if (!st) return { ok: false };
     const def = BLOCK_MAP.get(st.defId);
@@ -2329,7 +2596,7 @@
   }
 
   function salvageStructureAt(session, gx, gy) {
-    if (session.defense.phase === 'active') return { ok: false, reason: 'Nie można rozbierać w trakcie fali.' };
+    if (session.defense.phase !== 'prep') return { ok: false, reason: 'Nie można rozbierać w trakcie fali.' };
     const st = getStructureAt(session.world, gx, gy);
     if (!st) return { ok: false, reason: 'Brak budowli na tym polu.' };
     const def = BLOCK_MAP.get(st.defId);
@@ -2341,7 +2608,6 @@
       refundResources(session.resources, def.cost, wasSite ? 1.0 : 0.65);
     }
 
-    // Zwolnij robotników przypisanych do anulowanego placu
     for (let i = 0; i < session.units.length; i++) {
       const u = session.units[i];
       if (u && u.assignedBuildUid === st.uid) {
@@ -2357,7 +2623,7 @@
   }
 
   function addDigRect(session, x1, y1, x2, y2) {
-    if (session.defense.phase === 'active') return { ok: false, reason: 'Kopanie wstrzymane podczas fali.' };
+    if (session.defense.phase !== 'prep') return { ok: false, reason: 'Kopanie wstrzymane podczas fali.' };
     const world = session.world;
     const now = session.economy.progress.playTimeSec;
 
@@ -2391,10 +2657,7 @@
           added++;
           currentManual++;
         } else if (existing.auto) {
-          existing.auto = false;
-          existing.skipUntil = 0;
-          existing.createdAt = now;
-          existing.unreachableSec = 0;
+          existing.auto = false; existing.skipUntil = 0; existing.createdAt = now; existing.unreachableSec = 0;
           added++;
           currentManual++;
         }
@@ -2419,13 +2682,10 @@
         if (!world.digOrders.has(key)) continue;
         world.digOrders.delete(key);
         removed++;
-
         for (let i = 0; i < session.units.length; i++) {
           const u = session.units[i];
           if (u && u.assignedDigKey === key) {
-            u.assignedDigKey = null;
-            u.path = [];
-            u.digStuckTimer = 0;
+            u.assignedDigKey = null; u.path = []; u.digStuckTimer = 0;
           }
         }
       }
@@ -2446,10 +2706,7 @@
 
     maintainAutoMineShaft(world, order.x, order.y);
 
-    if (unit && unit.role === 'miner') {
-      maybePlaceAutoTorch(world, order.x, order.y);
-    }
-
+    if (unit && unit.role === 'miner') maybePlaceAutoTorch(world, order.x, order.y);
     revealFogCircle(world, order.x, order.y, 4.2);
 
     const minerBonus = unit && unit.role === 'miner' ? 1.5 : 1.0;
@@ -2526,7 +2783,7 @@
     if (!isUnitUnlocked(session, unitId)) return { ok: false, reason: `Odblokuje się na Fali ${def.unlockWave}.` };
 
     const isMerc = def.group === 'merc';
-    if (!isMerc && session.defense.phase === 'active') {
+    if (!isMerc && session.defense.phase !== 'prep') {
       return { ok: false, reason: 'Podczas fali możesz wzywać tylko Najemników.' };
     }
     if (!isMerc) {
@@ -2586,9 +2843,7 @@
 
   function startWaveNow(session, callbacks = {}) {
     const ai = aiMod();
-    if (ai && typeof ai.startWaveNow === 'function') {
-      return ai.startWaveNow(session, callbacks);
-    }
+    if (ai && typeof ai.startWaveNow === 'function') return ai.startWaveNow(session, callbacks);
     return { ok: false, reason: 'Moduł gra-kolonia-ai.js nie został jeszcze załadowany.' };
   }
 
@@ -2606,17 +2861,31 @@
   }
 
   // =========================================================================
-  // 10. GŁÓWNA PĘTLA SYMULACJI (EKONOMIA + AUTOREGENERACJA MURÓW POZ. 4–5)
+  // 10. GŁÓWNA PĘTLA SYMULACJI (NORMALNA GRA + SEKWENCJA ZWYCIĘSTWA PO 30. FALI)
   // =========================================================================
   function tickSimulation(session, dt, callbacks = {}) {
-    if (!session || session.defense.phase === 'defeat') return;
+    if (!session || session.defense.phase === 'defeat' || session.defense.phase === 'victory_done') return;
+
+    const phase = session.defense.phase;
+    const ai = aiMod();
+
+    if (phase === 'victory_march' || phase === 'victory_epilogue') {
+      session.passiveTimer += dt;
+      if (session.passiveTimer >= 1.0) {
+        session.passiveTimer -= 1.0;
+        refreshFogForWorld(session.world, session.units);
+      }
+      if (ai && typeof ai.tickVictorySequence === 'function') {
+        ai.tickVictorySequence(session, dt, callbacks);
+      }
+      return;
+    }
+
     session.economy.progress.playTimeSec += dt;
     session.sessionStats.xpDeltaPlaySec += dt;
     session.sessionStats.autosaveAccSec += dt;
 
-    const ai = aiMod();
-
-    if (session.defense.phase === 'prep' && ai && typeof ai.planAutonomousMinerDig === 'function') {
+    if (phase === 'prep' && ai && typeof ai.planAutonomousMinerDig === 'function') {
       session.autoMineTimer = (session.autoMineTimer || 0) + dt;
       if (session.autoMineTimer >= 2.5) {
         session.autoMineTimer = 0;
@@ -2637,16 +2906,17 @@
       session.resources.food = Math.max(0, session.resources.food + r.food / 60);
       if (r.gold > 0) session.economy.progress.totalCrownsEarned += r.gold / 60;
 
+      // Autoregeneracja fortyfikacji Poz. 4–7
       session.world.structures.forEach((st) => {
         if (st.underConstruction) return;
         const lvl = st.level || 1;
         if (lvl >= 4 && st.hp < st.maxHp && (st.defId === 'wall_wood' || st.defId === 'wall_stone' || st.defId === 'gate_wood')) {
-          const regen = st.defId === 'wall_wood' ? (lvl >= 5 ? 12 : 6) : (lvl >= 5 ? 14 : 7);
-          st.hp = Math.min(st.maxHp, st.hp + regen);
+          const table = st.defId === 'wall_wood' ? [0,0,0,0, 6, 12, 18, 26] : [0,0,0,0, 7, 14, 22, 34];
+          st.hp = Math.min(st.maxHp, st.hp + (table[lvl] || 14));
         }
       });
 
-      if (session.defense.phase === 'prep' && session.resources.food >= 35) {
+      if (phase === 'prep' && session.resources.food >= 35) {
         const regularPop = session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).length;
         if (regularPop < getBedsCapacity(session)) {
           session.settlerTimer += 1;
@@ -2676,7 +2946,7 @@
   }
 
   // =========================================================================
-  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS — TUNEL 1:1 + PLACE BUDOWY + SKÓRKI)
+  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS)
   // =========================================================================
   function serializeSession(session) {
     const w = session.world;
@@ -2756,7 +3026,7 @@
     base.resources = Object.assign(base.resources, raw.resources || {});
     base.economy.progress = Object.assign(base.economy.progress, raw.progress || {});
     base.defense.phase = 'prep';
-    base.defense.waveNumber = Math.max(1, Number(raw.defense.waveNumber) || 1);
+    base.defense.waveNumber = clamp(Number(raw.defense.waveNumber) || 1, 1, FINAL_WAVE);
     base.defense.basePrepSec = Math.max(90, Number(raw.defense.basePrepSec) || 105);
     base.defense.prepRemainingSec = Math.max(30, Number(raw.defense.prepRemainingSec) || base.defense.basePrepSec);
     base.defense.delaysUsed = Number(raw.defense.delaysUsed) || 0;
@@ -2786,7 +3056,7 @@
   }
 
   function saveAutosave(session) {
-    if (!session || session.defense.phase === 'defeat') return false;
+    if (!session || session.defense.phase === 'defeat' || session.defense.phase === 'victory_march' || session.defense.phase === 'victory_epilogue' || session.defense.phase === 'victory_done') return false;
     try {
       const payload = serializeSession(session);
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
@@ -2799,7 +3069,7 @@
           score,
           moves: session.economy.progress.totalBlocksBuilt,
           timeSec: Math.round(session.economy.progress.playTimeSec),
-          summary: `Fala ${session.defense.waveNumber} · Ludzie: ${session.units.length} · Złoto: ${Math.floor(session.resources.gold)}`,
+          summary: `Fala ${session.defense.waveNumber}/${FINAL_WAVE} · Ludzie: ${session.units.length} · Złoto: ${Math.floor(session.resources.gold)}`,
           data: { key: AUTOSAVE_KEY, savedAt: payload.savedAt }
         });
       }
@@ -2859,8 +3129,10 @@
   }
 
   window.KoloniaSilnik = Object.freeze({
+    FINAL_WAVE,
     TILES,
     FOG,
+    ENEMY_TIERS,
     MAX_MANUAL_DIG_ORDERS,
     MAX_BUILD_QUEUE,
     MAX_UNIT_LEVEL,
@@ -2890,6 +3162,7 @@
     unregisterStructure,
     getActiveBuildSiteCount,
     completeConstructionSite,
+    placeEpilogueSite,
     placeEnemyBridgeAt,
     ensureAutoLadderAt,
     maintainAutoMineShaft,
@@ -2914,6 +3187,7 @@
     spendResources,
     recomputeRates,
     isUnitUnlocked,
+    isBlockUnlocked,
     getAvailableSkins,
     isSkinUnlocked,
     setUnitSkin,
