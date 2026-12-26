@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki HD i Renderera 2D
-   Plik: gra-kolonia-grafika.js (Etap 1/4 — Tekstury HD, 10 Skórek, Poz. 1-5/7,
-   Dowódca + wizualna ewolucja wszystkich budowli i postaci)
+   Plik: gra-kolonia-grafika.js (Etap 1/4 — 15 Bloków Naturalnych, Rusztowania
+   Placów Budowy, Formacje Zbrojne, 10 Skórek HD, Dowódca, Poz. 1-5/7)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -13,14 +13,21 @@
   const TILE_SIZE = 24;
 
   const TILES = Object.freeze({
-    AIR:      0,
-    GRASS:    1,
-    DIRT:     2,
-    STONE:    3,
-    ORE_IRON: 4,
-    ORE_GOLD: 5,
-    WATER:    6,
-    BEDROCK:  7
+    AIR:         0,
+    GRASS:       1,
+    DIRT:        2,
+    STONE:       3,
+    ORE_IRON:    4,
+    ORE_GOLD:    5,
+    WATER:       6,
+    BEDROCK:     7,
+    CLAY:        8,
+    ORE_COAL:    9,
+    GRANITE:     10,
+    ORE_COPPER:  11,
+    ORE_CRYSTAL: 12,
+    MOSSY_STONE: 13,
+    GRAVEL:      14
   });
 
   const FOG = Object.freeze({
@@ -171,7 +178,8 @@
     eye:      '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
     list:     '<line x1="8" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="18" x2="20" y2="18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/>',
     lock:     '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.9"/>',
-    palette:  '<path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.2-3.7c-.4-.8.1-1.8 1-1.8h1.3A4 4 0 0 0 22 11.5C22 6.8 17.5 3 12 3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="10" r="1.2" fill="#f87171"/><circle cx="11.5" cy="7.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="9.5" r="1.2" fill="#38bdf8"/>'
+    palette:  '<path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.2-3.7c-.4-.8.1-1.8 1-1.8h1.3A4 4 0 0 0 22 11.5C22 6.8 17.5 3 12 3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="10" r="1.2" fill="#f87171"/><circle cx="11.5" cy="7.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="9.5" r="1.2" fill="#38bdf8"/>',
+    hammer:   '<path d="M14 4l6 6-3 3-6-6 3-3Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12.5 8.5L4.5 16.5l3 3 8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
   });
 
   function renderIconSvg(name, size = 16) {
@@ -181,7 +189,7 @@
   }
 
   // =========================================================================
-  // 2. CACHE PROCEDURALNYCH TEKSTUR HD KAFELKÓW (DPR 3 -> 72×72px NA 24px!)
+  // 2. CACHE PROCEDURALNYCH TEKSTUR HD — 15 BLOKÓW NATURALNYCH (DPR 3)
   // =========================================================================
   const tileCache = new Map();
 
@@ -202,6 +210,29 @@
     };
   }
 
+  function drawStoneBase(g, w, h, cTop, cMid, cBot) {
+    const stG = g.createLinearGradient(0, 0, w, h);
+    stG.addColorStop(0, cTop);
+    stG.addColorStop(0.55, cMid);
+    stG.addColorStop(1, cBot);
+    g.fillStyle = stG;
+    g.fillRect(0, 0, w, h);
+
+    g.fillStyle = 'rgba(226, 232, 240, 0.14)';
+    g.fillRect(0, 0, w, 1.5);
+    g.fillRect(0, 0, 1.3, h);
+    g.fillStyle = 'rgba(15, 23, 42, 0.42)';
+    g.fillRect(0, h - 2.4, w, 2.4);
+    g.fillRect(w - 2.1, 0, 2.1, h);
+
+    g.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+    g.lineWidth = 0.85;
+    g.beginPath();
+    g.moveTo(2.5, 8); g.lineTo(9.5, 10.2); g.lineTo(14.5, 7.2);
+    g.moveTo(13.5, 17.5); g.lineTo(21, 19.5);
+    g.stroke();
+  }
+
   function buildTileSprite(tileId, variant) {
     return makeOffscreen(TILE_SIZE, TILE_SIZE, (g, w, h) => {
       const seed = (tileId * 73 + variant * 31) % 97;
@@ -213,7 +244,6 @@
         g.fillStyle = dirtG;
         g.fillRect(0, 0, w, h);
 
-        // Kamyczki i warstwy gleby
         g.fillStyle = '#3f2614';
         g.fillRect(2 + (seed % 5), 11, 5.5, 3);
         g.fillRect(13, 16, 6.5, 4);
@@ -223,11 +253,9 @@
         g.fillRect(4 + (seed % 9), 18, 2.4, 1.8);
         g.fillRect(16, 11.5, 2, 1.6);
 
-        // Cień pod darnią
         g.fillStyle = 'rgba(0, 0, 0, 0.28)';
         g.fillRect(0, 6.5, w, 2.4);
 
-        // Wielowarstwowa darń trawy HD
         const grd = g.createLinearGradient(0, 0, 0, 8);
         grd.addColorStop(0, '#86efac');
         grd.addColorStop(0.28, '#4ade80');
@@ -241,13 +269,12 @@
           const drop = 1.4 + ((x * 7 + seed) % 3.4);
           g.fillRect(x, 5.8, 2.8, drop);
         }
-        // Drobne źdźbła i refleksy słoneczne
         g.fillStyle = '#bbf7d0';
         g.fillRect(2 + (seed % 5), 0.6, 3.2, 1.2);
         g.fillRect(12 + (seed % 5), 1.0, 2.8, 1.2);
         if (variant === 1) {
           g.fillStyle = '#fde047';
-          g.fillRect(7 + (seed % 6), 1.8, 1.6, 1.6); // drobny kwiatek na trawie
+          g.fillRect(7 + (seed % 6), 1.8, 1.6, 1.6);
         }
       } else if (tileId === TILES.DIRT) {
         const dirtG = g.createLinearGradient(0, 0, 0, h);
@@ -266,32 +293,93 @@
         g.fillRect(3 + (seed % 11), 17, 3, 2);
         g.fillStyle = '#a8a29e';
         g.fillRect(3.5 + (seed % 11), 17, 1.5, 0.9);
-      } else if (tileId === TILES.STONE || tileId === TILES.ORE_IRON || tileId === TILES.ORE_GOLD) {
-        const stG = g.createLinearGradient(0, 0, w, h);
-        stG.addColorStop(0, '#556478');
-        stG.addColorStop(0.55, '#475569');
-        stG.addColorStop(1, '#334155');
-        g.fillStyle = stG;
+      } else if (tileId === TILES.CLAY) {
+        const clayG = g.createLinearGradient(0, 0, 0, h);
+        clayG.addColorStop(0, '#9a5b40');
+        clayG.addColorStop(1, '#7c432c');
+        g.fillStyle = clayG;
         g.fillRect(0, 0, w, h);
-
-        // Fazowane krawędzie skały (3D bevel)
-        g.fillStyle = 'rgba(226, 232, 240, 0.16)';
-        g.fillRect(0, 0, w, 1.6);
-        g.fillRect(0, 0, 1.4, h);
-        g.fillStyle = 'rgba(15, 23, 42, 0.42)';
-        g.fillRect(0, h - 2.6, w, 2.6);
-        g.fillRect(w - 2.2, 0, 2.2, h);
-
+        g.fillStyle = '#b46f52';
+        g.fillRect(1, 3 + (seed % 3), w - 2, 3.2);
+        g.fillRect(2, 13, w - 4, 2.8);
+        g.fillStyle = '#643320';
+        g.fillRect(3, 9, 9, 2.2);
+        g.fillRect(12, 18.5, 9, 2.5);
+      } else if (tileId === TILES.GRAVEL) {
+        g.fillStyle = '#52525b';
+        g.fillRect(0, 0, w, h);
+        const pebbles = [
+          [2, 2, 5, 4, '#71717a'], [9, 1.5, 6, 4.5, '#3f3f46'], [17, 3, 5, 4, '#a1a1aa'],
+          [1.5, 8, 6, 5, '#3f3f46'], [10, 8.5, 5.5, 4.5, '#a1a1aa'], [17, 9.5, 5.5, 5, '#71717a'],
+          [3, 15.5, 5.5, 5, '#a1a1aa'], [11, 15, 6, 5.5, '#71717a'], [18, 17, 4.5, 4.5, '#3f3f46']
+        ];
+        for (let i = 0; i < pebbles.length; i++) {
+          const p = pebbles[i];
+          g.fillStyle = p[4];
+          roundedRect(g, (p[0] + variant) % (w - 4), p[1], p[2], p[3], 1.6);
+          g.fill();
+        }
+      } else if (tileId === TILES.GRANITE) {
+        drawStoneBase(g, w, h, '#3b364d', '#2b273a', '#1d1a28');
+        g.fillStyle = '#574f70';
+        g.fillRect(2, 3, 8, 3);
+        g.fillRect(12, 12, 8, 3.5);
+        g.fillStyle = '#7c729c';
+        g.fillRect(4 + (seed % 5), 5, 2.5, 1.6);
+        g.fillRect(15, 14, 2.6, 1.6);
+        g.fillRect(7, 18, 2.2, 1.5);
+      } else if (tileId === TILES.MOSSY_STONE) {
+        drawStoneBase(g, w, h, '#556478', '#475569', '#334155');
+        g.fillStyle = '#15803d';
+        g.fillRect(0, 0, w, 4.5);
+        g.fillRect(2 + (seed % 4), 4, 5, 4.5);
+        g.fillRect(14, 3.5, 6, 5);
+        g.fillStyle = '#4ade80';
+        g.fillRect(2, 0.8, 7, 1.8);
+        g.fillRect(15, 1.2, 5, 1.8);
+        g.fillRect(6, 14, 5, 3);
+      } else if (tileId === TILES.ORE_COAL) {
+        drawStoneBase(g, w, h, '#526074', '#435063', '#2e3848');
+        const pts = [[3, 4, 6.5, 5], [13.5, 5, 6.5, 4.5], [6, 13.5, 7, 5.5], [15, 15, 5.5, 4.5]];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          g.fillStyle = '#090d16';
+          roundedRect(g, p[0], p[1], p[2], p[3], 1.4); g.fill();
+          g.fillStyle = '#334155';
+          g.fillRect(p[0] + 1.2, p[1] + 1, 2.2, 1.2);
+        }
+      } else if (tileId === TILES.ORE_COPPER) {
+        drawStoneBase(g, w, h, '#556478', '#475569', '#334155');
+        const pts = [[3, 4.5, 6.5, 4.2], [13.5, 5, 6, 4.4], [6.5, 13.5, 6.5, 5], [15.5, 15, 5, 4.2]];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          g.fillStyle = '#9a3412';
+          roundedRect(g, p[0], p[1], p[2], p[3], 1.2); g.fill();
+          g.fillStyle = '#f97316';
+          g.fillRect(p[0] + 0.9, p[1] + 0.8, p[2] - 1.8, p[3] - 1.8);
+          g.fillStyle = '#2dd4bf';
+          g.fillRect(p[0] + p[2] - 2.3, p[1] + 1, 1.4, 1.4);
+        }
+      } else if (tileId === TILES.ORE_CRYSTAL) {
+        drawStoneBase(g, w, h, '#352f49', '#252136', '#161322');
+        const shards = [[5, 4, '#c084fc', '#f5d0fe'], [16, 6, '#22d3ee', '#cffafe'], [9, 14, '#e879f9', '#ffffff'], [17, 16, '#38bdf8', '#e0f2fe']];
+        for (let i = 0; i < shards.length; i++) {
+          const s = shards[i];
+          g.fillStyle = s[2];
+          g.beginPath();
+          g.moveTo(s[0], s[1] - 3.2);
+          g.lineTo(s[0] + 2.8, s[1]);
+          g.lineTo(s[0], s[1] + 3.4);
+          g.lineTo(s[0] - 2.8, s[1]);
+          g.closePath(); g.fill();
+          g.fillStyle = s[3];
+          g.fillRect(s[0] - 0.8, s[1] - 1.6, 1.6, 1.8);
+        }
+      } else if (tileId === TILES.STONE || tileId === TILES.ORE_IRON || tileId === TILES.ORE_GOLD) {
+        drawStoneBase(g, w, h, '#556478', '#475569', '#334155');
         g.fillStyle = '#64748b';
         g.fillRect(2, 2, 9, 2.6);
         g.fillRect(11, 11, 8.5, 2.6);
-
-        g.strokeStyle = '#1e293b';
-        g.lineWidth = 0.9;
-        g.beginPath();
-        g.moveTo(2.5, 8); g.lineTo(9.5, 10.2); g.lineTo(14.5, 7.2);
-        g.moveTo(13.5, 17.5); g.lineTo(21, 19.5);
-        g.stroke();
 
         if (tileId === TILES.ORE_IRON) {
           const pts = [[3.5, 4.5, 6.5, 4.2], [13.5, 5.5, 5.5, 4.2], [6.5, 13.5, 6.5, 5], [15.5, 15, 4.8, 4.2]];
@@ -343,7 +431,7 @@
   }
 
   // =========================================================================
-  // 3. SZCZEGÓŁOWE RYSOWANIE HD 17 KONSTRUKCJI (EWOLUCJA NA POZIOMACH 1–5!)
+  // 3. SZCZEGÓŁOWE RYSOWANIE HD 17 KONSTRUKCJI + PLACE BUDOWY (RUSZTOWANIA)
   // =========================================================================
   function drawBannerFlag(ctx, fx, fy, len, col, trimCol, time) {
     const wave = Math.sin(time * 5.2 + fx * 0.12) * 2.2;
@@ -359,6 +447,65 @@
     ctx.fill();
   }
 
+  function drawConstructionSite(ctx, st, bx, by, bw, bh, time) {
+    const prog = clamp(Number(st.buildProgress) || 0, 0, 1);
+    const buildersNow = Number(st.activeBuilders) || 0;
+
+    ctx.save();
+
+    // 1. Przezroczysty obrys docelowego budynku (blueprint)
+    drawStructure(ctx, st.defId, bx, by, bw, bh, {
+      dir: st.dir, isOpen: st.isOpen, level: st.level || 1, time, isGhost: true, ghostAlpha: 0.28
+    });
+
+    // 2. Wznosząca się gotowa część od fundamentu w górę zgodnie z postępem
+    if (prog > 0.02) {
+      const builtH = bh * prog;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(bx - 4, by + bh - builtH, bw + 8, builtH + 4);
+      ctx.clip();
+      drawStructure(ctx, st.defId, bx, by, bw, bh, {
+        dir: st.dir, isOpen: st.isOpen, level: st.level || 1, time
+      });
+      ctx.restore();
+    }
+
+    // 3. Drewniane rusztowanie budowlane wokół placu
+    ctx.strokeStyle = '#d99b52';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
+
+    // Poprzeczne deski rusztowania i zastrzały
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(bx + 2, by + bh - 2); ctx.lineTo(bx + bw - 2, by + 2);
+    ctx.moveTo(bx + bw - 2, by + bh - 2); ctx.lineTo(bx + 2, by + 2);
+    if (bh >= TILE_SIZE * 1.8) {
+      ctx.moveTo(bx + 1, by + bh * 0.5); ctx.lineTo(bx + bw - 1, by + bh * 0.5);
+    }
+    ctx.stroke();
+
+    // Dolna belka fundamentowa
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(bx, by + bh - 3.5, bw, 3.5);
+
+    // 4. Pasek postępu budowy + pulsacja, gdy robotnik aktywnie buduje
+    const barCol = buildersNow > 0 ? '#fbbf24' : '#94a3b8';
+    drawHpBar(ctx, bx + 2, by - 9, Math.max(18, bw - 4), 5, prog, barCol);
+
+    if (buildersNow > 0) {
+      const spark = 0.55 + 0.45 * Math.sin(time * 12 + bx);
+      ctx.fillStyle = `rgba(254, 240, 138, ${spark.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bx + bw * 0.5, by + bh * (1 - prog * 0.8), 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   function drawStructure(ctx, defId, x, y, w, h, opts = {}) {
     const dir = opts.dir === -1 ? -1 : 1;
     const isOpen = Boolean(opts.isOpen);
@@ -370,7 +517,6 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
-      // --- MOST DREWNIANY / KAMIENNY / KRÓLEWSKI (Poz. 1–4) ---
       case 'bridge_wood': {
         const railCol = level >= 4 ? '#fde047' : (level >= 3 ? '#cbd5e1' : (level >= 2 ? '#94a3b8' : '#d99b52'));
         ctx.strokeStyle = railCol;
@@ -384,7 +530,6 @@
         ctx.fillRect(x + 2, y - 5.5, 2.4, 6.5);
         ctx.fillRect(x + w - 4.4, y - 5.5, 2.4, 6.5);
 
-        // Pokład mostu
         const deckCol = level >= 3 ? '#64748b' : '#a16227';
         const deckHi = level >= 4 ? '#fef08a' : (level >= 3 ? '#cbd5e1' : (level >= 2 ? '#e2e8f0' : '#d99b52'));
         ctx.fillStyle = deckCol;
@@ -399,7 +544,6 @@
         }
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 6.5);
 
-        // Kamienne sklepienie od Poz. 3 + lampion od Poz. 4
         if (level >= 3) {
           ctx.fillStyle = '#334155';
           ctx.beginPath();
@@ -427,7 +571,6 @@
         break;
       }
 
-      // --- MOST OBLĘŻNICZY WROGA ---
       case 'enemy_bridge': {
         ctx.fillStyle = '#3f1d0b';
         ctx.fillRect(x, y, w, 7.5);
@@ -448,7 +591,6 @@
         break;
       }
 
-      // --- SCHODY DREWNIANE (Poz. 1–4) ---
       case 'stairs_wood': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
@@ -487,7 +629,6 @@
         break;
       }
 
-      // --- SCHODY KAMIENNE (Poz. 1–4) ---
       case 'stairs_stone': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
@@ -516,7 +657,6 @@
         break;
       }
 
-      // --- PALISADA (Poz. 1–5 — ewolucja od bali po królewską palisadę z kolcami i podmurówką!) ---
       case 'wall_wood': {
         const logs = 4;
         const lw = (w - 2) / logs;
@@ -537,7 +677,6 @@
           ctx.closePath();
           ctx.fill();
           if (level >= 3) {
-            // Stalowe groty na szczytach pali
             ctx.fillStyle = level >= 5 ? '#fde047' : '#e2e8f0';
             ctx.beginPath();
             ctx.moveTo(lx + 0.8, y + 6 + topOff);
@@ -547,13 +686,11 @@
           }
           ctx.strokeStyle = '#45220a'; ctx.lineWidth = 0.85; ctx.stroke();
         }
-        // Kamienna podmurówka od Poz. 4
         if (level >= 4) {
           ctx.fillStyle = '#475569';
           ctx.fillRect(x + 0.5, y + h - 10, w - 1, 10);
           ctx.strokeStyle = '#1e293b'; ctx.strokeRect(x + 0.5, y + h - 10, w - 1, 10);
         }
-        // Poprzeczne rygle (drewno -> żelazo -> złoto)
         ctx.fillStyle = level >= 5 ? '#b45309' : (level >= 2 ? '#475569' : '#5c3114');
         ctx.fillRect(x + 0.5, y + h * 0.28, w - 1, 4.2);
         ctx.fillRect(x + 0.5, y + h * 0.68, w - 1, 4.2);
@@ -561,7 +698,6 @@
         ctx.fillRect(x + 3, y + h * 0.28 + 1, 2.2, 2.2);
         ctx.fillRect(x + w - 5.2, y + h * 0.28 + 1, 2.2, 2.2);
 
-        // Przednie kolce odpierające od Poz. 3
         if (level >= 3) {
           ctx.fillStyle = '#cbd5e1';
           ctx.beginPath();
@@ -569,17 +705,13 @@
           ctx.moveTo(x + w, y + h * 0.72); ctx.lineTo(x + w + 5.5, y + h * 0.69); ctx.lineTo(x + w, y + h * 0.79);
           ctx.closePath(); ctx.fill();
         }
-        if (level >= 5) {
-          drawBannerFlag(ctx, x + w * 0.5, y, 10, '#dc2626', '#fde047', time);
-        }
+        if (level >= 5) drawBannerFlag(ctx, x + w * 0.5, y, 10, '#dc2626', '#fde047', time);
         break;
       }
 
-      // --- MUR KAMIENNY (Poz. 1–5 — ewolucja aż do królewskiej marmurowo-złotej twierdzy!) ---
       case 'wall_stone': {
         const isRoyal = level >= 5;
         const isElite = level >= 4;
-        // Blanki na szczycie
         ctx.fillStyle = isRoyal ? '#e2e8f0' : (level >= 3 ? '#94a3b8' : '#64748b');
         ctx.fillRect(x + 1, y - 4.5, w * 0.35, 5.5);
         ctx.fillRect(x + w * 0.65 - 1, y - 4.5, w * 0.35, 5.5);
@@ -608,7 +740,6 @@
           ctx.moveTo(midX, ry); ctx.lineTo(midX, ry + rh);
           ctx.stroke();
         }
-        // Stalowa listwa wzmacniająca na Poz. 2+, kolce na Poz. 3+, złoty herb na Poz. 4+
         if (level >= 2) {
           ctx.fillStyle = isElite ? '#eab308' : '#334155';
           ctx.fillRect(x + 0.5, y + h * 0.48, w - 1, 3.2);
@@ -621,7 +752,6 @@
           ctx.closePath(); ctx.fill();
         }
         if (isElite) {
-          // Tarcza herbowa na murze
           ctx.fillStyle = isRoyal ? '#b91c1c' : '#1d4ed8';
           ctx.beginPath();
           ctx.moveTo(x + w * 0.5, y + 10);
@@ -633,16 +763,13 @@
           ctx.closePath(); ctx.fill();
           ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
         }
-        if (isRoyal) {
-          drawBannerFlag(ctx, x + w * 0.5, y - 4, 11, '#b91c1c', '#fde047', time);
-        }
+        if (isRoyal) drawBannerFlag(ctx, x + w * 0.5, y - 4, 11, '#b91c1c', '#fde047', time);
         ctx.strokeStyle = level >= 3 ? '#fbbf24' : '#0f172a';
         ctx.lineWidth = level >= 4 ? 1.4 : 1.0;
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
         break;
       }
 
-      // --- BRAMA Z KRATĄ (Poz. 1–5) ---
       case 'gate_wood': {
         ctx.fillStyle = level >= 5 ? '#94a3b8' : (level >= 3 ? '#64748b' : '#475569');
         ctx.fillRect(x + 0.5, y, w - 1, h);
@@ -668,7 +795,6 @@
           ctx.beginPath(); ctx.moveTo(x + 5, gy); ctx.lineTo(x + w - 5, gy); ctx.stroke();
         }
         if (level >= 3) {
-          // Złoty/stalowy klucz zwornikowy nad bramą
           ctx.fillStyle = level >= 4 ? '#fbbf24' : '#e2e8f0';
           ctx.fillRect(x + w * 0.5 - 3, y + 0.5, 6, 4.5);
         }
@@ -682,7 +808,6 @@
         break;
       }
 
-      // --- WIEŻA ŁUCZNICZA (Poz. 1–5 — Poz. 4 podwójne strzelnice, Poz. 5 ognista baszta!) ---
       case 'tower_archer': {
         const roofH = Math.round(h * 0.27);
         const bodyY = y + roofH;
@@ -698,14 +823,12 @@
         ctx.lineWidth = level >= 4 ? 1.8 : 1.4;
         ctx.strokeRect(x + 4, bodyY, w - 8, bodyH);
 
-        // Pomost strzelniczy
         ctx.fillStyle = level >= 4 ? '#475569' : '#78350f';
         ctx.fillRect(x + 1, bodyY - 2, w - 2, 6);
         ctx.fillStyle = level >= 4 ? '#fbbf24' : '#92400e';
         ctx.fillRect(x + 2, bodyY - 6, 8, 5);
         ctx.fillRect(x + w - 10, bodyY - 6, 8, 5);
 
-        // Strzelnice (od Poz. 4 podwójne!)
         ctx.fillStyle = '#090d16';
         if (level >= 4) {
           ctx.fillRect(x + w * 0.5 - 9, bodyY + 10, 5, 13);
@@ -721,7 +844,6 @@
         ctx.fillStyle = '#090d16';
         ctx.fillRect(x + w * 0.5 - 2.5, bodyY + 30, 5, 11);
 
-        // Dach (czerwony -> karmazynowy -> złoty królewski na Poz. 5)
         ctx.fillStyle = level >= 5 ? '#ca8a04' : (level >= 3 ? '#b91c1c' : '#991b1b');
         ctx.beginPath();
         ctx.moveTo(x - 2, bodyY - 2); ctx.lineTo(x + w * 0.5, y - 4); ctx.lineTo(x + w + 2, bodyY - 2);
@@ -729,7 +851,6 @@
         ctx.strokeStyle = level >= 2 ? '#fde68a' : '#fca5a5';
         ctx.lineWidth = level >= 4 ? 1.6 : 1.1; ctx.stroke();
 
-        // Na Poz. 5 płonący koksownik ognistych strzał na szczycie!
         if (level >= 5) {
           const flick = Math.sin(time * 12 + x) * 1.8;
           ctx.fillStyle = '#f97316';
@@ -748,13 +869,11 @@
         break;
       }
 
-      // --- TARTAK (Poz. 1–5 — podwójne piły, dachówka i komin parowy na Poz. 4–5!) ---
       case 'sawmill': {
         const roofH = Math.round(h * 0.34);
         const bodyY = y + roofH;
         const bodyH = h - roofH;
 
-        // Komin od Poz. 4
         if (level >= 4) {
           ctx.fillStyle = '#334155';
           ctx.fillRect(x + w - 15, y - 4, 7, roofH + 5);
@@ -764,8 +883,6 @@
           ctx.fillStyle = `rgba(226, 232, 240, ${(0.45 - puff * 0.04).toFixed(2)})`;
           ctx.beginPath(); ctx.arc(x + w - 11 + Math.sin(time * 3) * 2, y - 7 - puff, 3 + puff * 0.25, 0, Math.PI * 2); ctx.fill();
         }
-
-        // Kamienny fundament od Poz. 3
         if (level >= 3) {
           ctx.fillStyle = '#475569';
           ctx.fillRect(x + 2, y + h - 7, w - 4, 7);
@@ -776,7 +893,6 @@
         ctx.fillRect(x + w - 8.5, bodyY, 4.5, bodyH);
         ctx.fillRect(x + 3, y + h - 4, w - 6, 4);
 
-        // Stos bali (więcej bali na wyższych poziomach)
         const logs = [[x + 12, y + h - 7], [x + 19, y + h - 7], [x + 26, y + h - 7], [x + 15.5, y + h - 13], [x + 22.5, y + h - 13]];
         if (level >= 2) logs.push([x + 19, y + h - 18.5]);
         for (let i = 0; i < logs.length; i++) {
@@ -786,7 +902,6 @@
           ctx.beginPath(); ctx.arc(logs[i][0], logs[i][1], 1.7, 0, Math.PI * 2); ctx.fill();
         }
 
-        // Główna tarcza piły (od Poz. 3 druga tarcza, od Poz. 5 złocona!)
         const drawSaw = (sx, sy, rad, spd) => {
           ctx.save();
           ctx.translate(sx, sy);
@@ -826,7 +941,6 @@
         break;
       }
 
-      // --- CHATA OSADNIKÓW (Poz. 1–5 — aż do szlacheckiej rezydencji z dymiącym kominem!) ---
       case 'house_cottage': {
         const roofH = Math.round(h * 0.44);
         const wallY = y + roofH;
@@ -859,7 +973,6 @@
         roundedRect(ctx, x + 11, wallY + wallH - 18, 12, 18, 4); ctx.fill();
         ctx.fillStyle = '#fbbf24'; ctx.fillRect(x + 20, wallY + wallH - 9, 2.2, 2.2);
 
-        // Okno (na Poz. 4–5 podwójne oświetlone okna!)
         ctx.fillStyle = '#fde047';
         ctx.fillRect(x + w - 24, wallY + 6, 11, 10);
         ctx.strokeStyle = level >= 4 ? '#eab308' : '#78350f';
@@ -877,13 +990,10 @@
         ctx.strokeStyle = level >= 4 ? '#fde047' : '#fed7aa';
         ctx.lineWidth = level >= 4 ? 1.8 : 1.2; ctx.stroke();
 
-        if (level >= 5) {
-          drawBannerFlag(ctx, x + w * 0.5, y + 1, 9, '#fbbf24', '#f8fafc', time);
-        }
+        if (level >= 5) drawBannerFlag(ctx, x + w * 0.5, y + 1, 9, '#fbbf24', '#f8fafc', time);
         break;
       }
 
-      // --- FARMA ZBOŻA (Poz. 1–5 — gęstsze kłosy, strach na wróble Poz. 3, młyn/wiatrak Poz. 5!) ---
       case 'farm_wheat': {
         ctx.fillStyle = '#45240e'; ctx.fillRect(x + 1, y + h - 6, w - 2, 6);
         ctx.fillStyle = '#5c3114'; ctx.fillRect(x + 2, y + h - 5, w - 4, 2.5);
@@ -911,7 +1021,6 @@
           ctx.fill();
         }
 
-        // Strach na wróble na Poz. 3–4, mini-wiatrak zbożowy na Poz. 5!
         if (level >= 5) {
           const mx = x + w - 12;
           const my = y - 10;
@@ -946,7 +1055,6 @@
         break;
       }
 
-      // --- KOSZARY GWARDII (Poz. 1–5) ---
       case 'barracks': {
         const roofH = Math.round(h * 0.24);
         const bodyY = y + roofH;
@@ -958,7 +1066,6 @@
         ctx.lineWidth = level >= 4 ? 1.8 : 1.5;
         ctx.strokeRect(x + 2, bodyY, w - 4, bodyH);
 
-        // Boczne wieżyczki od Poz. 4
         if (level >= 4) {
           ctx.fillStyle = '#64748b';
           ctx.fillRect(x - 1, bodyY - 12, 10, bodyH + 12);
@@ -975,9 +1082,7 @@
 
         ctx.fillStyle = '#0f172a';
         roundedRect(ctx, x + w * 0.5 - 11, bodyY + bodyH - 24, 22, 24, 8); ctx.fill();
-        if (level >= 3) {
-          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
-        }
+        if (level >= 3) { ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke(); }
 
         ctx.fillStyle = level >= 5 ? '#b91c1c' : '#1d4ed8';
         ctx.beginPath();
@@ -990,7 +1095,6 @@
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
 
-        // Zielony krzyż leczniczy od Poz. 3
         if (level >= 3) {
           ctx.fillStyle = '#4ade80';
           ctx.fillRect(x + w * 0.5 - 1.5, bodyY + 11, 3, 9);
@@ -1024,7 +1128,6 @@
         break;
       }
 
-      // --- KOLCE OBRONNE (Poz. 1–5 — Poz. 4–5 zatrute szmaragdowe/ogniste groty!) ---
       case 'spikes': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
@@ -1082,7 +1185,7 @@
   }
 
   // =========================================================================
-  // 4. RYSOWANIE HD 13 KLAS GRACZA (Z DOWÓDCĄ, SKÓRKAMI I POZ. 1–7) + 15 WROGÓW
+  // 4. RYSOWANIE HD 13 KLAS GRACZA (SKÓRKI + POZ. 1–7 + FORMACJE) + 15 WROGÓW
   // =========================================================================
   function drawWaterRipples(ctx, cx, surfY, time, phase) {
     const r1 = 10 + Math.sin(time * 4.5 + phase) * 2.5;
@@ -1139,14 +1242,13 @@
     return pal;
   }
 
-  function drawUnitSpriteCore(ctx, role, face, isMoving, isSwimming, time, seedId, level = 1, skinId = 'default') {
+  function drawUnitSpriteCore(ctx, role, face, isMoving, isSwimming, time, seedId, level = 1, skinId = 'default', opts = {}) {
     const pal = resolveUnitPalette(role, skinId);
     const lvl = Math.max(1, Number(level) || 1);
     const isCommander = role === 'commander';
     const hasCape = Boolean(pal.cape || lvl >= 3 || isCommander);
     const capeCol = pal.cape || (lvl >= 5 ? '#991b1b' : '#1e3a8a');
 
-    // Aura pod postacią (Paladyn, Dowódca, Poz. 6-7, wybrane skórki)
     if (!isSwimming && (pal.glow || lvl >= 6)) {
       const auraR = isCommander ? 16 : 13.5;
       const pulse = 1 + Math.sin(time * 4.2 + seedId) * 0.08;
@@ -1155,7 +1257,6 @@
       ctx.beginPath(); ctx.arc(0, -15.5, auraR * pulse, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Wysoki powiewający Sztandar Wojenny Dowódcy za plecami!
     if (isCommander && !isSwimming) {
       const px = -6 * face;
       const wave = Math.sin(time * 6.0 + seedId) * 2.5;
@@ -1177,7 +1278,6 @@
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
     }
 
-    // Falująca peleryna (od Poz. 3, skórek i klas elitarnych)
     if (hasCape && !isSwimming) {
       const sway = (isMoving ? Math.sin(time * 10 + seedId) * 2.2 : Math.sin(time * 2.6 + seedId) * 0.9);
       ctx.fillStyle = capeCol;
@@ -1189,7 +1289,6 @@
       ctx.fill();
     }
 
-    // Nogi i buty HD
     if (!isSwimming) {
       const step = isMoving ? Math.sin(time * 12 + seedId) * 3.1 : 0;
       ctx.strokeStyle = lvl >= 5 || role === 'paladin' ? '#94a3b8' : '#1e293b';
@@ -1199,13 +1298,11 @@
       ctx.moveTo(-2.4, -8); ctx.lineTo(-2.9 - step, -1);
       ctx.moveTo(2.4, -8);  ctx.lineTo(2.9 + step, -1);
       ctx.stroke();
-      // Buty
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(-4.3 - step, -2.2, 3.2, 2.2);
       ctx.fillRect(1.2 + step, -2.2, 3.2, 2.2);
     }
 
-    // Tułów z gradientem 3D HD
     const bodyG = ctx.createLinearGradient(-6, -20, 6, -7);
     bodyG.addColorStop(0, pal.tunicHi);
     bodyG.addColorStop(1, pal.tunic);
@@ -1213,13 +1310,11 @@
     roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.fill();
 
-    // Pancerz piersiowy (od Poz. 4)
     if (lvl >= 4 || role === 'knight' || role === 'paladin' || isCommander) {
       ctx.fillStyle = lvl >= 6 ? 'rgba(254, 240, 138, 0.25)' : 'rgba(226, 232, 240, 0.18)';
       roundedRect(ctx, -4.6, -18.8, 9.2, 7.2, 2); ctx.fill();
     }
 
-    // Pas z klamrą
     ctx.fillStyle = pal.belt;
     ctx.fillRect(-6.2, -11.5, 12.4, 2.3);
     ctx.fillStyle = lvl >= 3 ? '#fde047' : '#cbd5e1';
@@ -1230,7 +1325,6 @@
     roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.stroke();
 
-    // Naramienniki (od Poz. 3 lub dla elity/skórek)
     if (lvl >= 3 || role === 'knight' || role === 'paladin' || isCommander || (skinId && skinId !== 'default')) {
       ctx.fillStyle = lvl >= 6 ? '#fde047' : pal.shoulder;
       ctx.beginPath();
@@ -1240,20 +1334,17 @@
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)'; ctx.lineWidth = 0.7; ctx.stroke();
     }
 
-    // Głowa HD z subtelnym cieniowaniem twarzy
     const headG = ctx.createRadialGradient(-1.5 * face, -26.5, 1, 0, -25, 5.8);
     headG.addColorStop(0, '#fef3c7');
     headG.addColorStop(1, '#f5d08a');
     ctx.fillStyle = headG;
     ctx.beginPath(); ctx.arc(0, -25, 5.4, 0, Math.PI * 2); ctx.fill();
 
-    // Oko i lekka brew
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(face > 0 ? 1.6 : -3.4, -25.8, 1.8, 1.8);
     ctx.fillStyle = '#78350f';
     ctx.fillRect(face > 0 ? 1.2 : -3.8, -27.0, 2.6, 0.8);
 
-    // Nakrycie głowy / hełm HD (z ewolucją poziomów!)
     ctx.fillStyle = pal.hat;
     if (role === 'farmer') {
       ctx.fillRect(-8.8, -29.2, 17.6, 2.4);
@@ -1272,9 +1363,8 @@
     } else if (role === 'paladin' || isCommander) {
       ctx.beginPath(); ctx.arc(0, -26, 6.2, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#fde047';
-      ctx.fillRect(-6.0, -27.2, 12.0, 1.8); // złota opaska/korona
+      ctx.fillRect(-6.0, -27.2, 12.0, 1.8);
       if (isCommander) {
-        // Mała królewska korona dowódcy
         ctx.beginPath();
         ctx.moveTo(-4, -31.5); ctx.lineTo(-3, -35); ctx.lineTo(0, -32.8); ctx.lineTo(3, -35); ctx.lineTo(4, -31.5);
         ctx.closePath(); ctx.fill();
@@ -1290,14 +1380,12 @@
       ctx.fillStyle = '#fbbf24'; ctx.fillRect(-2.2, -31, 4.4, 2.2);
     } else {
       ctx.beginPath(); ctx.arc(0, -26, 5.9, Math.PI, 0); ctx.fill();
-      // Refleks metalu na hełmie
       ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
       ctx.beginPath(); ctx.arc(-1.8, -29.2, 1.7, 0, Math.PI * 2); ctx.fill();
       if (role === 'miner') {
         ctx.fillStyle = '#fef08a';
         ctx.fillRect(face > 0 ? 2.5 : -5.5, -29.6, 3.2, 2.8);
       }
-      // Pióropusz mistrzowski na Poz. 5+ lub ze skórki!
       if (lvl >= 5 || pal.plume) {
         ctx.fillStyle = pal.plume || (lvl >= 7 ? '#fef08a' : '#f87171');
         ctx.beginPath();
@@ -1306,13 +1394,11 @@
       }
     }
 
-    // Królewski błysk na Poz. 7
     if (lvl >= 7) {
       ctx.fillStyle = '#fef08a';
       ctx.beginPath(); ctx.arc(0, -35.5, 1.6, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Broń / narzędzie HD w dłoni
     ctx.save();
     ctx.scale(face, 1);
     const bladeCol = lvl >= 6 ? '#fef08a' : (lvl >= 4 ? '#f8fafc' : '#e2e8f0');
@@ -1322,22 +1408,26 @@
       ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(4, -17); ctx.lineTo(10 + strokeAng, -16); ctx.stroke();
     } else if (isCommander) {
-      // Długi złocony miecz oficerski uniesiony w natarciu
       ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8;
       ctx.beginPath(); ctx.moveTo(5, -13); ctx.lineTo(16, -25); ctx.stroke();
       ctx.fillStyle = '#fbbf24'; ctx.fillRect(3.5, -15.5, 5.2, 2.4);
-      // Złocona tarcza z herbem
       ctx.fillStyle = pal.tunicHi; roundedRect(ctx, 2.5, -17.5, 6.2, 10.5, 2.2); ctx.fill();
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.4; ctx.stroke();
     } else if (role === 'knight' || role === 'merc_berserker') {
       ctx.strokeStyle = bladeCol; ctx.lineWidth = role === 'merc_berserker' ? 3.0 : 2.4;
       ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(14.5, -23); ctx.stroke();
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(4.5, -16, 4.2, 6.0);
+      if (role === 'knight') {
+        // Wzmocniona tarcza rycerska (widoczna z przodu formacji!)
+        ctx.fillStyle = pal.tunicHi; roundedRect(ctx, 4.2, -19, 5.5, 12.5, 2); ctx.fill();
+        ctx.strokeStyle = opts.shieldUp ? '#fef08a' : '#fbbf24'; ctx.lineWidth = opts.shieldUp ? 1.8 : 1.3; ctx.stroke();
+      } else {
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(4.5, -16, 4.2, 6.0);
+      }
     } else if (role === 'paladin') {
       ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8;
       ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(15, -23.5); ctx.stroke();
-      ctx.fillStyle = '#f8fafc'; roundedRect(ctx, 3, -18.5, 6.4, 11.5, 2); ctx.fill();
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; roundedRect(ctx, 3.5, -19.5, 6.6, 13, 2.2); ctx.fill();
+      ctx.strokeStyle = opts.shieldUp ? '#38bdf8' : '#fbbf24'; ctx.lineWidth = 1.6; ctx.stroke();
     } else if (role === 'pikeman') {
       ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.1;
       ctx.beginPath(); ctx.moveTo(-2, -10); ctx.lineTo(18.5, -22.5); ctx.stroke();
@@ -1373,16 +1463,18 @@
       ctx.strokeStyle = bladeCol; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.moveTo(9.5, -20.8); ctx.lineTo(16, -15.5); ctx.stroke();
     } else if (role === 'worker') {
+      const swing = opts.working ? Math.sin(time * 16 + seedId) * 5 : 0;
       ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.moveTo(5.5, -11); ctx.lineTo(12, -18); ctx.stroke();
-      ctx.fillStyle = bladeCol; ctx.fillRect(10, -20.5, 5.4, 3.8);
+      ctx.beginPath(); ctx.moveTo(5.5, -11); ctx.lineTo(12, -18 + swing); ctx.stroke();
+      ctx.fillStyle = bladeCol; ctx.fillRect(10, -20.5 + swing, 5.4, 3.8);
     }
     ctx.restore();
   }
 
   function drawUnit(ctx, u, time, isSelected) {
     const ts = TILE_SIZE;
-    const cx = u.x * ts + ts * 0.5;
+    const laneOff = ((u.id % 3) - 1) * 1.2;
+    const cx = u.x * ts + ts * 0.5 + laneOff;
     const isSwimming = Boolean(u.inWater);
     const waterSurfY = u.y * ts + 4;
     const baseY = isSwimming ? (waterSurfY + 17) : ((u.y + 1) * ts);
@@ -1392,7 +1484,6 @@
       : (u.falling ? 0 : (isMoving ? Math.abs(Math.sin(time * 11 + u.id)) * 2.2 : Math.sin(time * 2.5 + u.id) * 0.5));
     const face = u.facing === -1 ? -1 : 1;
 
-    // Subtelny zasięg Aury Dowodzenia pod Dowódcą
     if (u.role === 'commander' && !isSwimming) {
       ctx.save();
       const rad = (6.5 + ((u.level || 1) - 1) * 0.5) * ts;
@@ -1411,6 +1502,13 @@
       ctx.beginPath(); ctx.ellipse(0, -14, 14.5, 19, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
+    // Delikatny krąg tarczy ochronnej dla formacji frontowej
+    if (!isSwimming && !u.falling && u.formationRole === 'front') {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.ellipse(0, bob - 1, 9.5, 3.6, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
     if (!isSwimming && !u.falling) {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
       ctx.beginPath(); ctx.ellipse(0, bob, 8.0, 3.0, 0, 0, Math.PI * 2); ctx.fill();
@@ -1421,7 +1519,10 @@
       ctx.beginPath(); ctx.rect(-26, -50, 52, 34 + bob); ctx.clip();
     }
 
-    drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1, u.skinId || 'default');
+    drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1, u.skinId || 'default', {
+      shieldUp: u.formationRole === 'front',
+      working: Boolean(u.isBuildingNow)
+    });
 
     if (isSwimming) ctx.restore();
     ctx.restore();
@@ -1569,7 +1670,6 @@
     ctx.fill();
     ctx.strokeStyle = rimCol; ctx.lineWidth = isJugg ? 1.7 : 1.3; ctx.stroke();
 
-    // Pas wroga
     ctx.fillStyle = '#090d16';
     ctx.fillRect(isJugg ? -7.8 : -6.2, -11.5, isJugg ? 15.6 : 12.4, 2);
 
@@ -1642,7 +1742,8 @@
 
   function drawEnemy(ctx, e, time, isSelected) {
     const ts = TILE_SIZE;
-    const cx = e.x * ts + ts * 0.5;
+    const laneOff = ((e.id % 3) - 1) * 1.2;
+    const cx = e.x * ts + ts * 0.5 + laneOff;
     const isVehicle = e.kind === 'ram' || e.kind === 'catapult' || e.kind === 'siege_tower';
     const isMounted = e.kind === 'wolf_rider';
     const isSwimming = Boolean(e.inWater && !isVehicle);
@@ -1677,7 +1778,6 @@
 
     drawEnemySpriteCore(ctx, e.kind, isSwimming, time, e.id, e.fireAnim || 0);
 
-    // Zielona obwódka spowolnienia po zatrutych kolcach Poz. 4+
     if ((e.slowTimer || 0) > 0 && !isSwimming) {
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
       ctx.lineWidth = 1.6;
@@ -1911,6 +2011,16 @@
     const minY = clamp(Math.floor(vb.minY / ts), 0, world.height - 1);
     const maxY = clamp(Math.ceil(vb.maxY / ts), 0, world.height - 1);
 
+    const activeLights = [];
+    activeLights.push({
+      x: (world.kingX + 0.5) * ts,
+      y: (world.kingGroundY - 2.0) * ts,
+      radius: ts * 7.2,
+      color: '#fbbf24',
+      intensity: 1.05,
+      flickerAmp: 0.06
+    });
+
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const px = x * ts;
@@ -1926,7 +2036,8 @@
         const tid = world.getTile(x, y);
         if (tid === TILES.AIR) {
           if (y >= world.surfaceY[x]) {
-            ctx.fillStyle = '#1b161a';
+            const deepTint = y > world.surfaceY[x] + 18 ? '#12101a' : '#1b161a';
+            ctx.fillStyle = deepTint;
             ctx.fillRect(px, py, ts + 0.6, ts + 0.6);
             ctx.fillStyle = 'rgba(0,0,0,0.22)';
             ctx.fillRect(px, py, ts, 2.5);
@@ -1943,6 +2054,12 @@
         } else {
           const sp = getTileSprite(tid, x, y);
           sp.draw(ctx, px, py, ts + 0.5, ts + 0.5);
+          if (tid === TILES.ORE_CRYSTAL && fog === FOG.VISIBLE && activeLights.length < 36) {
+            activeLights.push({
+              x: px + ts * 0.5, y: py + ts * 0.5, radius: ts * 2.4,
+              color: '#c084fc', intensity: 0.42, flickerAmp: 0.05, additive: 0.14
+            });
+          }
         }
 
         if (fog === FOG.EXPLORED) {
@@ -1969,16 +2086,6 @@
     drawThroneKeep(ctx, world, defense, time);
     drawEnemyCamp(ctx, world, defense, time);
 
-    const activeLights = [];
-    activeLights.push({
-      x: (world.kingX + 0.5) * ts,
-      y: (world.kingGroundY - 2.0) * ts,
-      radius: ts * 7.2,
-      color: '#fbbf24',
-      intensity: 1.05,
-      flickerAmp: 0.06
-    });
-
     world.structures.forEach((st) => {
       const bw = st.w * ts;
       const bh = st.h * ts;
@@ -1986,12 +2093,16 @@
       const by = (st.y - st.h + 1) * ts;
       if (bx + bw < vb.minX || bx > vb.maxX) return;
 
-      drawStructure(ctx, st.defId, bx, by, bw, bh, {
-        dir: st.dir,
-        isOpen: st.isOpen,
-        level: st.level || 1,
-        time
-      });
+      if (st.underConstruction) {
+        drawConstructionSite(ctx, st, bx, by, bw, bh, time);
+      } else {
+        drawStructure(ctx, st.defId, bx, by, bw, bh, {
+          dir: st.dir,
+          isOpen: st.isOpen,
+          level: st.level || 1,
+          time
+        });
+      }
 
       if (session.selectedStructId === st.uid) {
         ctx.strokeStyle = st.defId === 'enemy_bridge' ? '#f87171' : '#38bdf8';
@@ -1999,17 +2110,19 @@
         ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
       }
 
-      if (st.hp < st.maxHp) {
+      if (!st.underConstruction && st.hp < st.maxHp) {
         const r = st.hp / Math.max(1, st.maxHp);
         drawHpBar(ctx, bx + 2, by - 7, bw - 4, 4.5, r, st.defId === 'enemy_bridge' ? '#f87171' : (r > 0.5 ? '#22c55e' : (r > 0.25 ? '#eab308' : '#ef4444')));
       }
 
       if (
-        st.defId === 'torch_post' ||
-        (st.defId === 'mine_shaft' && st.y % 4 === 0) ||
-        st.defId === 'house_cottage' ||
-        (st.defId === 'tower_archer' && (st.level || 1) >= 5) ||
-        (st.defId === 'bridge_wood' && (st.level || 1) >= 4)
+        !st.underConstruction && (
+          st.defId === 'torch_post' ||
+          (st.defId === 'mine_shaft' && st.y % 4 === 0) ||
+          st.defId === 'house_cottage' ||
+          (st.defId === 'tower_archer' && (st.level || 1) >= 5) ||
+          (st.defId === 'bridge_wood' && (st.level || 1) >= 4)
+        )
       ) {
         activeLights.push({
           x: bx + bw * 0.5,
