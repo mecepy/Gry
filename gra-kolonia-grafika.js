@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki i Renderera 2D
-   Plik: gra-kolonia-grafika.js (Etap 1/4 — 16 Budowli/Mostów, 12/15 Klas)
+   Plik: gra-kolonia-grafika.js (17 Budowli/Mostów/Tartak, 12/15 Klas)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -227,7 +227,7 @@
   }
 
   // =========================================================================
-  // 3. SZCZEGÓŁOWE RYSOWANIE 16 KONSTRUKCJI (W TYM MOSTY GRACZA I WROGA)
+  // 3. SZCZEGÓŁOWE RYSOWANIE 17 KONSTRUKCJI (W TYM TARTAK I MOSTY)
   // =========================================================================
   function drawStructure(ctx, defId, x, y, w, h, opts = {}) {
     const dir = opts.dir === -1 ? -1 : 1;
@@ -240,7 +240,7 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
-      // --- MOST DREWNIANY GRACZA (górna płaszczyzna na dokładnie y, stopy opierają się na 0px!) ---
+      // --- MOST DREWNIANY GRACZA ---
       case 'bridge_wood': {
         ctx.strokeStyle = level >= 2 ? '#cbd5e1' : '#d99b52';
         ctx.lineWidth = 1.6;
@@ -276,7 +276,7 @@
         break;
       }
 
-      // --- MOST OBLĘŻNICZY WROGA (górna płaszczyzna równo na y = tafli brzegu!) ---
+      // --- MOST OBLĘŻNICZY WROGA ---
       case 'enemy_bridge': {
         ctx.fillStyle = '#3f1d0b';
         ctx.fillRect(x, y, w, 7.5);
@@ -498,6 +498,61 @@
         ctx.lineTo(x + w * 0.5 + 11, y - 11 + wave * 0.4);
         ctx.lineTo(x + w * 0.5, y - 8);
         ctx.closePath(); ctx.fill();
+        break;
+      }
+
+      // --- TARTAK (PRODUKCJA DREWNA ZA ZŁOTO) ---
+      case 'sawmill': {
+        const roofH = Math.round(h * 0.34);
+        const bodyY = y + roofH;
+        const bodyH = h - roofH;
+
+        ctx.fillStyle = '#5c3114';
+        ctx.fillRect(x + 4, bodyY, 4.5, bodyH);
+        ctx.fillRect(x + w - 8.5, bodyY, 4.5, bodyH);
+        ctx.fillRect(x + 3, y + h - 4, w - 6, 4);
+
+        const logs = [[x + 12, y + h - 7], [x + 19, y + h - 7], [x + 26, y + h - 7], [x + 15.5, y + h - 13], [x + 22.5, y + h - 13]];
+        for (let i = 0; i < logs.length; i++) {
+          ctx.fillStyle = '#92400e';
+          ctx.beginPath(); ctx.arc(logs[i][0], logs[i][1], 3.4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath(); ctx.arc(logs[i][0], logs[i][1], 1.7, 0, Math.PI * 2); ctx.fill();
+        }
+
+        const sx = x + w - 21;
+        const sy = y + h - 13;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(time * (level >= 2 ? 7.5 : 5.2));
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.4;
+        for (let a = 0; a < 8; a++) {
+          const ang = (a * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * 5, Math.sin(ang) * 5);
+          ctx.lineTo(Math.cos(ang) * 8.8, Math.sin(ang) * 8.8);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(x + w - 31, y + h - 12, 20, 8);
+
+        ctx.fillStyle = level >= 2 ? '#78350f' : '#92400e';
+        ctx.beginPath();
+        ctx.moveTo(x - 1, bodyY + 2);
+        ctx.lineTo(x + w * 0.5, y + 1);
+        ctx.lineTo(x + w + 1, bodyY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = level >= 3 ? '#fde68a' : '#d97706';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
         break;
       }
 
