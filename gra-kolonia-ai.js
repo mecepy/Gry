@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Zaawansowany Silnik AI i Walki
-   Plik: gra-kolonia-ai.js (Krok 1/2 — Fix drabin + Warstwowa kopalnia + A*)
+   Plik: gra-kolonia-ai.js (Plik 2/3 — Fix spawnu/A* + Warstwowe kopanie)
    Wymaga: window.KoloniaSilnik (gra-kolonia-silnik.js)
    Eksport globalny: window.KoloniaAI
    ========================================================================== */
@@ -82,13 +82,12 @@
     const world = session.world;
     const now = session.economy.progress.playTimeSec;
 
-    // Usuń już wykopane lub nieprawidłowe zlecenia
     world.digOrders.forEach((ord, key) => {
       const tid = world.getTile(ord.x, ord.y);
       if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) world.digOrders.delete(key);
     });
 
-    // Ręczne zlecenia gracza mają absolutny priorytet — dopóki istnieją, nie dokładamy auto-wykopów
+    // Ręczne zlecenia gracza mają absolutny priorytet
     let manualCount = 0;
     let activeAutoCount = 0;
     world.digOrders.forEach((o) => {
@@ -100,7 +99,6 @@
     });
     if (manualCount > 0 || activeAutoCount >= 5) return 0;
 
-    // Znajdź główną kolumnę szybu
     let mainShaftX = null;
     let deepestShaftY = -1;
     world.structures.forEach((st) => {
@@ -114,14 +112,14 @@
     const addAuto = (x, y) => {
       const k = `${x},${y}`;
       if (!world.digOrders.has(k) && isSafeTileToAutoDig(world, x, y)) {
-        world.digOrders.set(k, { x, y, progress: 0, auto: true, skipUntil: 0, createdAt: now });
+        world.digOrders.set(k, { x, y, progress: 0, auto: true, skipUntil: 0, createdAt: now, unreachableSec: 0 });
         added++;
         return true;
       }
       return false;
     };
 
-    // 1. Brak szybu -> wkop się pionowo na głęboką 1. warstwę (depth = 6: kamień + rudy żelaza)
+    // 1. Brak szybu -> wkop się pionowo na głęboką 1. warstwę (depth = 6)
     if (mainShaftX === null) {
       let shaftX = 21;
       for (let cand = 20; cand <= 26; cand++) {
@@ -139,13 +137,12 @@
     const baseSurfY = world.surfaceY[mainShaftX];
     const shaftDepth = deepestShaftY - baseSurfY;
 
-    // Zejdź najpierw do głębokości 6 kratek zanim zaczniesz robić korytarze na boki
     if (shaftDepth < 6) {
       for (let d = 1; d <= 6 - shaftDepth; d++) addAuto(mainShaftX, deepestShaftY + d);
       if (added > 0) return added;
     }
 
-    // Jeśli najgłębsza warstwa ma już co najmniej 8 wykopanych kratek w bok, otwórz szybem kolejną warstwę 2 kratki niżej!
+    // Jeśli najgłębsza warstwa ma już >= 10 kratek szerokości, otwórz szybem kolejną warstwę 2 kratki niżej
     let deepestLayerWidth = 0;
     const deepestLayerY = baseSurfY + Math.floor(shaftDepth / 2) * 2;
     if (deepestLayerY >= baseSurfY + 6 && deepestLayerY <= deepestShaftY) {
@@ -153,14 +150,13 @@
         if (world.getTile(x, deepestLayerY) === sil.TILES.AIR) deepestLayerWidth++;
       }
     }
-    if (deepestLayerWidth >= 9 && deepestShaftY + 2 < world.height - 3) {
+    if (deepestLayerWidth >= 10 && deepestShaftY + 2 < world.height - 3) {
       addAuto(mainShaftX, deepestShaftY + 1);
       addAuto(mainShaftX, deepestShaftY + 2);
       if (added > 0) return added;
     }
 
-    // 2. Kop korytarze w bok na warstwach parzystych (depth = 6, 8, 10, 12, 14...)
-    //    Między warstwami ZAWSZE zostaje dokładnie 1 kratka pełnej podłogi (depth = 7, 9, 11, 13...)!
+    // 2. Korytarze w bok na warstwach parzystych (depth = 6, 8, 10, 12...) -> zawsze 1 kratka pełnej podłogi między warstwami
     let bestTarget = null;
     let bestScore = -1e9;
     const minX = 14;
@@ -187,14 +183,12 @@
         else if (tid === sil.TILES.STONE) score += 32;
         else score += 14;
 
-        // Podgląd 1-2 pól naprzód w stronę rudy (ciągnie górników w stronę złóż!)
         const dir = x >= mainShaftX ? 1 : -1;
         const next1 = world.getTile(x + dir, y);
         const next2 = world.getTile(x + dir * 2, y);
         if (next1 === sil.TILES.ORE_GOLD || next2 === sil.TILES.ORE_GOLD) score += 65;
         else if (next1 === sil.TILES.ORE_IRON || next2 === sil.TILES.ORE_IRON) score += 40;
 
-        // Lekka premia za głębsze warstwy (bogatsze w złoto) i bliskość szybu
         score += (y - baseSurfY) * 1.4 - Math.abs(x - mainShaftX) * 0.45;
 
         if (score > bestScore) {
@@ -210,7 +204,7 @@
       return added;
     }
 
-    // 3. Gdy na obecnych warstwach skończyły się kafelki -> pogłęb szyb o 2 kratki po nową warstwę
+    // 3. Gdy obecne warstwy wyczerpane -> pogłęb szyb o 2 kratki po kolejną warstwę
     if (deepestShaftY + 2 < world.height - 3) {
       addAuto(mainShaftX, deepestShaftY + 1);
       addAuto(mainShaftX, deepestShaftY + 2);
@@ -253,8 +247,6 @@
 
       for (let s = 0; s < cand.stands.length; s++) {
         const st = cand.stands[s];
-        // Tylko gdy górnik stoi dokładnie na docelowym kafelku stania (<= 0.35), ścieżka jest pusta.
-        // Dzięki temu stojąc nad drabiną ZAWSZE dostaje krok w dół na drabinę!
         if (Math.hypot(u.x - st.x, u.y - st.y) <= 0.35) {
           return { key: cand.key, ord: cand.ord, stand: st, path: [] };
         }
@@ -272,23 +264,37 @@
     return null;
   }
 
-  // Failsafe dla ręcznych wykopów: jeśli górnicy nie mogą dotrzeć do bloku przez 26s, blok sam się niszczy!
-  function tickManualDigFailsafe(session, callbacks) {
+  // Failsafe dla ręcznych wykopów: zlicza czas bezczynności tylko gdy żaden górnik/robotnik nie kopie aktywnie kolejki ręcznej
+  function tickManualDigFailsafe(session, dt, callbacks) {
     const sil = S();
     const world = session.world;
-    const now = session.economy.progress.playTimeSec;
 
+    let anyManualBeingWorked = false;
     world.digOrders.forEach((ord) => {
       if (ord.auto) return;
-      if (ord.createdAt === undefined) ord.createdAt = now;
       if (ord.progress > 0) {
-        ord.createdAt = now;
+        anyManualBeingWorked = true;
         return;
       }
-      if (now - ord.createdAt >= 26) {
-        sil.finishDigOrder(session, ord, null, callbacks);
+      if (ord.assignedUnitId) {
+        const assignedAlive = session.units.some((u) => u && u.hp > 0 && u.id === ord.assignedUnitId && u.assignedDigKey === `${ord.x},${ord.y}`);
+        if (assignedAlive) anyManualBeingWorked = true;
+        else ord.assignedUnitId = null;
       }
     });
+
+    if (anyManualBeingWorked) return;
+
+    const toFinish = [];
+    world.digOrders.forEach((ord) => {
+      if (ord.auto) return;
+      ord.unreachableSec = (ord.unreachableSec || 0) + dt;
+      if (ord.unreachableSec >= 22) toFinish.push(ord);
+    });
+
+    for (let i = 0; i < toFinish.length; i++) {
+      sil.finishDigOrder(session, toFinish[i], null, callbacks);
+    }
   }
 
   // =========================================================================
@@ -453,9 +459,10 @@
     const sil = S();
     const count = towerEnemy.troopsInside || 0;
     towerEnemy.troopsInside = 0;
+    const baseX = Math.round(towerEnemy.x);
     for (let k = 0; k < count; k++) {
       const kind = k === 0 ? 'shieldbearer' : 'raider';
-      const spawned = spawnEnemyFromKind(session, kind, towerEnemy.scaleHp, towerEnemy.scaleDmg, towerEnemy.x + (k - 1) * 0.8, Math.max(2, towerEnemy.y - 1), 'free');
+      const spawned = spawnEnemyFromKind(session, kind, towerEnemy.scaleHp, towerEnemy.scaleDmg, baseX + (k - 1), Math.max(2, Math.round(towerEnemy.y) - 1), 'free');
       sil.enforceEntitySurface(spawned, session.world, 'enemy');
       session.defense.enemies.push(spawned);
     }
@@ -639,7 +646,7 @@
     const aura = sil.getAuraMultiplier(session);
     const now = session.economy.progress.playTimeSec;
 
-    if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, callbacks);
+    if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, dt, callbacks);
 
     let aliveSoldiers = 0;
     for (let i = 0; i < session.units.length; i++) {
@@ -1020,6 +1027,7 @@
             }
             u.assignedDigKey = picked.key;
             picked.ord.assignedUnitId = u.id;
+            picked.ord.unreachableSec = 0;
             u.digStandTarget = picked.stand;
             u.path = picked.path;
             u.pathNavVersion = world.navVersion;
@@ -1297,7 +1305,7 @@
     const sil = S();
     const world = session.world;
     const sx = customX !== null ? sil.clamp(Math.round(customX), 12, world.width - 4) : (world.spawnX - 2);
-    const sy = customY !== null ? customY : (world.surfaceY[sx] - 1);
+    const sy = customY !== null ? Math.round(customY) : (world.surfaceY[sx] - 1);
     const id = session.nextEnemyId++;
     const def = sil.ENEMY_MAP.get(kind) || sil.ENEMY_CATALOG[0];
     const hp = Math.round(def.hp * scaleHp);
@@ -1336,12 +1344,14 @@
     def.spawnTimer = 0;
     session.guide.steps.startedWave = true;
 
+    // Czysty spawn na całkowitych współrzędnych siatki (bez ułamkowego przesunięcia i * 1.3!)
     const instantCount = Math.min(3, def.spawnQueue.length);
     for (let i = 0; i < instantCount; i++) {
       const item = def.spawnQueue.shift();
-      const e = spawnEnemyFromKind(session, item.kind, item.scaleHp, item.scaleDmg, null, null, item.roleTag);
-      e.x -= i * 1.3;
-      e.y = session.world.surfaceY[sil.clamp(Math.round(e.x), 0, session.world.width - 1)] - 1;
+      const spawnCol = sil.clamp(session.world.spawnX - 2 - i, 12, session.world.width - 4);
+      const sy = session.world.surfaceY[spawnCol];
+      const spawnRow = session.world.getTile(spawnCol, sy) === sil.TILES.WATER ? sy : (sy - 1);
+      const e = spawnEnemyFromKind(session, item.kind, item.scaleHp, item.scaleDmg, spawnCol, spawnRow, item.roleTag);
       def.enemies.push(e);
     }
     def.spawnTimer = 0.95;
@@ -1638,7 +1648,7 @@
             continue;
           } else {
             e.buildProgress = 0;
-            if (e.repathTimer <= 0 || e.pathNavVersion !== world.navVersion || e.path.length === 0) {
+            if (e.path.length === 0 || e.pathNavVersion !== world.navVersion || (e.repathTimer <= 0 && e.path.length <= 3)) {
               sil.setEntityTarget(e, world, standX, standY, 'enemy', { repathInterval: 0.9 });
             }
             sil.moveEntityAlongPath(e, world, dt, e.speed, 'enemy');
@@ -1815,17 +1825,24 @@
         if (e.x < activeBuilder.x - 2.8) { e.vx = 0; continue; }
       }
 
-      // Etapowe A* z gwarantowanym osiągalnym celem (także gdy cel wypada nad nieprzeprawioną wodą!)
-      if (e.repathTimer <= 0 || e.pathNavVersion !== world.navVersion || e.path.length === 0) {
+      // Etapowe A* (przelicza tylko gdy ścieżka się kończy lub zmieniła się mapa -> zero szarpania na stopniach!)
+      if (e.path.length === 0 || e.pathNavVersion !== world.navVersion || (e.repathTimer <= 0 && e.path.length <= 4)) {
         const stepGoalX = Math.max(throneTargetX, Math.round(e.x - 26));
         const sy = world.surfaceY[stepGoalX];
         const isUnbridgedWater = world.getTile(stepGoalX, sy) === sil.TILES.WATER && !sil.getStructureAt(world, stepGoalX, sy);
         const stepGoalY = isUnbridgedWater ? sy : (sy - 1);
-        sil.setEntityTarget(e, world, stepGoalX, stepGoalY, 'enemy', {
+        const ok = sil.setEntityTarget(e, world, stepGoalX, stepGoalY, 'enemy', {
           repathInterval: 0.95,
           canClimbWalls: e.kind === 'climber',
-          maxNodes: 720
+          maxNodes: 800
         });
+        if (!ok) {
+          sil.setEntityTarget(e, world, throneTargetX, world.kingGroundY - 1, 'enemy', {
+            repathInterval: 1.0,
+            canClimbWalls: e.kind === 'climber',
+            maxNodes: 950
+          });
+        }
       }
 
       if (e.path.length > 0) sil.moveEntityAlongPath(e, world, dt, effSpeed, 'enemy');
