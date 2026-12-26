@@ -1,6 +1,7 @@
 /* ==========================================================================
-   MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki i Renderera 2D
-   Plik: gra-kolonia-grafika.js (17 Budowli/Mostów/Tartak, 12/15 Klas)
+   MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki HD i Renderera 2D
+   Plik: gra-kolonia-grafika.js (Etap 1/4 — Tekstury HD, 10 Skórek, Poz. 1-5/7,
+   Dowódca + wizualna ewolucja wszystkich budowli i postaci)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -27,6 +28,77 @@
     EXPLORED: 1,
     VISIBLE:  2
   });
+
+  // =========================================================================
+  // 0. KATALOG 10 SKÓREK (WARIANTÓW TEKSTUR) POSTACI — ETAPOWE ODBLOKOWANIE
+  // =========================================================================
+  const UNIT_SKINS = Object.freeze([
+    {
+      id: 'default', name: 'Klasyczna', unlockWave: 1, accent: '#93c5fd',
+      desc: 'Domyślny, tradycyjny strój i barwy danej klasy.'
+    },
+    {
+      id: 'forest', name: 'Leśny Zwiad', unlockWave: 1, accent: '#4ade80',
+      tunic: '#166534', tunicHi: '#22c55e', trim: '#bef264', hat: '#365314',
+      cape: '#14532d', shoulder: '#713f12', belt: '#451a03', plume: '#86efac',
+      desc: 'Ciemnozielone tuniki, skórzane naramienniki i płaszcz leśnych zwiadowców.'
+    },
+    {
+      id: 'iron_guard', name: 'Żelazna Straż', unlockWave: 2, accent: '#38bdf8',
+      tunic: '#1e3a5f', tunicHi: '#2563eb', trim: '#e2e8f0', hat: '#475569',
+      cape: '#0f172a', shoulder: '#94a3b8', belt: '#1e293b', plume: '#38bdf8',
+      desc: 'Hartowana stal, granatowe barwy garnizonu i masywne srebrne naramienniki.'
+    },
+    {
+      id: 'crimson', name: 'Karmazynowy Zakon', unlockWave: 3, accent: '#f87171',
+      tunic: '#881337', tunicHi: '#be123c', trim: '#fbbf24', hat: '#450a0a',
+      cape: '#7f1d1d', shoulder: '#cbd5e1', belt: '#451a03', plume: '#fda4af',
+      desc: 'Szkarłatny pancerz rycerski ze złotym wykończeniem i karmazynową peleryną.'
+    },
+    {
+      id: 'frost', name: 'Mroźna Północ', unlockWave: 4, accent: '#7dd3fc',
+      tunic: '#0c4a6e', tunicHi: '#0284c7', trim: '#e0f2fe', hat: '#cbd5e1',
+      cape: '#bae6fd', shoulder: '#e2e8f0', belt: '#334155', plume: '#e0f2fe',
+      glow: 'rgba(125, 211, 252, 0.34)',
+      desc: 'Białe futra, lodowy błękit zbroi i chłodna poświata wojowników północy.'
+    },
+    {
+      id: 'desert', name: 'Złota Pustynia', unlockWave: 5, accent: '#fbbf24',
+      tunic: '#92400e', tunicHi: '#d97706', trim: '#2dd4bf', hat: '#fef3c7',
+      cape: '#0f766e', shoulder: '#f59e0b', belt: '#78350f', plume: '#5eead4',
+      desc: 'Piaskowo-turkusowe szaty z mosiężnymi naramiennikami gwardii południa.'
+    },
+    {
+      id: 'ember', name: 'Kuźnia Płomieni', unlockWave: 6, accent: '#fb923c',
+      tunic: '#27272a', tunicHi: '#451a03', trim: '#f97316', hat: '#18181b',
+      cape: '#9a3412', shoulder: '#ea580c', belt: '#7c2d12', plume: '#fde047',
+      glow: 'rgba(249, 115, 22, 0.36)',
+      desc: 'Obsydianowy pancerz kuty w żarze z płomiennym pióropuszem.'
+    },
+    {
+      id: 'royal_gold', name: 'Królewska Gwardia', unlockWave: 7, accent: '#fde047',
+      tunic: '#b45309', tunicHi: '#eab308', trim: '#fef08a', hat: '#facc15',
+      cape: '#991b1b', shoulder: '#fde047', belt: '#78350f', plume: '#ffffff',
+      glow: 'rgba(253, 224, 71, 0.36)',
+      desc: 'Pozłacana zbroja płytowa i królewski szkarłatny płaszcz elity dworu.'
+    },
+    {
+      id: 'shadow', name: 'Straż Cienia', unlockWave: 9, accent: '#c084fc',
+      tunic: '#111827', tunicHi: '#1f2937', trim: '#a855f7', hat: '#090d16',
+      cape: '#3b0764', shoulder: '#4c1d95', belt: '#1e1b4b', plume: '#d8b4fe',
+      glow: 'rgba(168, 85, 247, 0.34)',
+      desc: 'Matowa czerń i ametystowe runy nocnych strażników warowni.'
+    },
+    {
+      id: 'celestial', name: 'Niebiański Czempion', unlockWave: 11, accent: '#fef08a',
+      tunic: '#e2e8f0', tunicHi: '#f8fafc', trim: '#fbbf24', hat: '#f8fafc',
+      cape: '#38bdf8', shoulder: '#fef08a', belt: '#d97706', plume: '#7dd3fc',
+      glow: 'rgba(254, 240, 138, 0.44)',
+      desc: 'Perłowa biel, jasne złoto i błękitna aura najpotężniejszych obrońców.'
+    }
+  ]);
+
+  const UNIT_SKIN_MAP = new Map(UNIT_SKINS.map((s) => [s.id, s]));
 
   function eng() { return window.GameEngine || null; }
   function clamp(v, lo, hi) {
@@ -55,14 +127,14 @@
     const cApi = eng() && eng().Canvas;
     if (cApi && typeof cApi.drawBar === 'function') {
       cApi.drawBar(ctx, x, y, w, h, ratio, {
-        bg: 'rgba(9, 13, 22, 0.88)',
+        bg: 'rgba(9, 13, 22, 0.90)',
         fill: fillColor,
-        border: 'rgba(255,255,255,0.22)',
+        border: 'rgba(255,255,255,0.24)',
         radius: 2
       });
       return;
     }
-    ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.90)';
     ctx.fillRect(x, y, w, h);
     ctx.fillStyle = fillColor;
     ctx.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * clamp(ratio, 0, 1)), Math.max(1, h - 2));
@@ -98,7 +170,8 @@
     auto:     '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
     eye:      '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
     list:     '<line x1="8" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="18" x2="20" y2="18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/>',
-    lock:     '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.9"/>'
+    lock:     '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.9"/>',
+    palette:  '<path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.2-3.7c-.4-.8.1-1.8 1-1.8h1.3A4 4 0 0 0 22 11.5C22 6.8 17.5 3 12 3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="10" r="1.2" fill="#f87171"/><circle cx="11.5" cy="7.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="9.5" r="1.2" fill="#38bdf8"/>'
   });
 
   function renderIconSvg(name, size = 16) {
@@ -108,19 +181,20 @@
   }
 
   // =========================================================================
-  // 2. CACHE PROCEDURALNYCH TEKSTUR KAFELKÓW (24×24px, GameEngine.Canvas)
+  // 2. CACHE PROCEDURALNYCH TEKSTUR HD KAFELKÓW (DPR 3 -> 72×72px NA 24px!)
   // =========================================================================
   const tileCache = new Map();
 
-  function makeOffscreen(w, h, drawFn) {
+  function makeOffscreen(w, h, drawFn, dpr = 3) {
     const cApi = eng() && eng().Canvas;
     if (cApi && typeof cApi.createOffscreen === 'function') {
-      return cApi.createOffscreen(w, h, drawFn, { dpr: 2 });
+      return cApi.createOffscreen(w, h, drawFn, { dpr });
     }
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
     const g = c.getContext('2d');
+    g.scale(dpr, dpr);
     drawFn(g, w, h);
     return {
       canvas: c,
@@ -133,86 +207,128 @@
       const seed = (tileId * 73 + variant * 31) % 97;
 
       if (tileId === TILES.GRASS) {
-        g.fillStyle = '#5c3c24';
+        const dirtG = g.createLinearGradient(0, 6, 0, h);
+        dirtG.addColorStop(0, '#634128');
+        dirtG.addColorStop(1, '#4a2e1a');
+        g.fillStyle = dirtG;
         g.fillRect(0, 0, w, h);
-        g.fillStyle = '#4a2f1b';
-        g.fillRect(3 + (seed % 5), 11, 5, 3);
-        g.fillRect(13, 16, 6, 4);
-        g.fillStyle = '#714a2d';
-        g.fillRect(9, 12, 4, 3);
 
+        // Kamyczki i warstwy gleby
+        g.fillStyle = '#3f2614';
+        g.fillRect(2 + (seed % 5), 11, 5.5, 3);
+        g.fillRect(13, 16, 6.5, 4);
+        g.fillStyle = '#785032';
+        g.fillRect(9, 12.5, 4, 2.5);
+        g.fillStyle = '#9ca3af';
+        g.fillRect(4 + (seed % 9), 18, 2.4, 1.8);
+        g.fillRect(16, 11.5, 2, 1.6);
+
+        // Cień pod darnią
+        g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+        g.fillRect(0, 6.5, w, 2.4);
+
+        // Wielowarstwowa darń trawy HD
         const grd = g.createLinearGradient(0, 0, 0, 8);
-        grd.addColorStop(0, '#4ade80');
-        grd.addColorStop(0.55, '#22c55e');
-        grd.addColorStop(1, '#15803d');
+        grd.addColorStop(0, '#86efac');
+        grd.addColorStop(0.28, '#4ade80');
+        grd.addColorStop(0.68, '#16a34a');
+        grd.addColorStop(1, '#14532d');
         g.fillStyle = grd;
         g.fillRect(0, 0, w, 6.5);
+
         g.fillStyle = '#15803d';
-        for (let x = 0; x < w; x += 4) {
-          const drop = 1.5 + ((x * 5 + seed) % 3);
-          g.fillRect(x, 6, 3.5, drop);
+        for (let x = 0; x < w; x += 3) {
+          const drop = 1.4 + ((x * 7 + seed) % 3.4);
+          g.fillRect(x, 5.8, 2.8, drop);
         }
-        g.fillStyle = '#86efac';
-        g.fillRect(2 + (seed % 5), 1, 3, 1.5);
-        g.fillRect(13 + (seed % 4), 1.5, 3, 1.5);
+        // Drobne źdźbła i refleksy słoneczne
+        g.fillStyle = '#bbf7d0';
+        g.fillRect(2 + (seed % 5), 0.6, 3.2, 1.2);
+        g.fillRect(12 + (seed % 5), 1.0, 2.8, 1.2);
+        if (variant === 1) {
+          g.fillStyle = '#fde047';
+          g.fillRect(7 + (seed % 6), 1.8, 1.6, 1.6); // drobny kwiatek na trawie
+        }
       } else if (tileId === TILES.DIRT) {
-        g.fillStyle = '#5c3c24';
+        const dirtG = g.createLinearGradient(0, 0, 0, h);
+        dirtG.addColorStop(0, '#5e3d24');
+        dirtG.addColorStop(1, '#4c301c');
+        g.fillStyle = dirtG;
         g.fillRect(0, 0, w, h);
-        g.fillStyle = '#492d19';
-        g.fillRect((seed % 9) + 1, 3, 6, 4);
+
+        g.fillStyle = '#3d2413';
+        g.fillRect((seed % 9) + 1, 3, 6, 3.8);
         g.fillRect(12, 15, 7, 4);
-        g.fillStyle = '#734b2e';
-        g.fillRect(5, 11, 5, 3);
-        g.fillRect(16, 6, 4, 3);
+        g.fillStyle = '#754d2f';
+        g.fillRect(5, 10.5, 5.5, 3);
+        g.fillRect(16, 6, 4.5, 2.8);
         g.fillStyle = '#78716c';
         g.fillRect(3 + (seed % 11), 17, 3, 2);
+        g.fillStyle = '#a8a29e';
+        g.fillRect(3.5 + (seed % 11), 17, 1.5, 0.9);
       } else if (tileId === TILES.STONE || tileId === TILES.ORE_IRON || tileId === TILES.ORE_GOLD) {
-        g.fillStyle = '#475569';
+        const stG = g.createLinearGradient(0, 0, w, h);
+        stG.addColorStop(0, '#556478');
+        stG.addColorStop(0.55, '#475569');
+        stG.addColorStop(1, '#334155');
+        g.fillStyle = stG;
         g.fillRect(0, 0, w, h);
-        g.fillStyle = '#334155';
-        g.fillRect(0, h - 4, w, 4);
-        g.fillRect(w - 3.5, 0, 3.5, h);
+
+        // Fazowane krawędzie skały (3D bevel)
+        g.fillStyle = 'rgba(226, 232, 240, 0.16)';
+        g.fillRect(0, 0, w, 1.6);
+        g.fillRect(0, 0, 1.4, h);
+        g.fillStyle = 'rgba(15, 23, 42, 0.42)';
+        g.fillRect(0, h - 2.6, w, 2.6);
+        g.fillRect(w - 2.2, 0, 2.2, h);
+
         g.fillStyle = '#64748b';
-        g.fillRect(1.5, 1.5, 10, 3);
-        g.fillRect(11, 10, 9, 3);
+        g.fillRect(2, 2, 9, 2.6);
+        g.fillRect(11, 11, 8.5, 2.6);
+
         g.strokeStyle = '#1e293b';
-        g.lineWidth = 1;
+        g.lineWidth = 0.9;
         g.beginPath();
-        g.moveTo(3, 8); g.lineTo(10, 10); g.lineTo(14, 7);
-        g.moveTo(14, 17); g.lineTo(21, 19);
+        g.moveTo(2.5, 8); g.lineTo(9.5, 10.2); g.lineTo(14.5, 7.2);
+        g.moveTo(13.5, 17.5); g.lineTo(21, 19.5);
         g.stroke();
 
         if (tileId === TILES.ORE_IRON) {
-          const pts = [[4, 5, 6, 4], [13, 6, 5, 4], [7, 14, 6, 5], [16, 15, 4, 4]];
+          const pts = [[3.5, 4.5, 6.5, 4.2], [13.5, 5.5, 5.5, 4.2], [6.5, 13.5, 6.5, 5], [15.5, 15, 4.8, 4.2]];
           for (let i = 0; i < pts.length; i++) {
             const p = pts[i];
-            g.fillStyle = '#0284c7';
-            g.fillRect(p[0], p[1], p[2], p[3]);
-            g.fillStyle = '#7dd3fc';
-            g.fillRect(p[0] + 1, p[1] + 1, p[2] - 2, 1.5);
+            g.fillStyle = '#0369a1';
+            roundedRect(g, p[0], p[1], p[2], p[3], 1.2); g.fill();
+            g.fillStyle = '#38bdf8';
+            g.fillRect(p[0] + 0.9, p[1] + 0.8, p[2] - 1.8, p[3] - 2);
+            g.fillStyle = '#e0f2fe';
+            g.fillRect(p[0] + 1.2, p[1] + 0.9, 2, 1.1);
           }
         } else if (tileId === TILES.ORE_GOLD) {
-          const pts = [[3, 5, 6, 4], [14, 4, 6, 5], [8, 13, 6, 5], [16, 16, 5, 4]];
+          const pts = [[3, 4.5, 6.5, 4.4], [13.5, 4, 6.5, 5], [7.5, 13, 6.5, 5], [15.5, 15.5, 5.2, 4.4]];
           for (let i = 0; i < pts.length; i++) {
             const p = pts[i];
-            g.fillStyle = '#d97706';
-            g.fillRect(p[0], p[1], p[2], p[3]);
-            g.fillStyle = '#fde047';
-            g.fillRect(p[0] + 1, p[1] + 1, p[2] - 2, 2);
+            g.fillStyle = '#b45309';
+            roundedRect(g, p[0], p[1], p[2], p[3], 1.2); g.fill();
+            g.fillStyle = '#facc15';
+            g.fillRect(p[0] + 0.8, p[1] + 0.8, p[2] - 1.6, p[3] - 1.8);
+            g.fillStyle = '#fef9c3';
+            g.fillRect(p[0] + 1.2, p[1] + 1.0, 2.2, 1.3);
             g.fillStyle = '#ffffff';
-            g.fillRect(p[0] + 1.5, p[1] + 1, 1.5, 1.5);
+            g.fillRect(p[0] + 1.4, p[1] + 1.0, 1.1, 1.0);
           }
         }
       } else if (tileId === TILES.BEDROCK) {
-        g.fillStyle = '#0f172a';
+        g.fillStyle = '#090d16';
         g.fillRect(0, 0, w, h);
         g.fillStyle = '#1e293b';
         g.fillRect(2, 3, 8, 5);
-        g.fillRect(12, 12, 8, 6);
-        g.fillStyle = '#020617';
-        g.fillRect(0, 9, w, 2);
+        g.fillRect(12, 12, 8.5, 6);
+        g.fillStyle = '#334155';
+        g.fillRect(2, 3, 8, 1.2);
+        g.fillRect(12, 12, 8.5, 1.2);
       }
-    });
+    }, 3);
   }
 
   function getTileSprite(tileId, x, y) {
@@ -227,8 +343,22 @@
   }
 
   // =========================================================================
-  // 3. SZCZEGÓŁOWE RYSOWANIE 17 KONSTRUKCJI (W TYM TARTAK I MOSTY)
+  // 3. SZCZEGÓŁOWE RYSOWANIE HD 17 KONSTRUKCJI (EWOLUCJA NA POZIOMACH 1–5!)
   // =========================================================================
+  function drawBannerFlag(ctx, fx, fy, len, col, trimCol, time) {
+    const wave = Math.sin(time * 5.2 + fx * 0.12) * 2.2;
+    ctx.strokeStyle = trimCol || '#fde68a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 12); ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy - 12);
+    ctx.lineTo(fx + len, fy - 9 + wave * 0.45);
+    ctx.lineTo(fx, fy - 6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function drawStructure(ctx, defId, x, y, w, h, opts = {}) {
     const dir = opts.dir === -1 ? -1 : 1;
     const isOpen = Boolean(opts.isOpen);
@@ -240,39 +370,60 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
-      // --- MOST DREWNIANY GRACZA ---
+      // --- MOST DREWNIANY / KAMIENNY / KRÓLEWSKI (Poz. 1–4) ---
       case 'bridge_wood': {
-        ctx.strokeStyle = level >= 2 ? '#cbd5e1' : '#d99b52';
-        ctx.lineWidth = 1.6;
+        const railCol = level >= 4 ? '#fde047' : (level >= 3 ? '#cbd5e1' : (level >= 2 ? '#94a3b8' : '#d99b52'));
+        ctx.strokeStyle = railCol;
+        ctx.lineWidth = level >= 3 ? 2.0 : 1.6;
         ctx.beginPath();
-        ctx.moveTo(x + 1, y - 4);
-        ctx.lineTo(x + w - 1, y - 4);
+        ctx.moveTo(x + 1, y - 4.5);
+        ctx.lineTo(x + w - 1, y - 4.5);
         ctx.stroke();
 
-        ctx.fillStyle = '#7c4a21';
-        ctx.fillRect(x + 2, y - 5, 2.2, 6);
-        ctx.fillRect(x + w - 4.2, y - 5, 2.2, 6);
+        ctx.fillStyle = level >= 3 ? '#475569' : '#7c4a21';
+        ctx.fillRect(x + 2, y - 5.5, 2.4, 6.5);
+        ctx.fillRect(x + w - 4.4, y - 5.5, 2.4, 6.5);
 
-        ctx.fillStyle = '#a16227';
-        ctx.fillRect(x, y, w, 6.5);
-        ctx.fillStyle = level >= 2 ? '#e2e8f0' : '#d99b52';
-        ctx.fillRect(x, y, w, 2);
+        // Pokład mostu
+        const deckCol = level >= 3 ? '#64748b' : '#a16227';
+        const deckHi = level >= 4 ? '#fef08a' : (level >= 3 ? '#cbd5e1' : (level >= 2 ? '#e2e8f0' : '#d99b52'));
+        ctx.fillStyle = deckCol;
+        ctx.fillRect(x, y, w, 7);
+        ctx.fillStyle = deckHi;
+        ctx.fillRect(x, y, w, 2.2);
 
-        ctx.strokeStyle = '#45220a';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = level >= 3 ? '#1e293b' : '#45220a';
+        ctx.lineWidth = 0.9;
         for (let px = x + 6; px < x + w; px += 6) {
-          ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + 6.5); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + 7); ctx.stroke();
         }
-        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 6);
+        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 6.5);
 
-        ctx.fillStyle = level >= 2 ? '#475569' : '#5c3114';
-        ctx.fillRect(x, y + 6.5, w, 3);
-        ctx.strokeStyle = '#5c3114';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x + 2, y + 9); ctx.lineTo(x + 8, y + 14);
-        ctx.moveTo(x + w - 2, y + 9); ctx.lineTo(x + w - 8, y + 14);
-        ctx.stroke();
+        // Kamienne sklepienie od Poz. 3 + lampion od Poz. 4
+        if (level >= 3) {
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.moveTo(x, y + 7);
+          ctx.lineTo(x + w, y + 7);
+          ctx.lineTo(x + w, y + 14);
+          ctx.quadraticCurveTo(x + w * 0.5, y + 8, x, y + 14);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = level >= 2 ? '#475569' : '#5c3114';
+          ctx.fillRect(x, y + 7, w, 2.8);
+          ctx.strokeStyle = level >= 2 ? '#64748b' : '#5c3114';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + 2, y + 9); ctx.lineTo(x + 8, y + 14);
+          ctx.moveTo(x + w - 2, y + 9); ctx.lineTo(x + w - 8, y + 14);
+          ctx.stroke();
+        }
+
+        if (level >= 4) {
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(x + w * 0.5, y - 6.5, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
         break;
       }
 
@@ -297,10 +448,11 @@
         break;
       }
 
+      // --- SCHODY DREWNIANE (Poz. 1–4) ---
       case 'stairs_wood': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
-        ctx.fillStyle = '#6b3e1b';
+        ctx.fillStyle = level >= 3 ? '#523015' : '#6b3e1b';
         ctx.beginPath();
         ctx.moveTo(x + 1, y + h); ctx.lineTo(x + w - 1, y + 4); ctx.lineTo(x + w - 1, y + h);
         ctx.closePath(); ctx.fill();
@@ -311,29 +463,31 @@
         for (let i = 0; i < steps; i++) {
           const sx = x + i * sw;
           const sy = y + h - (i + 1) * sh;
-          ctx.fillStyle = '#7c4a21';
+          ctx.fillStyle = level >= 3 ? '#6b3e1b' : '#7c4a21';
           ctx.fillRect(sx, sy + 2.5, sw + 0.8, h - (sy - y) - 2.5);
-          ctx.fillStyle = '#c08442';
-          ctx.fillRect(sx - 0.5, sy, sw + 1.5, 3.6);
+          ctx.fillStyle = level >= 4 ? '#fde68a' : (level >= 2 ? '#d99b52' : '#c08442');
+          ctx.fillRect(sx - 0.5, sy, sw + 1.5, 3.8);
           ctx.strokeStyle = '#43250e';
           ctx.lineWidth = 0.8;
           ctx.strokeRect(sx, sy + 0.4, sw + 0.5, 3.2);
         }
-        ctx.strokeStyle = '#d99b52';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = level >= 4 ? '#fbbf24' : (level >= 2 ? '#cbd5e1' : '#d99b52');
+        ctx.lineWidth = level >= 3 ? 2.4 : 2;
         ctx.beginPath();
         ctx.moveTo(x + 2, y + h - 7); ctx.lineTo(x + w - 2, y - 4);
         ctx.stroke();
-        ctx.strokeStyle = '#854d1e';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = level >= 2 ? '#64748b' : '#854d1e';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(x + 4, y + h - 6); ctx.lineTo(x + 4, y + h - 1);
+        ctx.moveTo(x + w * 0.5, y + h * 0.48 - 6); ctx.lineTo(x + w * 0.5, y + h * 0.48);
         ctx.moveTo(x + w - 3, y - 3); ctx.lineTo(x + w - 3, y + 4);
         ctx.stroke();
         ctx.restore();
         break;
       }
 
+      // --- SCHODY KAMIENNE (Poz. 1–4) ---
       case 'stairs_stone': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
@@ -343,18 +497,18 @@
         for (let i = 0; i < steps; i++) {
           const sx = x + i * sw;
           const sy = y + h - (i + 1) * sh;
-          ctx.fillStyle = '#475569';
+          ctx.fillStyle = level >= 3 ? '#334155' : '#475569';
           ctx.fillRect(sx, sy + 2.5, sw + 0.8, h - (sy - y) - 2.5);
-          ctx.fillStyle = '#94a3b8';
+          ctx.fillStyle = level >= 4 ? '#e2e8f0' : '#94a3b8';
           ctx.fillRect(sx - 0.5, sy, sw + 1.5, 4);
-          ctx.fillStyle = '#cbd5e1';
-          ctx.fillRect(sx, sy + 0.4, sw, 1.3);
+          ctx.fillStyle = level >= 3 ? '#fde68a' : '#cbd5e1';
+          ctx.fillRect(sx, sy + 0.4, sw, 1.4);
           ctx.strokeStyle = '#1e293b';
           ctx.lineWidth = 0.8;
           ctx.strokeRect(sx, sy + 0.4, sw + 0.5, 3.6);
         }
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = level >= 4 ? '#fbbf24' : (level >= 2 ? '#e2e8f0' : '#cbd5e1');
+        ctx.lineWidth = level >= 3 ? 2.2 : 1.8;
         ctx.beginPath();
         ctx.moveTo(x + 3, y + h - 7); ctx.lineTo(x + w - 2, y - 4);
         ctx.stroke();
@@ -362,13 +516,18 @@
         break;
       }
 
+      // --- PALISADA (Poz. 1–5 — ewolucja od bali po królewską palisadę z kolcami i podmurówką!) ---
       case 'wall_wood': {
         const logs = 4;
         const lw = (w - 2) / logs;
         for (let i = 0; i < logs; i++) {
           const lx = x + 1 + i * lw;
-          const topOff = (i % 2 === 0) ? 0 : 2.5;
-          ctx.fillStyle = '#9a5b25';
+          const topOff = (i % 2 === 0) ? 0 : 2.2;
+          const logG = ctx.createLinearGradient(lx, y, lx + lw, y);
+          logG.addColorStop(0, level >= 4 ? '#78350f' : '#9a5b25');
+          logG.addColorStop(0.5, level >= 4 ? '#b45309' : '#c27c3d');
+          logG.addColorStop(1, '#5c3114');
+          ctx.fillStyle = logG;
           ctx.beginPath();
           ctx.moveTo(lx + 0.4, y + 7 + topOff);
           ctx.lineTo(lx + lw * 0.5, y + topOff);
@@ -377,30 +536,58 @@
           ctx.lineTo(lx + 0.4, y + h);
           ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = '#c27c3d';
-          ctx.fillRect(lx + 1, y + 6 + topOff, 1.8, h - 6 - topOff);
-          ctx.strokeStyle = '#45220a';
-          ctx.lineWidth = 0.9;
-          ctx.stroke();
+          if (level >= 3) {
+            // Stalowe groty na szczytach pali
+            ctx.fillStyle = level >= 5 ? '#fde047' : '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(lx + 0.8, y + 6 + topOff);
+            ctx.lineTo(lx + lw * 0.5, y - 0.5 + topOff);
+            ctx.lineTo(lx + lw - 0.8, y + 6 + topOff);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.strokeStyle = '#45220a'; ctx.lineWidth = 0.85; ctx.stroke();
         }
-        ctx.fillStyle = level >= 2 ? '#475569' : '#5c3114';
-        ctx.fillRect(x + 0.5, y + h * 0.30, w - 1, 4);
-        ctx.fillRect(x + 0.5, y + h * 0.72, w - 1, 4);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(x + 3, y + h * 0.30 + 1, 2, 2);
-        ctx.fillRect(x + w - 5, y + h * 0.30 + 1, 2, 2);
+        // Kamienna podmurówka od Poz. 4
+        if (level >= 4) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(x + 0.5, y + h - 10, w - 1, 10);
+          ctx.strokeStyle = '#1e293b'; ctx.strokeRect(x + 0.5, y + h - 10, w - 1, 10);
+        }
+        // Poprzeczne rygle (drewno -> żelazo -> złoto)
+        ctx.fillStyle = level >= 5 ? '#b45309' : (level >= 2 ? '#475569' : '#5c3114');
+        ctx.fillRect(x + 0.5, y + h * 0.28, w - 1, 4.2);
+        ctx.fillRect(x + 0.5, y + h * 0.68, w - 1, 4.2);
+        ctx.fillStyle = level >= 4 ? '#fef08a' : '#fbbf24';
+        ctx.fillRect(x + 3, y + h * 0.28 + 1, 2.2, 2.2);
+        ctx.fillRect(x + w - 5.2, y + h * 0.28 + 1, 2.2, 2.2);
+
+        // Przednie kolce odpierające od Poz. 3
+        if (level >= 3) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.moveTo(x + w, y + h * 0.45); ctx.lineTo(x + w + 5.5, y + h * 0.42); ctx.lineTo(x + w, y + h * 0.52);
+          ctx.moveTo(x + w, y + h * 0.72); ctx.lineTo(x + w + 5.5, y + h * 0.69); ctx.lineTo(x + w, y + h * 0.79);
+          ctx.closePath(); ctx.fill();
+        }
+        if (level >= 5) {
+          drawBannerFlag(ctx, x + w * 0.5, y, 10, '#dc2626', '#fde047', time);
+        }
         break;
       }
 
+      // --- MUR KAMIENNY (Poz. 1–5 — ewolucja aż do królewskiej marmurowo-złotej twierdzy!) ---
       case 'wall_stone': {
-        ctx.fillStyle = level >= 2 ? '#94a3b8' : '#64748b';
-        ctx.fillRect(x + 1, y - 4, w * 0.34, 5);
-        ctx.fillRect(x + w * 0.66 - 1, y - 4, w * 0.34, 5);
-        ctx.fillStyle = level >= 3 ? '#fde68a' : '#cbd5e1';
-        ctx.fillRect(x + 1, y - 4, w * 0.34, 1.8);
-        ctx.fillRect(x + w * 0.66 - 1, y - 4, w * 0.34, 1.8);
+        const isRoyal = level >= 5;
+        const isElite = level >= 4;
+        // Blanki na szczycie
+        ctx.fillStyle = isRoyal ? '#e2e8f0' : (level >= 3 ? '#94a3b8' : '#64748b');
+        ctx.fillRect(x + 1, y - 4.5, w * 0.35, 5.5);
+        ctx.fillRect(x + w * 0.65 - 1, y - 4.5, w * 0.35, 5.5);
+        ctx.fillStyle = level >= 3 ? '#fde047' : '#cbd5e1';
+        ctx.fillRect(x + 1, y - 4.5, w * 0.35, 2.0);
+        ctx.fillRect(x + w * 0.65 - 1, y - 4.5, w * 0.35, 2.0);
 
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = isRoyal ? '#475569' : '#334155';
         ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
 
         const rows = Math.max(4, Math.round(h / 9));
@@ -409,9 +596,11 @@
         ctx.lineWidth = 1;
         for (let r = 0; r < rows; r++) {
           const ry = y + 0.5 + r * rh;
-          ctx.fillStyle = r % 2 === 0 ? '#64748b' : '#526277';
+          if (isRoyal) ctx.fillStyle = r % 2 === 0 ? '#cbd5e1' : '#94a3b8';
+          else if (isElite) ctx.fillStyle = r % 2 === 0 ? '#78889e' : '#64748b';
+          else ctx.fillStyle = r % 2 === 0 ? '#64748b' : '#526277';
           ctx.fillRect(x + 1.5, ry + 0.8, w - 3, rh - 1.4);
-          ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
           ctx.fillRect(x + 1.5, ry + 0.8, w - 3, 1.4);
           ctx.beginPath();
           ctx.moveTo(x + 0.5, ry); ctx.lineTo(x + w - 0.5, ry);
@@ -419,100 +608,177 @@
           ctx.moveTo(midX, ry); ctx.lineTo(midX, ry + rh);
           ctx.stroke();
         }
+        // Stalowa listwa wzmacniająca na Poz. 2+, kolce na Poz. 3+, złoty herb na Poz. 4+
+        if (level >= 2) {
+          ctx.fillStyle = isElite ? '#eab308' : '#334155';
+          ctx.fillRect(x + 0.5, y + h * 0.48, w - 1, 3.2);
+        }
+        if (level >= 3) {
+          ctx.fillStyle = isRoyal ? '#fef08a' : '#e2e8f0';
+          ctx.beginPath();
+          ctx.moveTo(x + w, y + h * 0.32); ctx.lineTo(x + w + 5.5, y + h * 0.29); ctx.lineTo(x + w, y + h * 0.39);
+          ctx.moveTo(x + w, y + h * 0.66); ctx.lineTo(x + w + 5.5, y + h * 0.63); ctx.lineTo(x + w, y + h * 0.73);
+          ctx.closePath(); ctx.fill();
+        }
+        if (isElite) {
+          // Tarcza herbowa na murze
+          ctx.fillStyle = isRoyal ? '#b91c1c' : '#1d4ed8';
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5, y + 10);
+          ctx.lineTo(x + w * 0.5 + 5.5, y + 13);
+          ctx.lineTo(x + w * 0.5 + 4, y + 21);
+          ctx.lineTo(x + w * 0.5, y + 24);
+          ctx.lineTo(x + w * 0.5 - 4, y + 21);
+          ctx.lineTo(x + w * 0.5 - 5.5, y + 13);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
+        }
+        if (isRoyal) {
+          drawBannerFlag(ctx, x + w * 0.5, y - 4, 11, '#b91c1c', '#fde047', time);
+        }
         ctx.strokeStyle = level >= 3 ? '#fbbf24' : '#0f172a';
+        ctx.lineWidth = level >= 4 ? 1.4 : 1.0;
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
         break;
       }
 
+      // --- BRAMA Z KRATĄ (Poz. 1–5) ---
       case 'gate_wood': {
-        ctx.fillStyle = '#475569';
+        ctx.fillStyle = level >= 5 ? '#94a3b8' : (level >= 3 ? '#64748b' : '#475569');
         ctx.fillRect(x + 0.5, y, w - 1, h);
         ctx.fillStyle = '#334155';
         ctx.fillRect(x + 1, y + 2, 4, h - 2);
         ctx.fillRect(x + w - 5, y + 2, 4, h - 2);
-        ctx.fillStyle = level >= 2 ? '#fde68a' : '#94a3b8';
-        ctx.fillRect(x + 0.5, y, w - 1, 3.5);
+        ctx.fillStyle = level >= 4 ? '#fde047' : (level >= 2 ? '#e2e8f0' : '#94a3b8');
+        ctx.fillRect(x + 0.5, y, w - 1, 4);
 
         ctx.fillStyle = '#090d16';
         roundedRect(ctx, x + 5, y + 5, w - 10, h - 5, 6);
         ctx.fill();
 
         const grateH = isOpen ? Math.max(5, h * 0.22) : (h - 6);
-        ctx.fillStyle = '#78350f';
+        ctx.fillStyle = level >= 4 ? '#475569' : '#78350f';
         ctx.fillRect(x + 5, y + 5, w - 10, grateH);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = level >= 5 ? '#fde047' : '#cbd5e1';
+        ctx.lineWidth = level >= 3 ? 1.6 : 1.3;
         for (let gx = x + 7.5; gx < x + w - 6; gx += 4) {
           ctx.beginPath(); ctx.moveTo(gx, y + 5); ctx.lineTo(gx, y + 5 + grateH); ctx.stroke();
         }
         for (let gy = y + 10; gy < y + 5 + grateH; gy += 7) {
           ctx.beginPath(); ctx.moveTo(x + 5, gy); ctx.lineTo(x + w - 5, gy); ctx.stroke();
         }
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1.1;
+        if (level >= 3) {
+          // Złoty/stalowy klucz zwornikowy nad bramą
+          ctx.fillStyle = level >= 4 ? '#fbbf24' : '#e2e8f0';
+          ctx.fillRect(x + w * 0.5 - 3, y + 0.5, 6, 4.5);
+        }
+        if (level >= 5) {
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath(); ctx.arc(x + 3, y + 8, 2.2, 0, Math.PI * 2); ctx.arc(x + w - 3, y + 8, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = level >= 4 ? '#fbbf24' : '#1e293b';
+        ctx.lineWidth = 1.2;
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
         break;
       }
 
+      // --- WIEŻA ŁUCZNICZA (Poz. 1–5 — Poz. 4 podwójne strzelnice, Poz. 5 ognista baszta!) ---
       case 'tower_archer': {
         const roofH = Math.round(h * 0.27);
         const bodyY = y + roofH;
         const bodyH = h - roofH;
 
-        ctx.fillStyle = '#475569';
+        const bodyG = ctx.createLinearGradient(x + 4, bodyY, x + w - 4, bodyY);
+        bodyG.addColorStop(0, level >= 5 ? '#cbd5e1' : '#64748b');
+        bodyG.addColorStop(0.5, level >= 5 ? '#94a3b8' : '#475569');
+        bodyG.addColorStop(1, '#334155');
+        ctx.fillStyle = bodyG;
         ctx.fillRect(x + 4, bodyY, w - 8, bodyH);
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(x + 5, bodyY + 2, 6, bodyH - 3);
         ctx.strokeStyle = level >= 3 ? '#fbbf24' : '#1e293b';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = level >= 4 ? 1.8 : 1.4;
         ctx.strokeRect(x + 4, bodyY, w - 8, bodyH);
 
-        ctx.fillStyle = '#78350f';
+        // Pomost strzelniczy
+        ctx.fillStyle = level >= 4 ? '#475569' : '#78350f';
         ctx.fillRect(x + 1, bodyY - 2, w - 2, 6);
-        ctx.fillStyle = '#92400e';
+        ctx.fillStyle = level >= 4 ? '#fbbf24' : '#92400e';
         ctx.fillRect(x + 2, bodyY - 6, 8, 5);
         ctx.fillRect(x + w - 10, bodyY - 6, 8, 5);
 
+        // Strzelnice (od Poz. 4 podwójne!)
         ctx.fillStyle = '#090d16';
-        ctx.fillRect(x + w * 0.5 - 3, bodyY + 10, 6, 13);
+        if (level >= 4) {
+          ctx.fillRect(x + w * 0.5 - 9, bodyY + 10, 5, 13);
+          ctx.fillRect(x + w * 0.5 + 4, bodyY + 10, 5, 13);
+          ctx.fillStyle = level >= 5 ? '#f97316' : '#fbbf24';
+          ctx.fillRect(x + w * 0.5 - 7.5, bodyY + 12, 2, 4);
+          ctx.fillRect(x + w * 0.5 + 5.5, bodyY + 12, 2, 4);
+        } else {
+          ctx.fillRect(x + w * 0.5 - 3, bodyY + 10, 6, 13);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(x + w * 0.5 - 1.5, bodyY + 12, 3, 4);
+        }
+        ctx.fillStyle = '#090d16';
         ctx.fillRect(x + w * 0.5 - 2.5, bodyY + 30, 5, 11);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(x + w * 0.5 - 1.5, bodyY + 12, 3, 4);
 
-        ctx.fillStyle = level >= 2 ? '#b91c1c' : '#991b1b';
+        // Dach (czerwony -> karmazynowy -> złoty królewski na Poz. 5)
+        ctx.fillStyle = level >= 5 ? '#ca8a04' : (level >= 3 ? '#b91c1c' : '#991b1b');
         ctx.beginPath();
-        ctx.moveTo(x - 2, bodyY - 2); ctx.lineTo(x + w * 0.5, y - 3); ctx.lineTo(x + w + 2, bodyY - 2);
+        ctx.moveTo(x - 2, bodyY - 2); ctx.lineTo(x + w * 0.5, y - 4); ctx.lineTo(x + w + 2, bodyY - 2);
         ctx.closePath(); ctx.fill();
         ctx.strokeStyle = level >= 2 ? '#fde68a' : '#fca5a5';
-        ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.lineWidth = level >= 4 ? 1.6 : 1.1; ctx.stroke();
 
-        const wave = Math.sin(time * 5 + x * 0.1) * 2;
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x + w * 0.5, y - 3); ctx.lineTo(x + w * 0.5, y - 14);
-        ctx.stroke();
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath();
-        ctx.moveTo(x + w * 0.5, y - 14);
-        ctx.lineTo(x + w * 0.5 + 11, y - 11 + wave * 0.4);
-        ctx.lineTo(x + w * 0.5, y - 8);
-        ctx.closePath(); ctx.fill();
+        // Na Poz. 5 płonący koksownik ognistych strzał na szczycie!
+        if (level >= 5) {
+          const flick = Math.sin(time * 12 + x) * 1.8;
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5 - 6, y - 4);
+          ctx.quadraticCurveTo(x + w * 0.5 + flick, y - 18, x + w * 0.5 + 6, y - 4);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5 - 3, y - 4);
+          ctx.quadraticCurveTo(x + w * 0.5 - flick * 0.5, y - 13, x + w * 0.5 + 3, y - 4);
+          ctx.closePath(); ctx.fill();
+        } else {
+          drawBannerFlag(ctx, x + w * 0.5, y - 4, level >= 3 ? 13 : 10, level >= 4 ? '#dc2626' : '#fbbf24', '#e2e8f0', time);
+        }
         break;
       }
 
-      // --- TARTAK (PRODUKCJA DREWNA ZA ZŁOTO) ---
+      // --- TARTAK (Poz. 1–5 — podwójne piły, dachówka i komin parowy na Poz. 4–5!) ---
       case 'sawmill': {
         const roofH = Math.round(h * 0.34);
         const bodyY = y + roofH;
         const bodyH = h - roofH;
 
-        ctx.fillStyle = '#5c3114';
+        // Komin od Poz. 4
+        if (level >= 4) {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(x + w - 15, y - 4, 7, roofH + 5);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(x + w - 16, y - 5, 9, 2.5);
+          const puff = (time * 12) % 10;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(0.45 - puff * 0.04).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(x + w - 11 + Math.sin(time * 3) * 2, y - 7 - puff, 3 + puff * 0.25, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Kamienny fundament od Poz. 3
+        if (level >= 3) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(x + 2, y + h - 7, w - 4, 7);
+        }
+
+        ctx.fillStyle = level >= 4 ? '#475569' : '#5c3114';
         ctx.fillRect(x + 4, bodyY, 4.5, bodyH);
         ctx.fillRect(x + w - 8.5, bodyY, 4.5, bodyH);
         ctx.fillRect(x + 3, y + h - 4, w - 6, 4);
 
+        // Stos bali (więcej bali na wyższych poziomach)
         const logs = [[x + 12, y + h - 7], [x + 19, y + h - 7], [x + 26, y + h - 7], [x + 15.5, y + h - 13], [x + 22.5, y + h - 13]];
+        if (level >= 2) logs.push([x + 19, y + h - 18.5]);
         for (let i = 0; i < logs.length; i++) {
           ctx.fillStyle = '#92400e';
           ctx.beginPath(); ctx.arc(logs[i][0], logs[i][1], 3.4, 0, Math.PI * 2); ctx.fill();
@@ -520,55 +786,69 @@
           ctx.beginPath(); ctx.arc(logs[i][0], logs[i][1], 1.7, 0, Math.PI * 2); ctx.fill();
         }
 
-        const sx = x + w - 21;
-        const sy = y + h - 13;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(time * (level >= 2 ? 7.5 : 5.2));
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1.4;
-        for (let a = 0; a < 8; a++) {
-          const ang = (a * Math.PI) / 4;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(ang) * 5, Math.sin(ang) * 5);
-          ctx.lineTo(Math.cos(ang) * 8.8, Math.sin(ang) * 8.8);
-          ctx.stroke();
-        }
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+        // Główna tarcza piły (od Poz. 3 druga tarcza, od Poz. 5 złocona!)
+        const drawSaw = (sx, sy, rad, spd) => {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(time * spd);
+          ctx.fillStyle = level >= 5 ? '#fde047' : '#cbd5e1';
+          ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = level >= 5 ? '#92400e' : '#475569';
+          ctx.lineWidth = 1.4;
+          for (let a = 0; a < 8; a++) {
+            const ang = (a * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * (rad * 0.65), Math.sin(ang) * (rad * 0.65));
+            ctx.lineTo(Math.cos(ang) * (rad + 1.5), Math.sin(ang) * (rad + 1.5));
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        };
 
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(x + w - 31, y + h - 12, 20, 8);
+        drawSaw(x + w - 20, y + h - 13, 7.5, 5.2 + level * 1.4);
+        if (level >= 3) drawSaw(x + w - 33, y + h - 11, 5.2, -(6.0 + level * 1.2));
 
-        ctx.fillStyle = level >= 2 ? '#78350f' : '#92400e';
+        ctx.fillStyle = level >= 4 ? '#334155' : '#78350f';
+        ctx.fillRect(x + w - 35, y + h - 11, 24, 7);
+
+        ctx.fillStyle = level >= 5 ? '#991b1b' : (level >= 3 ? '#78350f' : '#92400e');
         ctx.beginPath();
         ctx.moveTo(x - 1, bodyY + 2);
         ctx.lineTo(x + w * 0.5, y + 1);
         ctx.lineTo(x + w + 1, bodyY + 2);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = level >= 3 ? '#fde68a' : '#d97706';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = level >= 4 ? '#fde047' : '#d97706';
+        ctx.lineWidth = level >= 4 ? 1.8 : 1.3;
         ctx.stroke();
         break;
       }
 
+      // --- CHATA OSADNIKÓW (Poz. 1–5 — aż do szlacheckiej rezydencji z dymiącym kominem!) ---
       case 'house_cottage': {
         const roofH = Math.round(h * 0.44);
         const wallY = y + roofH;
         const wallH = h - roofH;
 
         ctx.fillStyle = '#475569';
-        ctx.fillRect(x + w * 0.72, y + 2, 8, roofH);
+        ctx.fillRect(x + w * 0.72, y + 1, 8, roofH + 1);
         ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(x + w * 0.72 - 1, y + 1, 10, 3);
+        ctx.fillRect(x + w * 0.72 - 1, y, 10, 3);
+        if (level >= 3) {
+          const puff = (time * 10 + x) % 10;
+          ctx.fillStyle = `rgba(226, 232, 240, ${(0.38 - puff * 0.035).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(x + w * 0.76, y - 2 - puff, 2.5 + puff * 0.2, 0, Math.PI * 2); ctx.fill();
+        }
 
-        ctx.fillStyle = '#e2d5be';
+        ctx.fillStyle = level >= 5 ? '#f8fafc' : (level >= 3 ? '#f1e7d2' : '#e2d5be');
         ctx.fillRect(x + 4, wallY, w - 8, wallH);
-        ctx.fillStyle = '#6b3e1b';
+        if (level >= 3) {
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(x + 4, wallY + wallH - 7, w - 8, 7);
+        }
+        ctx.fillStyle = level >= 4 ? '#451a03' : '#6b3e1b';
         ctx.fillRect(x + 4, wallY, w - 8, 3);
         ctx.fillRect(x + 4, wallY + wallH - 3, w - 8, 3);
         ctx.fillRect(x + 4, wallY, 4, wallH);
@@ -576,14 +856,13 @@
         ctx.fillRect(x + w * 0.5 - 1.5, wallY, 3, wallH);
 
         ctx.fillStyle = '#78350f';
-        roundedRect(ctx, x + 11, wallY + wallH - 18, 12, 18, 4);
-        ctx.fill();
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(x + 20, wallY + wallH - 9, 2, 2);
+        roundedRect(ctx, x + 11, wallY + wallH - 18, 12, 18, 4); ctx.fill();
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(x + 20, wallY + wallH - 9, 2.2, 2.2);
 
+        // Okno (na Poz. 4–5 podwójne oświetlone okna!)
         ctx.fillStyle = '#fde047';
         ctx.fillRect(x + w - 24, wallY + 6, 11, 10);
-        ctx.strokeStyle = '#78350f';
+        ctx.strokeStyle = level >= 4 ? '#eab308' : '#78350f';
         ctx.lineWidth = 1.4;
         ctx.strokeRect(x + w - 24, wallY + 6, 11, 10);
         ctx.beginPath();
@@ -591,42 +870,63 @@
         ctx.moveTo(x + w - 24, wallY + 11); ctx.lineTo(x + w - 13, wallY + 11);
         ctx.stroke();
 
-        ctx.fillStyle = '#b45309';
+        ctx.fillStyle = level >= 5 ? '#1d4ed8' : (level >= 3 ? '#991b1b' : '#b45309');
         ctx.beginPath();
         ctx.moveTo(x - 2, wallY + 2); ctx.lineTo(x + w * 0.5, y + 1); ctx.lineTo(x + w + 2, wallY + 2);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#fed7aa';
-        ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.strokeStyle = level >= 4 ? '#fde047' : '#fed7aa';
+        ctx.lineWidth = level >= 4 ? 1.8 : 1.2; ctx.stroke();
+
+        if (level >= 5) {
+          drawBannerFlag(ctx, x + w * 0.5, y + 1, 9, '#fbbf24', '#f8fafc', time);
+        }
         break;
       }
 
+      // --- FARMA ZBOŻA (Poz. 1–5 — gęstsze kłosy, strach na wróble Poz. 3, młyn/wiatrak Poz. 5!) ---
       case 'farm_wheat': {
-        ctx.fillStyle = '#45240e';
-        ctx.fillRect(x + 1, y + h - 6, w - 2, 6);
-        ctx.fillStyle = '#5c3114';
-        ctx.fillRect(x + 2, y + h - 5, w - 4, 2.5);
+        ctx.fillStyle = '#45240e'; ctx.fillRect(x + 1, y + h - 6, w - 2, 6);
+        ctx.fillStyle = '#5c3114'; ctx.fillRect(x + 2, y + h - 5, w - 4, 2.5);
 
-        ctx.fillStyle = '#7c4a21';
+        ctx.fillStyle = level >= 4 ? '#94a3b8' : '#7c4a21';
         ctx.fillRect(x + 3, y + h - 13, 2.5, 8);
         ctx.fillRect(x + w * 0.5 - 1.2, y + h - 13, 2.5, 8);
         ctx.fillRect(x + w - 5.5, y + h - 13, 2.5, 8);
         ctx.fillRect(x + 2, y + h - 11, w - 4, 2);
 
-        const stalks = Math.max(8, Math.floor(w / 6));
+        const stalks = Math.max(8, Math.floor(w / (level >= 3 ? 4.5 : 6)));
         for (let i = 0; i < stalks; i++) {
           const sx = x + 4 + (i * (w - 8)) / (stalks - 1);
           const sway = Math.sin(time * 2.6 + i * 0.7) * 2;
-          ctx.strokeStyle = '#ca8a04';
+          ctx.strokeStyle = level >= 4 ? '#eab308' : '#ca8a04';
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(sx, y + h - 5);
-          ctx.quadraticCurveTo(sx + sway * 0.5, y + h * 0.45, sx + sway, y + 4);
+          ctx.quadraticCurveTo(sx + sway * 0.5, y + h * 0.45, sx + sway, y + (level >= 3 ? 2 : 4));
           ctx.stroke();
 
-          ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fbbf24';
+          ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#fbbf24';
           ctx.beginPath();
-          ctx.ellipse(sx + sway, y + 5, 2, 4.2, 0.15 * sway, 0, Math.PI * 2);
+          ctx.ellipse(sx + sway, y + (level >= 3 ? 3 : 5), 2.1, 4.4, 0.15 * sway, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        // Strach na wróble na Poz. 3–4, mini-wiatrak zbożowy na Poz. 5!
+        if (level >= 5) {
+          const mx = x + w - 12;
+          const my = y - 10;
+          ctx.fillStyle = '#78350f'; ctx.fillRect(mx - 4, my + 2, 8, h + 6);
+          ctx.save();
+          ctx.translate(mx, my + 3);
+          ctx.rotate(time * 2.4);
+          ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+          ctx.restore();
+        } else if (level >= 3) {
+          const sx = x + w * 0.5;
+          ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(sx, y + h - 5); ctx.lineTo(sx, y - 5); ctx.moveTo(sx - 6, y); ctx.lineTo(sx + 6, y); ctx.stroke();
+          ctx.fillStyle = '#eab308'; ctx.beginPath(); ctx.arc(sx, y - 6, 3.2, 0, Math.PI * 2); ctx.fill();
         }
         break;
       }
@@ -635,40 +935,51 @@
         ctx.fillStyle = '#5c3114';
         ctx.fillRect(x + 2.5, y, 3.2, h);
         ctx.fillRect(x + w - 5.7, y, 3.2, h);
-
         ctx.fillStyle = '#c08442';
-        for (let ry = y + 3; ry < y + h - 1; ry += 5.5) {
-          ctx.fillRect(x + 5, ry, w - 10, 2.2);
-        }
+        for (let ry = y + 3; ry < y + h - 1; ry += 5.5) ctx.fillRect(x + 5, ry, w - 10, 2.2);
         if (Math.round(y / TILE_SIZE) % 4 === 0) {
           ctx.fillStyle = '#fde047';
           ctx.fillRect(x + w - 8.5, y + 5, 3.5, 4.5);
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 0.8;
+          ctx.strokeStyle = '#475569'; ctx.lineWidth = 0.8;
           ctx.strokeRect(x + w - 8.5, y + 5, 3.5, 4.5);
         }
         break;
       }
 
+      // --- KOSZARY GWARDII (Poz. 1–5) ---
       case 'barracks': {
         const roofH = Math.round(h * 0.24);
         const bodyY = y + roofH;
         const bodyH = h - roofH;
 
-        ctx.fillStyle = '#334155';
+        ctx.fillStyle = level >= 4 ? '#475569' : '#334155';
         ctx.fillRect(x + 2, bodyY, w - 4, bodyH);
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = level >= 4 ? '#fbbf24' : '#94a3b8';
+        ctx.lineWidth = level >= 4 ? 1.8 : 1.5;
         ctx.strokeRect(x + 2, bodyY, w - 4, bodyH);
+
+        // Boczne wieżyczki od Poz. 4
+        if (level >= 4) {
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(x - 1, bodyY - 12, 10, bodyH + 12);
+          ctx.fillRect(x + w - 9, bodyY - 12, 10, bodyH + 12);
+          ctx.fillStyle = level >= 5 ? '#eab308' : '#b91c1c';
+          ctx.beginPath();
+          ctx.moveTo(x - 2, bodyY - 12); ctx.lineTo(x + 4, bodyY - 21); ctx.lineTo(x + 10, bodyY - 12);
+          ctx.moveTo(x + w - 10, bodyY - 12); ctx.lineTo(x + w - 4, bodyY - 21); ctx.lineTo(x + w + 2, bodyY - 12);
+          ctx.closePath(); ctx.fill();
+        }
 
         ctx.fillStyle = '#475569';
         for (let bx = x + 2; bx < x + w - 6; bx += 13) ctx.fillRect(bx, bodyY - 7, 8, 7);
 
         ctx.fillStyle = '#0f172a';
-        roundedRect(ctx, x + w * 0.5 - 11, bodyY + bodyH - 24, 22, 24, 8);
-        ctx.fill();
+        roundedRect(ctx, x + w * 0.5 - 11, bodyY + bodyH - 24, 22, 24, 8); ctx.fill();
+        if (level >= 3) {
+          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
+        }
 
-        ctx.fillStyle = '#1d4ed8';
+        ctx.fillStyle = level >= 5 ? '#b91c1c' : '#1d4ed8';
         ctx.beginPath();
         ctx.moveTo(x + w * 0.5, bodyY + 6);
         ctx.lineTo(x + w * 0.5 + 9, bodyY + 10);
@@ -677,22 +988,23 @@
         ctx.lineTo(x + w * 0.5 - 7, bodyY + 21);
         ctx.lineTo(x + w * 0.5 - 9, bodyY + 10);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
 
-        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.moveTo(x + w - 10, bodyY - 7); ctx.lineTo(x + w - 10, y - 4); ctx.stroke();
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.moveTo(x + w - 10, y - 3); ctx.lineTo(x + w + 5, y + 1); ctx.lineTo(x + w - 10, y + 6);
-        ctx.closePath(); ctx.fill();
+        // Zielony krzyż leczniczy od Poz. 3
+        if (level >= 3) {
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(x + w * 0.5 - 1.5, bodyY + 11, 3, 9);
+          ctx.fillRect(x + w * 0.5 - 4.5, bodyY + 14, 9, 3);
+        }
+
+        drawBannerFlag(ctx, x + w - 10, bodyY - 7, 14, level >= 5 ? '#fbbf24' : '#dc2626', '#cbd5e1', time);
+        if (level >= 2) drawBannerFlag(ctx, x + 10, bodyY - 7, 11, '#2563eb', '#cbd5e1', time + 1.2);
         break;
       }
 
       case 'torch_post': {
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(x + w * 0.5 - 2, y + 9, 4, h - 9);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(x + w * 0.5 - 5.5, y + h - 3.5, 11, 3.5);
+        ctx.fillStyle = '#334155'; ctx.fillRect(x + w * 0.5 - 2, y + 9, 4, h - 9);
+        ctx.fillStyle = '#475569'; ctx.fillRect(x + w * 0.5 - 5.5, y + h - 3.5, 11, 3.5);
         ctx.beginPath();
         ctx.moveTo(x + w * 0.5 - 5.5, y + 7.5); ctx.lineTo(x + w * 0.5 + 5.5, y + 7.5);
         ctx.lineTo(x + w * 0.5 + 3.5, y + 12.5); ctx.lineTo(x + w * 0.5 - 3.5, y + 12.5);
@@ -704,7 +1016,6 @@
         ctx.moveTo(x + w * 0.5 - 4.5, y + 8.5);
         ctx.quadraticCurveTo(x + w * 0.5 + flick, y - 2, x + w * 0.5 + 4.5, y + 8.5);
         ctx.closePath(); ctx.fill();
-
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
         ctx.moveTo(x + w * 0.5 - 2.4, y + 8.5);
@@ -713,20 +1024,21 @@
         break;
       }
 
+      // --- KOLCE OBRONNE (Poz. 1–5 — Poz. 4–5 zatrute szmaragdowe/ogniste groty!) ---
       case 'spikes': {
         ctx.save();
         if (dir === -1) { ctx.translate(x + w, y); ctx.scale(-1, 1); x = 0; y = 0; }
-        ctx.fillStyle = '#5c3114';
+        ctx.fillStyle = level >= 3 ? '#334155' : '#5c3114';
         ctx.fillRect(x + 1, y + h - 5, w - 2, 5);
-        const pos = [x + 4, x + w * 0.42, x + w * 0.72];
+        const pos = level >= 3 ? [x + 2.5, x + 7.5, x + 12.5, x + 17] : [x + 4, x + w * 0.42, x + w * 0.72];
         for (let i = 0; i < pos.length; i++) {
           const px = pos[i];
-          ctx.strokeStyle = '#92400e';
+          ctx.strokeStyle = level >= 3 ? '#64748b' : '#92400e';
           ctx.lineWidth = 2.6;
-          ctx.beginPath(); ctx.moveTo(px, y + h - 4); ctx.lineTo(px + 6.5, y + 6.5); ctx.stroke();
-          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath(); ctx.moveTo(px, y + h - 4); ctx.lineTo(px + 6.5, y + 6); ctx.stroke();
+          ctx.fillStyle = level >= 5 ? '#fb923c' : (level >= 4 ? '#4ade80' : '#e2e8f0');
           ctx.beginPath();
-          ctx.moveTo(px + 4.5, y + 9); ctx.lineTo(px + 9, y + 4); ctx.lineTo(px + 7.8, y + 10);
+          ctx.moveTo(px + 4.2, y + 9); ctx.lineTo(px + 9.2, y + 3.5); ctx.lineTo(px + 8.0, y + 10);
           ctx.closePath(); ctx.fill();
         }
         ctx.restore();
@@ -735,8 +1047,7 @@
 
       case 'trap_mine_saper': {
         ctx.fillStyle = '#334155';
-        roundedRect(ctx, x + 3, y + h - 7.5, w - 6, 7.5, 3);
-        ctx.fill();
+        roundedRect(ctx, x + 3, y + h - 7.5, w - 6, 7.5, 3); ctx.fill();
         ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.fillStyle = '#1e293b';
         ctx.beginPath(); ctx.arc(x + w * 0.5, y + h - 7.5, 6, Math.PI, 0); ctx.fill(); ctx.stroke();
@@ -747,12 +1058,9 @@
       }
 
       case 'decor_king_statue': {
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(x + 3, y + h - 13, w - 6, 13);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(x + 1.5, y + h - 15, w - 3, 3);
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(x + w * 0.5 - 4.5, y + 12, 9, h - 27);
+        ctx.fillStyle = '#64748b'; ctx.fillRect(x + 3, y + h - 13, w - 6, 13);
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(x + 1.5, y + h - 15, w - 3, 3);
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(x + w * 0.5 - 4.5, y + 12, 9, h - 27);
         ctx.beginPath(); ctx.arc(x + w * 0.5, y + 8.5, 4.2, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fef08a';
         ctx.beginPath();
@@ -764,8 +1072,7 @@
 
       default: {
         ctx.fillStyle = '#475569';
-        roundedRect(ctx, x + 2, y + 2, w - 4, h - 4, 4);
-        ctx.fill();
+        roundedRect(ctx, x + 2, y + 2, w - 4, h - 4, 4); ctx.fill();
         ctx.strokeStyle = '#94a3b8'; ctx.stroke();
         break;
       }
@@ -775,7 +1082,7 @@
   }
 
   // =========================================================================
-  // 4. RYSOWANIE 12 KLAS GRACZA ORAZ 15 KLAS WROGÓW / POJAZDÓW OBLĘŻNICZYCH
+  // 4. RYSOWANIE HD 13 KLAS GRACZA (Z DOWÓDCĄ, SKÓRKAMI I POZ. 1–7) + 15 WROGÓW
   // =========================================================================
   function drawWaterRipples(ctx, cx, surfY, time, phase) {
     const r1 = 10 + Math.sin(time * 4.5 + phase) * 2.5;
@@ -792,135 +1099,283 @@
     ctx.stroke();
   }
 
-  function drawUnitSpriteCore(ctx, role, face, isMoving, isSwimming, time, seedId, level = 1) {
-    let tunic = '#3b82f6';
-    let trim = '#93c5fd';
-    let hat = '#78350f';
-    if (role === 'worker') { tunic = '#0284c7'; trim = '#bae6fd'; hat = '#92400e'; }
-    else if (role === 'farmer') { tunic = '#16a34a'; trim = '#bbf7d0'; hat = '#eab308'; }
-    else if (role === 'miner') { tunic = '#475569'; trim = '#fde047'; hat = '#64748b'; }
-    else if (role === 'knight') { tunic = '#1d4ed8'; trim = '#fbbf24'; hat = '#cbd5e1'; }
-    else if (role === 'archer') { tunic = '#15803d'; trim = '#fde68a'; hat = '#166534'; }
-    else if (role === 'pikeman') { tunic = '#0369a1'; trim = '#e2e8f0'; hat = '#94a3b8'; }
-    else if (role === 'crossbowman') { tunic = '#065f46'; trim = '#fde047'; hat = '#475569'; }
-    else if (role === 'engineer') { tunic = '#0f766e'; trim = '#fb923c'; hat = '#334155'; }
-    else if (role === 'paladin') { tunic = '#e2e8f0'; trim = '#fbbf24'; hat = '#fef08a'; }
-    else if (role === 'cannoneer') { tunic = '#7f1d1d'; trim = '#fbbf24'; hat = '#1e293b'; }
-    else if (role === 'merc_berserker') { tunic = '#b91c1c'; trim = '#fde047'; hat = '#1e293b'; }
-    else if (role === 'merc_crossbow') { tunic = '#7c3aed'; trim = '#fbbf24'; hat = '#334155'; }
+  function resolveUnitPalette(role, skinId) {
+    const pal = {
+      tunic: '#3b82f6', tunicHi: '#60a5fa', trim: '#93c5fd', hat: '#78350f',
+      cape: null, shoulder: '#94a3b8', belt: '#451a03', plume: null, glow: null
+    };
+    if (role === 'worker') { pal.tunic = '#0369a1'; pal.tunicHi = '#0284c7'; pal.trim = '#bae6fd'; pal.hat = '#92400e'; }
+    else if (role === 'farmer') { pal.tunic = '#15803d'; pal.tunicHi = '#22c55e'; pal.trim = '#bbf7d0'; pal.hat = '#eab308'; }
+    else if (role === 'miner') { pal.tunic = '#334155'; pal.tunicHi = '#475569'; pal.trim = '#fde047'; pal.hat = '#64748b'; }
+    else if (role === 'knight') { pal.tunic = '#1d4ed8'; pal.tunicHi = '#3b82f6'; pal.trim = '#fbbf24'; pal.hat = '#cbd5e1'; pal.cape = '#1e3a8a'; }
+    else if (role === 'archer') { pal.tunic = '#166534'; pal.tunicHi = '#16a34a'; pal.trim = '#fde68a'; pal.hat = '#14532d'; pal.cape = '#14532d'; }
+    else if (role === 'pikeman') { pal.tunic = '#0369a1'; pal.tunicHi = '#0ea5e9'; pal.trim = '#e2e8f0'; pal.hat = '#94a3b8'; }
+    else if (role === 'crossbowman') { pal.tunic = '#065f46'; pal.tunicHi = '#10b981'; pal.trim = '#fde047'; pal.hat = '#475569'; pal.cape = '#064e3b'; }
+    else if (role === 'engineer') { pal.tunic = '#0f766e'; pal.tunicHi = '#14b8a6'; pal.trim = '#fb923c'; pal.hat = '#334155'; }
+    else if (role === 'commander') {
+      pal.tunic = '#991b1b'; pal.tunicHi = '#dc2626'; pal.trim = '#fde047'; pal.hat = '#f8fafc';
+      pal.cape = '#7f1d1d'; pal.shoulder = '#fbbf24'; pal.plume = '#fde047'; pal.glow = 'rgba(251, 191, 36, 0.34)';
+    }
+    else if (role === 'paladin') {
+      pal.tunic = '#cbd5e1'; pal.tunicHi = '#f8fafc'; pal.trim = '#fbbf24'; pal.hat = '#f8fafc';
+      pal.cape = '#1d4ed8'; pal.shoulder = '#fde047'; pal.plume = '#fbbf24'; pal.glow = 'rgba(253, 224, 71, 0.36)';
+    }
+    else if (role === 'cannoneer') { pal.tunic = '#7f1d1d'; pal.tunicHi = '#b91c1c'; pal.trim = '#fbbf24'; pal.hat = '#1e293b'; pal.cape = '#450a0a'; }
+    else if (role === 'merc_berserker') { pal.tunic = '#991b1b'; pal.tunicHi = '#dc2626'; pal.trim = '#fde047'; pal.hat = '#1e293b'; pal.cape = '#450a0a'; }
+    else if (role === 'merc_crossbow') { pal.tunic = '#6d28d9'; pal.tunicHi = '#7c3aed'; pal.trim = '#fbbf24'; pal.hat = '#334155'; pal.cape = '#4c1d95'; }
 
-    if (!isSwimming) {
-      const step = isMoving ? Math.sin(time * 12 + seedId) * 3 : 0;
-      ctx.strokeStyle = role === 'paladin' ? '#94a3b8' : '#1e293b';
-      ctx.lineWidth = 2.8;
+    const skin = skinId && skinId !== 'default' ? UNIT_SKIN_MAP.get(skinId) : null;
+    if (skin) {
+      if (skin.tunic) pal.tunic = skin.tunic;
+      if (skin.tunicHi) pal.tunicHi = skin.tunicHi;
+      if (skin.trim) pal.trim = skin.trim;
+      if (skin.hat) pal.hat = skin.hat;
+      if (skin.cape) pal.cape = skin.cape;
+      if (skin.shoulder) pal.shoulder = skin.shoulder;
+      if (skin.belt) pal.belt = skin.belt;
+      if (skin.plume) pal.plume = skin.plume;
+      if (skin.glow) pal.glow = skin.glow;
+    }
+    return pal;
+  }
+
+  function drawUnitSpriteCore(ctx, role, face, isMoving, isSwimming, time, seedId, level = 1, skinId = 'default') {
+    const pal = resolveUnitPalette(role, skinId);
+    const lvl = Math.max(1, Number(level) || 1);
+    const isCommander = role === 'commander';
+    const hasCape = Boolean(pal.cape || lvl >= 3 || isCommander);
+    const capeCol = pal.cape || (lvl >= 5 ? '#991b1b' : '#1e3a8a');
+
+    // Aura pod postacią (Paladyn, Dowódca, Poz. 6-7, wybrane skórki)
+    if (!isSwimming && (pal.glow || lvl >= 6)) {
+      const auraR = isCommander ? 16 : 13.5;
+      const pulse = 1 + Math.sin(time * 4.2 + seedId) * 0.08;
+      ctx.strokeStyle = pal.glow || 'rgba(253, 224, 71, 0.36)';
+      ctx.lineWidth = isCommander ? 2.0 : 1.5;
+      ctx.beginPath(); ctx.arc(0, -15.5, auraR * pulse, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Wysoki powiewający Sztandar Wojenny Dowódcy za plecami!
+    if (isCommander && !isSwimming) {
+      const px = -6 * face;
+      const wave = Math.sin(time * 6.0 + seedId) * 2.5;
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(px, -6); ctx.lineTo(px, -44); ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(px, -45, 2.2, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = pal.tunicHi;
       ctx.beginPath();
-      ctx.moveTo(-2.4, -8); ctx.lineTo(-2.8 - step, 0);
-      ctx.moveTo(2.4, -8);  ctx.lineTo(2.8 + step, 0);
+      ctx.moveTo(px, -43);
+      ctx.lineTo(px - 17 * face, -38.5 + wave * 0.5);
+      ctx.lineTo(px - 13 * face, -33 + wave * 0.35);
+      ctx.lineTo(px - 17 * face, -28 + wave * 0.5);
+      ctx.lineTo(px, -29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
+    }
+
+    // Falująca peleryna (od Poz. 3, skórek i klas elitarnych)
+    if (hasCape && !isSwimming) {
+      const sway = (isMoving ? Math.sin(time * 10 + seedId) * 2.2 : Math.sin(time * 2.6 + seedId) * 0.9);
+      ctx.fillStyle = capeCol;
+      ctx.beginPath();
+      ctx.moveTo(-4 * face, -19);
+      ctx.lineTo(-9.5 * face - sway * face * 0.5, -4);
+      ctx.lineTo(-2 * face, -5.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Nogi i buty HD
+    if (!isSwimming) {
+      const step = isMoving ? Math.sin(time * 12 + seedId) * 3.1 : 0;
+      ctx.strokeStyle = lvl >= 5 || role === 'paladin' ? '#94a3b8' : '#1e293b';
+      ctx.lineWidth = 3.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2.4, -8); ctx.lineTo(-2.9 - step, -1);
+      ctx.moveTo(2.4, -8);  ctx.lineTo(2.9 + step, -1);
       ctx.stroke();
+      // Buty
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.3 - step, -2.2, 3.2, 2.2);
+      ctx.fillRect(1.2 + step, -2.2, 3.2, 2.2);
     }
 
-    if (role === 'paladin' && !isSwimming) {
-      ctx.strokeStyle = 'rgba(253, 224, 71, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(0, -16, 13.5, 0, Math.PI * 2); ctx.stroke();
-    }
-
-    ctx.fillStyle = tunic;
-    roundedRect(ctx, -6, -19.5, 12, 12.5, 3);
+    // Tułów z gradientem 3D HD
+    const bodyG = ctx.createLinearGradient(-6, -20, 6, -7);
+    bodyG.addColorStop(0, pal.tunicHi);
+    bodyG.addColorStop(1, pal.tunic);
+    ctx.fillStyle = bodyG;
+    roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.fill();
-    ctx.strokeStyle = level >= 3 ? '#fef08a' : trim;
-    ctx.lineWidth = level >= 3 || role === 'paladin' ? 1.6 : 1.2;
+
+    // Pancerz piersiowy (od Poz. 4)
+    if (lvl >= 4 || role === 'knight' || role === 'paladin' || isCommander) {
+      ctx.fillStyle = lvl >= 6 ? 'rgba(254, 240, 138, 0.25)' : 'rgba(226, 232, 240, 0.18)';
+      roundedRect(ctx, -4.6, -18.8, 9.2, 7.2, 2); ctx.fill();
+    }
+
+    // Pas z klamrą
+    ctx.fillStyle = pal.belt;
+    ctx.fillRect(-6.2, -11.5, 12.4, 2.3);
+    ctx.fillStyle = lvl >= 3 ? '#fde047' : '#cbd5e1';
+    ctx.fillRect(-1.5, -11.6, 3.0, 2.5);
+
+    ctx.strokeStyle = lvl >= 5 ? '#fef08a' : (lvl >= 3 ? '#fbbf24' : pal.trim);
+    ctx.lineWidth = lvl >= 4 || role === 'paladin' || isCommander ? 1.5 : 1.15;
+    roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.stroke();
 
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath(); ctx.arc(0, -24.5, 5.2, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(face > 0 ? 1.5 : -3.4, -25.5, 1.7, 1.7);
-
-    ctx.fillStyle = hat;
-    if (role === 'farmer') {
-      ctx.fillRect(-8.5, -28.8, 17, 2.4);
-      ctx.fillRect(-4.5, -32.2, 9, 3.8);
-    } else if (role === 'pikeman') {
-      ctx.beginPath(); ctx.arc(0, -25.5, 5.5, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-8, -26.5, 16, 2);
-    } else if (role === 'engineer') {
-      ctx.beginPath(); ctx.arc(0, -25.5, 5.8, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#fb923c'; ctx.fillRect(-4.5, -28.5, 9, 2.5);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fillRect(-3.5, -28.2, 2.8, 1.8);
-      ctx.fillRect(0.8, -28.2, 2.8, 1.8);
-    } else if (role === 'paladin') {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath(); ctx.arc(0, -25.5, 6.0, Math.PI, 0); ctx.fill();
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath(); ctx.moveTo(0, -31.5); ctx.lineTo(-4 * face, -35.5); ctx.lineTo(3 * face, -32); ctx.closePath(); ctx.fill();
-    } else if (role === 'cannoneer') {
-      ctx.fillRect(-7.5, -28.8, 15, 2.5);
-      ctx.fillRect(-5, -33.5, 10, 5);
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(-2, -30.5, 4, 2);
-    } else if (role === 'knight' || role === 'merc_berserker' || role === 'miner' || role === 'crossbowman') {
-      ctx.beginPath(); ctx.arc(0, -25.5, 5.8, Math.PI, 0); ctx.fill();
-      if (role === 'miner') {
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(face > 0 ? 2.5 : -5.5, -29.2, 3, 2.8);
-      }
-    } else {
-      ctx.beginPath(); ctx.arc(0, -26, 5.5, Math.PI, 0); ctx.fill();
+    // Naramienniki (od Poz. 3 lub dla elity/skórek)
+    if (lvl >= 3 || role === 'knight' || role === 'paladin' || isCommander || (skinId && skinId !== 'default')) {
+      ctx.fillStyle = lvl >= 6 ? '#fde047' : pal.shoulder;
+      ctx.beginPath();
+      ctx.arc(-6.2, -17.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(6.2, -17.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)'; ctx.lineWidth = 0.7; ctx.stroke();
     }
 
+    // Głowa HD z subtelnym cieniowaniem twarzy
+    const headG = ctx.createRadialGradient(-1.5 * face, -26.5, 1, 0, -25, 5.8);
+    headG.addColorStop(0, '#fef3c7');
+    headG.addColorStop(1, '#f5d08a');
+    ctx.fillStyle = headG;
+    ctx.beginPath(); ctx.arc(0, -25, 5.4, 0, Math.PI * 2); ctx.fill();
+
+    // Oko i lekka brew
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(face > 0 ? 1.6 : -3.4, -25.8, 1.8, 1.8);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(face > 0 ? 1.2 : -3.8, -27.0, 2.6, 0.8);
+
+    // Nakrycie głowy / hełm HD (z ewolucją poziomów!)
+    ctx.fillStyle = pal.hat;
+    if (role === 'farmer') {
+      ctx.fillRect(-8.8, -29.2, 17.6, 2.4);
+      ctx.fillRect(-4.6, -32.6, 9.2, 3.8);
+      ctx.fillStyle = pal.trim; ctx.fillRect(-4.6, -30.0, 9.2, 1.1);
+    } else if (role === 'pikeman') {
+      ctx.beginPath(); ctx.arc(0, -26, 5.7, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = lvl >= 5 ? '#fde047' : '#cbd5e1';
+      ctx.fillRect(-8.4, -27, 16.8, 2.2);
+    } else if (role === 'engineer') {
+      ctx.beginPath(); ctx.arc(0, -26, 5.9, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fb923c'; ctx.fillRect(-4.6, -29, 9.2, 2.6);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(-3.6, -28.7, 2.8, 1.9);
+      ctx.fillRect(0.8, -28.7, 2.8, 1.9);
+    } else if (role === 'paladin' || isCommander) {
+      ctx.beginPath(); ctx.arc(0, -26, 6.2, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-6.0, -27.2, 12.0, 1.8); // złota opaska/korona
+      if (isCommander) {
+        // Mała królewska korona dowódcy
+        ctx.beginPath();
+        ctx.moveTo(-4, -31.5); ctx.lineTo(-3, -35); ctx.lineTo(0, -32.8); ctx.lineTo(3, -35); ctx.lineTo(4, -31.5);
+        ctx.closePath(); ctx.fill();
+      }
+      const pl = pal.plume || '#fbbf24';
+      ctx.fillStyle = pl;
+      ctx.beginPath();
+      ctx.moveTo(0, -32); ctx.lineTo(-5 * face, -36.5); ctx.lineTo(3.5 * face, -32.5);
+      ctx.closePath(); ctx.fill();
+    } else if (role === 'cannoneer') {
+      ctx.fillRect(-7.8, -29.2, 15.6, 2.6);
+      ctx.fillRect(-5.2, -34, 10.4, 5.2);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(-2.2, -31, 4.4, 2.2);
+    } else {
+      ctx.beginPath(); ctx.arc(0, -26, 5.9, Math.PI, 0); ctx.fill();
+      // Refleks metalu na hełmie
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath(); ctx.arc(-1.8, -29.2, 1.7, 0, Math.PI * 2); ctx.fill();
+      if (role === 'miner') {
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(face > 0 ? 2.5 : -5.5, -29.6, 3.2, 2.8);
+      }
+      // Pióropusz mistrzowski na Poz. 5+ lub ze skórki!
+      if (lvl >= 5 || pal.plume) {
+        ctx.fillStyle = pal.plume || (lvl >= 7 ? '#fef08a' : '#f87171');
+        ctx.beginPath();
+        ctx.moveTo(0, -31.5); ctx.lineTo(-4.5 * face, -35.8); ctx.lineTo(2.8 * face, -32);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+
+    // Królewski błysk na Poz. 7
+    if (lvl >= 7) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.arc(0, -35.5, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Broń / narzędzie HD w dłoni
     ctx.save();
     ctx.scale(face, 1);
+    const bladeCol = lvl >= 6 ? '#fef08a' : (lvl >= 4 ? '#f8fafc' : '#e2e8f0');
+
     if (isSwimming) {
       const strokeAng = Math.sin(time * 9 + seedId) * 4;
       ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(4, -17); ctx.lineTo(10 + strokeAng, -16); ctx.stroke();
+    } else if (isCommander) {
+      // Długi złocony miecz oficerski uniesiony w natarciu
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(5, -13); ctx.lineTo(16, -25); ctx.stroke();
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(3.5, -15.5, 5.2, 2.4);
+      // Złocona tarcza z herbem
+      ctx.fillStyle = pal.tunicHi; roundedRect(ctx, 2.5, -17.5, 6.2, 10.5, 2.2); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.4; ctx.stroke();
     } else if (role === 'knight' || role === 'merc_berserker') {
-      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = role === 'merc_berserker' ? 2.8 : 2.2;
-      ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(13.5, -22); ctx.stroke();
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(4.5, -16, 3.8, 5.8);
-    } else if (role === 'paladin') {
-      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.6;
+      ctx.strokeStyle = bladeCol; ctx.lineWidth = role === 'merc_berserker' ? 3.0 : 2.4;
       ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(14.5, -23); ctx.stroke();
-      ctx.fillStyle = '#f8fafc'; roundedRect(ctx, 3, -18, 6, 11, 2); ctx.fill();
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(4.5, -16, 4.2, 6.0);
+    } else if (role === 'paladin') {
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(15, -23.5); ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; roundedRect(ctx, 3, -18.5, 6.4, 11.5, 2); ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
     } else if (role === 'pikeman') {
-      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.moveTo(-2, -10); ctx.lineTo(18, -22); ctx.stroke();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath(); ctx.moveTo(15, -20); ctx.lineTo(22, -24.5); ctx.lineTo(17.5, -18.5); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.1;
+      ctx.beginPath(); ctx.moveTo(-2, -10); ctx.lineTo(18.5, -22.5); ctx.stroke();
+      ctx.fillStyle = bladeCol;
+      ctx.beginPath(); ctx.moveTo(15, -20); ctx.lineTo(22.5, -25); ctx.lineTo(17.8, -18.5); ctx.closePath(); ctx.fill();
     } else if (role === 'engineer') {
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(9.5, -14.5, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(10.5, -18.5, 2.0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-5, -12); ctx.lineTo(-9, -19); ctx.stroke();
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(9.5, -14.5, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(10.5, -18.8, 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.1;
+      ctx.beginPath(); ctx.moveTo(-5, -12); ctx.lineTo(-9, -19.5); ctx.stroke();
     } else if (role === 'archer') {
-      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(6.5, -14, 6.5, -Math.PI * 0.42, Math.PI * 0.42); ctx.stroke();
+      ctx.strokeStyle = lvl >= 4 ? '#fbbf24' : '#d97706'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.arc(6.5, -14.5, 6.8, -Math.PI * 0.44, Math.PI * 0.44); ctx.stroke();
+      ctx.strokeStyle = 'rgba(226,232,240,0.65)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(7.5, -21); ctx.lineTo(7.5, -8); ctx.stroke();
     } else if (role === 'crossbowman' || role === 'merc_crossbow') {
-      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(3, -14); ctx.lineTo(13, -14); ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(10, -19); ctx.lineTo(12.5, -14); ctx.lineTo(10, -9); ctx.stroke();
+      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(3, -14); ctx.lineTo(13.5, -14); ctx.stroke();
+      ctx.strokeStyle = bladeCol; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(10, -19.5); ctx.lineTo(13, -14); ctx.lineTo(10, -8.5); ctx.stroke();
     } else if (role === 'cannoneer') {
-      ctx.fillStyle = '#334155'; ctx.fillRect(3, -16.5, 13, 5);
-      ctx.fillStyle = '#94a3b8'; ctx.fillRect(14, -17.2, 2.5, 6.4);
-      ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(4, -17.5, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#334155'; ctx.fillRect(3, -16.8, 13.5, 5.4);
+      ctx.fillStyle = lvl >= 5 ? '#fde047' : '#94a3b8'; ctx.fillRect(14.5, -17.5, 2.8, 6.8);
+      ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(4, -18, 2.1, 0, Math.PI * 2); ctx.fill();
     } else if (role === 'farmer') {
-      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1.9;
+      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.0;
       ctx.beginPath(); ctx.moveTo(5, -10); ctx.lineTo(12.5, -19.5); ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.arc(11.5, -18.5, 4.2, -Math.PI * 0.85, Math.PI * 0.15); ctx.stroke();
+      ctx.strokeStyle = bladeCol; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(11.5, -18.5, 4.4, -Math.PI * 0.85, Math.PI * 0.15); ctx.stroke();
     } else if (role === 'miner') {
-      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1.9;
-      ctx.beginPath(); ctx.moveTo(5.5, -11); ctx.lineTo(12, -18.5); ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(9.5, -20.5); ctx.lineTo(15.5, -15.5); ctx.stroke();
+      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(5.5, -11); ctx.lineTo(12.5, -18.5); ctx.stroke();
+      ctx.strokeStyle = bladeCol; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(9.5, -20.8); ctx.lineTo(16, -15.5); ctx.stroke();
     } else if (role === 'worker') {
-      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1.9;
+      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.0;
       ctx.beginPath(); ctx.moveTo(5.5, -11); ctx.lineTo(12, -18); ctx.stroke();
-      ctx.fillStyle = '#94a3b8'; ctx.fillRect(10, -20, 5, 3.6);
+      ctx.fillStyle = bladeCol; ctx.fillRect(10, -20.5, 5.4, 3.8);
     }
     ctx.restore();
   }
@@ -937,25 +1392,36 @@
       : (u.falling ? 0 : (isMoving ? Math.abs(Math.sin(time * 11 + u.id)) * 2.2 : Math.sin(time * 2.5 + u.id) * 0.5));
     const face = u.facing === -1 ? -1 : 1;
 
+    // Subtelny zasięg Aury Dowodzenia pod Dowódcą
+    if (u.role === 'commander' && !isSwimming) {
+      ctx.save();
+      const rad = (6.5 + ((u.level || 1) - 1) * 0.5) * ts;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(cx, baseY - 10, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(cx, baseY - bob);
 
     if (isSelected) {
       ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(0, -14, 14, 18, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -14, 14.5, 19, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
     if (!isSwimming && !u.falling) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-      ctx.beginPath(); ctx.ellipse(0, bob, 7.5, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath(); ctx.ellipse(0, bob, 8.0, 3.0, 0, 0, Math.PI * 2); ctx.fill();
     }
 
     if (isSwimming) {
       ctx.save();
-      ctx.beginPath(); ctx.rect(-24, -46, 48, 30 + bob); ctx.clip();
+      ctx.beginPath(); ctx.rect(-26, -50, 52, 34 + bob); ctx.clip();
     }
 
-    drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1);
+    drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1, u.skinId || 'default');
 
     if (isSwimming) ctx.restore();
     ctx.restore();
@@ -964,15 +1430,15 @@
 
     const barBaseY = isSwimming ? waterSurfY : baseY - 14;
     if ((u.level || 1) > 1) {
-      ctx.fillStyle = '#fde047';
-      const cnt = Math.min(4, (u.level || 1) - 1);
-      for (let k = 0; k < cnt; k++) ctx.fillRect(cx - (cnt * 4.5) * 0.5 + k * 4.5, barBaseY - 21, 3, 3);
+      ctx.fillStyle = (u.level || 1) >= 6 ? '#38bdf8' : '#fde047';
+      const cnt = Math.min(6, (u.level || 1) - 1);
+      for (let k = 0; k < cnt; k++) ctx.fillRect(cx - (cnt * 4.0) * 0.5 + k * 4.0, barBaseY - 22, 2.8, 2.8);
     }
     if (u.hp < u.maxHp) {
-      drawHpBar(ctx, cx - 11, barBaseY - 26, 22, 4, u.hp / Math.max(1, u.maxHp), '#22c55e');
+      drawHpBar(ctx, cx - 11, barBaseY - 27, 22, 4, u.hp / Math.max(1, u.maxHp), '#22c55e');
     }
     if (u.contractSec > 0 && u.contractMax > 0) {
-      drawHpBar(ctx, cx - 11, barBaseY - 31.5, 22, 3.5, u.contractSec / u.contractMax, '#f43f5e');
+      drawHpBar(ctx, cx - 11, barBaseY - 32.5, 22, 3.5, u.contractSec / u.contractMax, '#f43f5e');
     }
   }
 
@@ -1103,6 +1569,10 @@
     ctx.fill();
     ctx.strokeStyle = rimCol; ctx.lineWidth = isJugg ? 1.7 : 1.3; ctx.stroke();
 
+    // Pas wroga
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(isJugg ? -7.8 : -6.2, -11.5, isJugg ? 15.6 : 12.4, 2);
+
     ctx.fillStyle = isJugg ? '#1e293b' : '#fca5a5';
     ctx.beginPath(); ctx.arc(0, -24.5, 5.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = kind === 'war_shaman' ? '#4ade80' : '#dc2626';
@@ -1207,6 +1677,13 @@
 
     drawEnemySpriteCore(ctx, e.kind, isSwimming, time, e.id, e.fireAnim || 0);
 
+    // Zielona obwódka spowolnienia po zatrutych kolcach Poz. 4+
+    if ((e.slowTimer || 0) > 0 && !isSwimming) {
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, -2, 10, 3.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
     if (isSwimming) ctx.restore();
     ctx.restore();
 
@@ -1227,44 +1704,50 @@
   }
 
   // =========================================================================
-  // 5. GENERATORY MINIATUREK I PORTRETÓW DO HUD I INSPEKTORA
+  // 5. GENERATORY MINIATUREK I PORTRETÓW HD (DPR 3, ZE SKÓRKAMI I POZIOMAMI!)
   // =========================================================================
   const thumbCache = new Map();
 
-  function getStructureThumbnail(defId, wTiles = 1, hTiles = 1, dir = 1) {
-    const key = `st_${defId}_${wTiles}x${hTiles}_${dir}`;
+  function getStructureThumbnail(defId, wTiles = 1, hTiles = 1, dir = 1, level = 1) {
+    const key = `st_${defId}_${wTiles}x${hTiles}_${dir}_L${level}`;
     if (thumbCache.has(key)) return thumbCache.get(key);
-    const size = 44;
+    const size = 48;
     const off = makeOffscreen(size, size, (g) => {
       if (defId === 'bridge_wood' || defId === 'enemy_bridge') {
-        drawStructure(g, defId, 5, 19, 34, 20, { dir, time: 0.4 });
+        drawStructure(g, defId, 5, 20, 38, 22, { dir, level, time: 0.4 });
         return;
       }
       const aspect = wTiles / hTiles;
-      let dw = 32;
-      let dh = 32;
-      if (aspect > 1) dh = Math.round(32 / aspect);
-      else if (aspect < 1) dw = Math.round(32 * aspect);
+      let dw = 34;
+      let dh = 34;
+      if (aspect > 1) dh = Math.round(34 / aspect);
+      else if (aspect < 1) dw = Math.round(34 * aspect);
       const dx = Math.round((size - dw) * 0.5);
       const dy = Math.round(size - dh - 4);
-      drawStructure(g, defId, dx, dy, dw, dh, { dir, time: 0.4 });
-    });
+      drawStructure(g, defId, dx, dy, dw, dh, { dir, level, time: 0.4 });
+    }, 3);
     const url = off.canvas.toDataURL('image/png');
     thumbCache.set(key, url);
     return url;
   }
 
-  function getUnitPortrait(role, level = 1) {
-    const key = `u_${role}_${level >= 3 ? 3 : 1}`;
+  function getUnitPortrait(role, level = 1, skinId = 'default') {
+    const cleanSkin = skinId || 'default';
+    const key = `u_${role}_L${level}_${cleanSkin}`;
     if (thumbCache.has(key)) return thumbCache.get(key);
-    const size = 52;
+    const size = 56;
     const off = makeOffscreen(size, size, (g) => {
       g.save();
-      g.translate(size * 0.46, size - 7);
-      g.scale(1.14, 1.14);
-      drawUnitSpriteCore(g, role, 1, false, false, 0.2, 1, level);
+      if (role === 'commander') {
+        g.translate(size * 0.54, size - 6);
+        g.scale(0.98, 0.98);
+      } else {
+        g.translate(size * 0.46, size - 7);
+        g.scale(1.16, 1.16);
+      }
+      drawUnitSpriteCore(g, role, 1, false, false, 0.25, 1, level, cleanSkin);
       g.restore();
-    });
+    }, 3);
     const url = off.canvas.toDataURL('image/png');
     thumbCache.set(key, url);
     return url;
@@ -1289,7 +1772,7 @@
       }
       drawEnemySpriteCore(g, kind, false, 0.2, 1, 0);
       g.restore();
-    });
+    }, 3);
     const url = off.canvas.toDataURL('image/png');
     thumbCache.set(key, url);
     return url;
@@ -1521,15 +2004,21 @@
         drawHpBar(ctx, bx + 2, by - 7, bw - 4, 4.5, r, st.defId === 'enemy_bridge' ? '#f87171' : (r > 0.5 ? '#22c55e' : (r > 0.25 ? '#eab308' : '#ef4444')));
       }
 
-      if (st.defId === 'torch_post' || (st.defId === 'mine_shaft' && st.y % 4 === 0) || st.defId === 'house_cottage') {
+      if (
+        st.defId === 'torch_post' ||
+        (st.defId === 'mine_shaft' && st.y % 4 === 0) ||
+        st.defId === 'house_cottage' ||
+        (st.defId === 'tower_archer' && (st.level || 1) >= 5) ||
+        (st.defId === 'bridge_wood' && (st.level || 1) >= 4)
+      ) {
         activeLights.push({
           x: bx + bw * 0.5,
-          y: by + bh * 0.4,
-          radius: (st.defId === 'torch_post' ? 7.0 : 4.2) * ts,
+          y: by + bh * 0.35,
+          radius: (st.defId === 'torch_post' || st.defId === 'tower_archer' ? 7.0 : 4.2) * ts,
           color: st.defId === 'mine_shaft' ? '#fde047' : '#fb923c',
           intensity: st.defId === 'mine_shaft' ? 0.62 : 0.96,
-          flickerAmp: st.defId === 'torch_post' ? 0.1 : 0.04,
-          additive: st.defId === 'torch_post' ? 0.35 : 0.08
+          flickerAmp: st.defId === 'torch_post' ? 0.1 : 0.05,
+          additive: st.defId === 'torch_post' || st.defId === 'tower_archer' ? 0.32 : 0.08
         });
       }
     });
@@ -1575,6 +2064,15 @@
         ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fef08a';
         ctx.beginPath(); ctx.arc(px - 1, py - 1, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'fire_arrow') {
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.save();
+        ctx.translate(px, py); ctx.rotate(ang);
+        ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(6, 0); ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(5, 0, 2.8, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       } else {
         const ang = Math.atan2(p.vy, p.vx);
@@ -1638,6 +2136,7 @@
 
         drawStructure(ctx, def.id, bx, by, bw, bh, {
           dir: session.buildDir,
+          level: 1,
           time,
           isGhost: true,
           ghostAlpha: canPlace ? 0.80 : 0.45
@@ -1648,13 +2147,15 @@
         ctx.lineWidth = 1.8;
         ctx.fillRect(bx, by, bw, bh);
         ctx.strokeRect(bx, by, bw, bh);
-      } else if (session.tool === 'dig' && pointer.digDragging) {
+      } else if (session.tool === 'dig' && (pointer.digDragging || pointer.undigDragging)) {
         const x1 = Math.min(pointer.digStartX, Math.floor(pointer.worldX));
         const x2 = Math.max(pointer.digStartX, Math.floor(pointer.worldX));
         const y1 = Math.min(pointer.digStartY, Math.floor(pointer.worldY));
         const y2 = Math.max(pointer.digStartY, Math.floor(pointer.worldY));
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
-        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8;
+        const isUndig = Boolean(pointer.undigDragging);
+        ctx.fillStyle = isUndig ? 'rgba(239, 68, 68, 0.26)' : 'rgba(251, 191, 36, 0.24)';
+        ctx.strokeStyle = isUndig ? '#f87171' : '#fbbf24';
+        ctx.lineWidth = 1.8;
         ctx.fillRect(x1 * ts, y1 * ts, (x2 - x1 + 1) * ts, (y2 - y1 + 1) * ts);
         ctx.strokeRect(x1 * ts, y1 * ts, (x2 - x1 + 1) * ts, (y2 - y1 + 1) * ts);
       }
@@ -1675,6 +2176,8 @@
     TILE_SIZE,
     TILES,
     FOG,
+    UNIT_SKINS,
+    UNIT_SKIN_MAP,
     renderIconSvg,
     drawStructure,
     getStructureThumbnail,
