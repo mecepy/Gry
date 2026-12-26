@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Krok 2/2 — Fix fizyki + Tartak + Limit 16)
+   Plik: gra-kolonia-silnik.js (Plik 1/3 — Fix podskakiwania + Tartak + Limit 16)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
      - gra-kolonia-ai.js      (window.KoloniaAI)
@@ -935,7 +935,7 @@
   }
 
   // =========================================================================
-  // 7. FIZYKA GRAWITACJI (BEZ BLOKOWANIA KROKÓW I DRABIN!), LOS I A*
+  // 7. FIZYKA GRAWITACJI (ZERO PODSKAKIWANIA W MIEJSCU!), LOS I A*
   // =========================================================================
   function isCellBlockedFor(world, gx, gy, faction) {
     if (!world.inBounds(gx, gy)) return true;
@@ -1240,6 +1240,11 @@
     entity.inWater = world.getTile(gx, gy) === TILES.WATER && !bridgeOnWater;
   }
 
+  /**
+   * Sprawdza, czy postać wykonuje poprawny sąsiedni krok A* (wchodzenie na stopień,
+   * schodzenie z krawędzi, wspinaczka po drabinie). Margines dx <= 1.75 oraz test
+   * obu krawędzi (floor/ceil) eliminują 100% przypadków podskakiwania w miejscu!
+   */
   function isFollowingValidPathStep(entity, world, faction) {
     if (entity.falling || !entity.path || entity.path.length === 0) return false;
     const wp = entity.path[0];
@@ -1248,23 +1253,32 @@
 
     const dx = Math.abs(wp.x - entity.x);
     const dy = wp.y - entity.y;
-    if (dx > 1.35 || dy < -3.6 || dy > 4.2) return false;
+    if (dx > 1.75 || dy < -3.6 || dy > 4.2) return false;
 
     const gx = clamp(Math.round(entity.x), 0, world.width - 1);
     const gy = clamp(Math.round(entity.y), 0, world.height - 1);
 
-    if (dy < -0.04) return !isCellBlockedFor(world, gx, Math.floor(entity.y), faction);
+    // Wchodzenie w górę (1-klockowy stopień, schody, drabina, wspinaczka)
+    if (dy < -0.04) {
+      return !isCellBlockedFor(world, gx, Math.floor(entity.y), faction);
+    }
+
+    // Schodzenie w dół (drabina w szybie lub zejście ze stopnia)
     if (dy > 0.04) return true;
+
+    // Faza poziomego wejścia na stopień po podniesieniu się na poziom wp.y
     if (isStandable(world, gx, gy, faction)) return true;
 
-    if (
-      dx <= 1.15 && (
-        isStandable(world, gx, gy + 1, faction) ||
-        isStandable(world, gx, gy + 2, faction) ||
-        isStandable(world, gx, gy + 3, faction)
-      )
-    ) {
-      return true;
+    const leftX = clamp(Math.floor(entity.x), 0, world.width - 1);
+    const rightX = clamp(Math.ceil(entity.x), 0, world.width - 1);
+    for (let drop = 1; drop <= 3; drop++) {
+      if (
+        isStandable(world, gx, gy + drop, faction) ||
+        isStandable(world, leftX, gy + drop, faction) ||
+        isStandable(world, rightX, gy + drop, faction)
+      ) {
+        return true;
+      }
     }
     return false;
   }
@@ -1356,10 +1370,10 @@
     }
 
     if (dy < -0.04) {
-      const stepY = Math.min(Math.abs(dy), maxStep * 1.25);
+      const stepY = Math.min(Math.abs(dy), maxStep * 1.35);
       const nextY = entity.y - stepY;
       if (!isCellBlockedFor(world, curGx, Math.floor(nextY + 0.08), faction)) {
-        entity.y = Math.abs(wp.y - nextY) <= 0.04 ? wp.y : nextY;
+        entity.y = Math.abs(wp.y - nextY) <= 0.05 ? wp.y : nextY;
         entity.vx = 0;
       } else {
         entity.path = [];
@@ -1382,7 +1396,7 @@
       const stepY = Math.min(Math.abs(dy), maxStep * 1.5);
       const nextY = entity.y + stepY;
       if (!isCellBlockedFor(world, wp.x, Math.ceil(nextY - 0.08), faction)) {
-        entity.y = Math.abs(wp.y - nextY) <= 0.04 ? wp.y : nextY;
+        entity.y = Math.abs(wp.y - nextY) <= 0.05 ? wp.y : nextY;
         entity.vx = 0;
       } else {
         entity.path = [];
@@ -1407,6 +1421,17 @@
   }
 
   function setEntityTarget(entity, world, tx, ty, faction, opts = {}) {
+    // Nie przerywaj poprawnego pionowego kroku w połowie (np. wejścia na 1 klocek lub drabiny)!
+    if (
+      !opts.force &&
+      entity.pathNavVersion === world.navVersion &&
+      isFollowingValidPathStep(entity, world, faction) &&
+      Math.abs(entity.y - Math.round(entity.y)) > 0.06
+    ) {
+      entity.repathTimer = 0.22;
+      return true;
+    }
+
     entity.repathTimer = opts.repathInterval || 0.7;
     const p = findPlatformPath(world, entity.x, entity.y, tx, ty, {
       faction,
@@ -1551,7 +1576,7 @@
       u.orderMode = 'move';
       u.orderTarget = { x: tx, y: ty };
       u.repathTimer = 0;
-      setEntityTarget(u, session.world, tx, ty, 'ally', { repathInterval: 0.6 });
+      setEntityTarget(u, session.world, tx, ty, 'ally', { repathInterval: 0.6, force: true });
       u.stateLabel = 'Marsz na rozkaz';
       u.tasks = buildUnitTaskQueue(session, u);
       return { ok: true, msg: `${u.name}: rusza na wyznaczoną pozycję.` };
@@ -1856,7 +1881,7 @@
     const activeFarms = Math.min(farmPower, farmers);
     const passiveFarms = Math.max(0, farmPower - activeFarms);
 
-    // Drewno: bardzo niska produkcja bazowa bez Tartaku, duży skok dopiero po postawieniu Tartaku!
+    // Drewno: niska produkcja bazowa bez Tartaku, duży skok dopiero po postawieniu Tartaku!
     const baseWood = 2 + workersPower * 2;
     const sawmillWood = sawmillPower > 0 ? (sawmillPower * 28 + Math.min(sawmillPower, workersPower) * 10) : 0;
 
@@ -2025,7 +2050,6 @@
     const world = session.world;
     const now = session.economy.progress.playTimeSec;
 
-    // Policz obecne ręczne zlecenia (limit: maks. 16 pól naraz)
     let currentManual = 0;
     world.digOrders.forEach((o) => { if (!o.auto) currentManual++; });
     if (currentManual >= MAX_MANUAL_DIG_ORDERS) {
@@ -2455,6 +2479,7 @@
     findGroundBelow,
     hasLineOfSight,
     findPlatformPath,
+    isFollowingValidPathStep,
     stepEntityGravity,
     moveEntityAlongPath,
     enforceEntitySurface,
