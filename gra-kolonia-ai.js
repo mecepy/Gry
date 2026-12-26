@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Zaawansowany Silnik AI i Walki
-   Plik: gra-kolonia-ai.js (Plik 2/3 — Fix spawnu/A* + Warstwowe kopanie)
+   Plik: gra-kolonia-ai.js (Etap 3/4 — Dowódca + Mechaniki Poz. 5/7 + Krytyki)
    Wymaga: window.KoloniaSilnik (gra-kolonia-silnik.js)
    Eksport globalny: window.KoloniaAI
    ========================================================================== */
@@ -87,7 +87,6 @@
       if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) world.digOrders.delete(key);
     });
 
-    // Ręczne zlecenia gracza mają absolutny priorytet
     let manualCount = 0;
     let activeAutoCount = 0;
     world.digOrders.forEach((o) => {
@@ -119,7 +118,6 @@
       return false;
     };
 
-    // 1. Brak szybu -> wkop się pionowo na głęboką 1. warstwę (depth = 6)
     if (mainShaftX === null) {
       let shaftX = 21;
       for (let cand = 20; cand <= 26; cand++) {
@@ -142,7 +140,6 @@
       if (added > 0) return added;
     }
 
-    // Jeśli najgłębsza warstwa ma już >= 10 kratek szerokości, otwórz szybem kolejną warstwę 2 kratki niżej
     let deepestLayerWidth = 0;
     const deepestLayerY = baseSurfY + Math.floor(shaftDepth / 2) * 2;
     if (deepestLayerY >= baseSurfY + 6 && deepestLayerY <= deepestShaftY) {
@@ -156,7 +153,6 @@
       if (added > 0) return added;
     }
 
-    // 2. Korytarze w bok na warstwach parzystych (depth = 6, 8, 10, 12...) -> zawsze 1 kratka pełnej podłogi między warstwami
     let bestTarget = null;
     let bestScore = -1e9;
     const minX = 14;
@@ -204,7 +200,6 @@
       return added;
     }
 
-    // 3. Gdy obecne warstwy wyczerpane -> pogłęb szyb o 2 kratki po kolejną warstwę
     if (deepestShaftY + 2 < world.height - 3) {
       addAuto(mainShaftX, deepestShaftY + 1);
       addAuto(mainShaftX, deepestShaftY + 2);
@@ -264,7 +259,6 @@
     return null;
   }
 
-  // Failsafe dla ręcznych wykopów: zlicza czas bezczynności tylko gdy żaden górnik/robotnik nie kopie aktywnie kolejki ręcznej
   function tickManualDigFailsafe(session, dt, callbacks) {
     const sil = S();
     const world = session.world;
@@ -392,6 +386,10 @@
       : (u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy'));
     tasks.push({ label: activeLabel, status: 'active' });
 
+    if ((u.buffTimer || 0) > 0 && u.role !== 'commander') {
+      tasks.push({ label: 'Pod wpływem Aury Dowódcy (+atak, +pancerz, +ruch)', status: 'queued' });
+    }
+
     if (u.orderMode === 'move') {
       tasks.push({ label: 'Po dotarciu: obrona wyznaczonego punktu', status: 'queued' });
       return tasks;
@@ -424,6 +422,12 @@
     } else if (u.role === 'farmer') {
       tasks.push({ label: 'Zbiory zboża na farmach (+2x żywność)', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski sierpem', status: 'standby' });
+    } else if (u.role === 'commander') {
+      const lvl = u.level || 1;
+      const rad = (6.5 + (lvl - 1) * 0.5).toFixed(1);
+      tasks.push({ label: `Aura Dowodzenia (${rad} pól): +${22 + (lvl - 1) * 3}% ataku i +${2 + Math.floor((lvl - 1) / 2)} pancerza`, status: 'queued' });
+      tasks.push({ label: isWave ? 'Okrzyk Bojowy (leczenie morale co 7.5s)' : 'Przewodzi garnizonowi przy bramie', status: 'queued' });
+      tasks.push({ label: 'Odwrót po leczenie <28% HP (powrót >68% HP)', status: 'standby' });
     } else if (u.role === 'engineer') {
       tasks.push({ label: isWave ? 'Granaty prochowe (+60% w maszyny)' : 'Szybka naprawa murów i mostów (2.2x)', status: 'queued' });
       tasks.push({ label: 'Taktyczny odwrót <28% HP', status: 'standby' });
@@ -442,7 +446,7 @@
   }
 
   // =========================================================================
-  // 5. POMOCNICY WALKI
+  // 5. POMOCNICY WALKI (KRYTYKI POZ. 4–7, AURA DOWÓDCY, THORNS MURÓW)
   // =========================================================================
   function damageUnit(session, unit, rawDmg, callbacks, opts = {}) {
     const sil = S();
@@ -451,7 +455,7 @@
     const effArmor = opts.armorPierce ? st.armor * 0.4 : st.armor;
     const finalDmg = Math.max(2, Math.round(rawDmg - effArmor * 0.6));
     unit.hp -= finalDmg;
-    if (callbacks.onHit) callbacks.onHit(unit.x, unit.y, finalDmg, '#f87171');
+    if (callbacks.onHit) callbacks.onHit(unit.x, unit.y, finalDmg, '#f87171', false);
     if (unit.hp <= 0 && session.defense.phase === 'active') session.defense.waveAlliesLost += 1;
   }
 
@@ -474,13 +478,18 @@
     if (!enemy || enemy.hp <= 0) return;
     const isArrow = Boolean(opts.isArrow);
     const armorPierce = Boolean(opts.armorPierce);
+    const isCrit = Boolean(opts.isCrit);
 
-    let dmg = rawDmg;
+    let dmg = rawDmg * (isCrit ? 1.65 : 1.0);
     if (isArrow && !armorPierce && enemy.arrowResist > 0) dmg = dmg * (1 - enemy.arrowResist);
     const effArmor = armorPierce ? Math.floor((enemy.armor || 0) * 0.25) : (enemy.armor || 0);
     const finalDmg = Math.max(3, Math.round(dmg - effArmor * 0.55));
     enemy.hp -= finalDmg;
-    if (callbacks.onHit) callbacks.onHit(enemy.x, enemy.y, finalDmg, isArrow && enemy.arrowResist > 0.35 && !armorPierce ? '#94a3b8' : '#fde047');
+
+    const hitColor = isCrit
+      ? '#fb923c'
+      : (isArrow && enemy.arrowResist > 0.35 && !armorPierce ? '#94a3b8' : '#fde047');
+    if (callbacks.onHit) callbacks.onHit(enemy.x, enemy.y, finalDmg, hitColor, isCrit);
 
     if (enemy.hp <= 0) {
       session.resources.gold += enemy.reward;
@@ -515,6 +524,8 @@
     const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
     const isCannon = u.role === 'cannoneer';
     const isGrenade = u.role === 'engineer';
+    const isCrit = uStats.critChance > 0 && session.rng.chance(uStats.critChance);
+
     u.atkCooldown = isCannon ? 2.15 : (isGrenade ? 1.85 : (u.role === 'merc_crossbow' ? 0.80 : (u.role === 'crossbowman' ? 1.15 : 1.00)));
 
     const dx = target.x - u.x;
@@ -530,7 +541,7 @@
         vx: (target.x + 0.5 - ox) / flightT,
         vy: (target.y + 0.2 - oy - 0.5 * 9.5 * flightT * flightT) / flightT,
         dmg: Math.round(uStats.dmg * aura.atkMult * (elevated ? 1.15 : 1.0)),
-        color: '#fb923c', kind: 'grenade', armorPierce: true,
+        color: '#fb923c', kind: 'grenade', armorPierce: true, isCrit,
         splashRadius: def.splashRadius || 2.3, ownerUnit: u, life: flightT + 0.35
       });
       if (callbacks.onShoot) callbacks.onShoot(false);
@@ -542,9 +553,10 @@
       x: u.x + 0.5, y: u.y + 0.1,
       vx: (dx / dist) * spd, vy: (dy / dist) * spd - (isCannon ? 2.2 : 1.25),
       dmg: Math.round(uStats.dmg * aura.atkMult * (elevated ? 1.2 : 1.0)),
-      color: isCannon ? '#fb923c' : (def.armorPierce ? '#c084fc' : '#fde047'),
+      color: isCrit ? '#fb923c' : (isCannon ? '#fb923c' : (def.armorPierce ? '#c084fc' : '#fde047')),
       kind: isCannon ? 'cannonball' : 'arrow',
       armorPierce: Boolean(def.armorPierce || isCannon),
+      isCrit,
       splashRadius: def.splashRadius || 0, ownerUnit: u, life: 2.5
     });
     if (callbacks.onShoot) callbacks.onShoot(isCannon);
@@ -576,8 +588,62 @@
   }
 
   // =========================================================================
-  // 6. GŁÓWNE AI JEDNOSTEK GRACZA
+  // 6. GŁÓWNE AI JEDNOSTEK GRACZA (Z DOWÓDCĄ I AURĄ DOWODZENIA)
   // =========================================================================
+  function applyCommanderAuras(session, dt, isWave, callbacks) {
+    const units = session.units;
+    // Najpierw wygaszamy stare buffy, a potem odświeżamy od żywych Dowódców
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (!u || u.hp <= 0) continue;
+      u.buffTimer = Math.max(0, (u.buffTimer || 0) - dt);
+      if (u.buffTimer <= 0) {
+        u.buffAtkMult = 1.0;
+        u.buffSpdMult = 1.0;
+        u.buffArmorBonus = 0;
+      }
+    }
+
+    for (let i = 0; i < units.length; i++) {
+      const cmd = units[i];
+      if (!cmd || cmd.hp <= 0 || cmd.role !== 'commander') continue;
+      const lvl = cmd.level || 1;
+      const rad = 6.5 + (lvl - 1) * 0.5;
+      const atkM = 1.22 + (lvl - 1) * 0.03;
+      const spdM = 1.12 + (lvl - 1) * 0.02;
+      const armB = 2 + Math.floor((lvl - 1) / 2);
+
+      let alliesInRange = 0;
+      for (let j = 0; j < units.length; j++) {
+        const ally = units[j];
+        if (!ally || ally.hp <= 0) continue;
+        if (Math.hypot(ally.x - cmd.x, ally.y - cmd.y) <= rad) {
+          ally.buffTimer = Math.max(ally.buffTimer || 0, 0.5);
+          ally.buffAtkMult = Math.max(ally.buffAtkMult || 1.0, atkM);
+          ally.buffSpdMult = Math.max(ally.buffSpdMult || 1.0, spdM);
+          ally.buffArmorBonus = Math.max(ally.buffArmorBonus || 0, armB);
+          if (ally !== cmd) alliesInRange++;
+        }
+      }
+
+      // Okrzyk Bojowy Dowódcy co 7.5s podczas fali (leczy morale pobliskich obrońców!)
+      cmd.warCryCd = Math.max(0, (cmd.warCryCd || 0) - dt);
+      if (isWave && cmd.warCryCd <= 0 && (alliesInRange > 0 || cmd.hp < cmd.maxHp)) {
+        cmd.warCryCd = 7.5;
+        const healAmt = 14 + lvl * 3;
+        for (let j = 0; j < units.length; j++) {
+          const ally = units[j];
+          if (!ally || ally.hp <= 0) continue;
+          if (Math.hypot(ally.x - cmd.x, ally.y - cmd.y) <= rad) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+            ally.buffTimer = Math.max(ally.buffTimer || 0, 3.0);
+          }
+        }
+        if (callbacks.onCommanderWarCry) callbacks.onCommanderWarCry(cmd.x, cmd.y, rad);
+      }
+    }
+  }
+
   function selectBestMeleeTarget(session, u, uDef) {
     const enemies = session.defense.enemies;
     let locked = null;
@@ -648,6 +714,9 @@
 
     if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, dt, callbacks);
 
+    // 1. Zastosuj aury Dowódców na początek klatki (by statystyki i prędkość działały od razu!)
+    applyCommanderAuras(session, dt, isWave, callbacks);
+
     let aliveSoldiers = 0;
     for (let i = 0; i < session.units.length; i++) {
       const x = session.units[i];
@@ -690,15 +759,17 @@
       u.stateLockTimer = Math.max(0, (u.stateLockTimer || 0) - dt);
       u.idleWaitTimer = Math.max(0, (u.idleWaitTimer || 0) - dt);
 
+      // Aura leczenia Paladyna
       if (uDef.auraHeal) {
         u.healPulseCd = Math.max(0, (u.healPulseCd || 0) - dt);
         if (u.healPulseCd <= 0) {
           u.healPulseCd = 3.0;
           let healedAny = false;
+          const palHeal = 20 + ((u.level || 1) - 1) * 4;
           for (let j = 0; j < session.units.length; j++) {
             const ally = session.units[j];
-            if (ally && ally.hp > 0 && ally.hp < ally.maxHp && Math.hypot(ally.x - u.x, ally.y - u.y) <= 4.5) {
-              ally.hp = Math.min(ally.maxHp, ally.hp + 20);
+            if (ally && ally.hp > 0 && ally.hp < ally.maxHp && Math.hypot(ally.x - u.x, ally.y - u.y) <= 4.8) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + palHeal);
               healedAny = true;
             }
           }
@@ -706,13 +777,19 @@
         }
       }
 
-      const nearKeep = Math.abs(u.x - world.kingX) < 6;
-      let nearBarracks = false;
+      // Regeneracja przy Warowni lub Koszarach (skalowana z poziomem Koszar Poz. 3–5!)
+      let healRate = Math.abs(u.x - world.kingX) < 6 ? 8 : 0;
       world.structures.forEach((st) => {
-        if (st.defId === 'barracks' && Math.hypot(u.x - st.x, u.y - st.y) < 5.0) nearBarracks = true;
+        if (st.defId !== 'barracks') return;
+        const bLvl = st.level || 1;
+        const bRad = bLvl >= 4 ? 7.5 : 5.0;
+        if (Math.hypot(u.x - (st.x + 1), u.y - st.y) < bRad) {
+          const bHeal = bLvl >= 5 ? 30 : (bLvl >= 3 ? 22 : 15);
+          if (bHeal > healRate) healRate = bHeal;
+        }
       });
-      if ((nearKeep || nearBarracks) && u.hp < u.maxHp) {
-        u.hp = Math.min(u.maxHp, u.hp + (nearBarracks ? 15 : 8) * dt);
+      if (healRate > 0 && u.hp < u.maxHp) {
+        u.hp = Math.min(u.maxHp, u.hp + healRate * dt);
       }
 
       const gx = sil.clamp(Math.round(u.x), 0, world.width - 1);
@@ -763,8 +840,9 @@
           u.facing = nearestEnemy.x >= u.x ? 1 : -1;
           if (u.atkCooldown <= 0) {
             const heavyBonus = (uDef.antiHeavyMult && (nearestEnemy.isVehicle || nearestEnemy.isCavalry)) ? uDef.antiHeavyMult : 1.0;
+            const isCrit = uStats.critChance > 0 && session.rng.chance(uStats.critChance);
             u.atkCooldown = u.role === 'merc_berserker' ? 0.58 : 0.82;
-            damageEnemy(session, nearestEnemy, Math.round(uStats.dmg * aura.atkMult * heavyBonus), u, callbacks);
+            damageEnemy(session, nearestEnemy, Math.round(uStats.dmg * aura.atkMult * heavyBonus), u, callbacks, { isCrit });
           }
           continue;
         }
@@ -956,14 +1034,15 @@
             if (d <= effRange) {
               u.vx = 0;
               u.facing = meleeTarget.x >= u.x ? 1 : -1;
-              u.stateLabel = 'Walka wręcz';
+              u.stateLabel = u.role === 'commander' ? 'Dowodzi w walce wręcz' : 'Walka wręcz';
               if (u.atkCooldown <= 0) {
                 const heavyBonus = (uDef.antiHeavyMult && (meleeTarget.isVehicle || meleeTarget.isCavalry)) ? uDef.antiHeavyMult : 1.0;
-                u.atkCooldown = u.role === 'merc_berserker' ? 0.58 : (u.role === 'pikeman' ? 0.88 : 0.80);
-                damageEnemy(session, meleeTarget, Math.round(uStats.dmg * aura.atkMult * heavyBonus), u, callbacks);
+                const isCrit = uStats.critChance > 0 && session.rng.chance(uStats.critChance);
+                u.atkCooldown = u.role === 'merc_berserker' ? 0.58 : (u.role === 'pikeman' ? 0.88 : 0.78);
+                damageEnemy(session, meleeTarget, Math.round(uStats.dmg * aura.atkMult * heavyBonus), u, callbacks, { isCrit });
               }
             } else {
-              u.stateLabel = 'Szarżuje na wroga';
+              u.stateLabel = u.role === 'commander' ? 'Prowadzi natarcie' : 'Szarżuje na wroga';
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 sil.setEntityTarget(u, world, meleeTarget.x, meleeTarget.y, 'ally', { repathInterval: 0.65 });
               }
@@ -988,16 +1067,16 @@
             }
 
             const frontX = findFrontmostPlayerWallX(world);
-            const guardX = sil.clamp(frontX - 2 - (u.id % 4), 14, world.spawnX - 10);
+            const guardX = sil.clamp(frontX - (u.role === 'commander' ? 2 : (2 + (u.id % 4))), 14, world.spawnX - 10);
             const guardY = world.surfaceY[guardX] - 1;
             if (Math.hypot(u.x - guardX, u.y - guardY) > 1.5) {
-              u.stateLabel = 'Zajmuje posterunek';
+              u.stateLabel = u.role === 'commander' ? 'Zajmuje punkt dowodzenia' : 'Zajmuje posterunek';
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 sil.setEntityTarget(u, world, guardX, guardY, 'ally', { repathInterval: 1.4 });
               }
               sil.moveEntityAlongPath(u, world, dt, uStats.speed * 0.85, 'ally');
             } else {
-              u.stateLabel = 'Warta przy bramie';
+              u.stateLabel = u.role === 'commander' ? 'Dowodzi garnizonem' : 'Warta przy bramie';
               u.vx = 0;
               u.facing = 1;
             }
@@ -1318,6 +1397,7 @@
       isVehicle: Boolean(def.isVehicle), isCavalry: Boolean(def.isCavalry),
       isHealer: Boolean(def.isHealer), isBridgeBuilder: Boolean(def.isBridgeBuilder),
       troopsInside: def.carriesTroops || 0, buildProgress: 0,
+      slowTimer: 0, slowMult: 1.0,
       atkCooldown: 0, healCooldown: 2.0, fireAnim: 0, scaleHp, scaleDmg,
       path: [], pathNavVersion: 0, repathTimer: 0
     };
@@ -1344,7 +1424,6 @@
     def.spawnTimer = 0;
     session.guide.steps.startedWave = true;
 
-    // Czysty spawn na całkowitych współrzędnych siatki (bez ułamkowego przesunięcia i * 1.3!)
     const instantCount = Math.min(3, def.spawnQueue.length);
     for (let i = 0; i < instantCount; i++) {
       const item = def.spawnQueue.shift();
@@ -1361,7 +1440,7 @@
   }
 
   // =========================================================================
-  // 8. PĘTLA WALKI, WIEŻ (Z LOS!), POCISKÓW I AI WROGÓW
+  // 8. PĘTLA WALKI, WIEŻ (POZ. 4 PODWÓJNE / POZ. 5 OGNISTE), POCISKÓW I WROGÓW
   // =========================================================================
   function tickEnemiesAndCombat(session, dt, callbacks) {
     const sil = S();
@@ -1391,7 +1470,7 @@
       }
     }
 
-    // 1. Wieże łucznicze (z LOS)
+    // 1. Wieże łucznicze (LOS + Poz. 4 podwójna salwa + Poz. 5 ogniste strzały obszarowe!)
     const aura = sil.getAuraMultiplier(session);
     world.structures.forEach((st) => {
       const bDef = sil.BLOCK_MAP.get(st.defId);
@@ -1403,36 +1482,49 @@
       const effRange = bDef.range + (lvl - 1) * 1.5;
       const ox = st.x + st.w * 0.5;
       const oy = st.y - st.h + 0.6;
-      let target = null;
-      let bestScore = -1e9;
+      const maxTargets = lvl >= 4 ? 2 : 1;
 
+      const visibleTargets = [];
       for (let i = 0; i < def.enemies.length; i++) {
         const e = def.enemies[i];
         if (!e || e.hp <= 0) continue;
         const d = Math.hypot(e.x - ox, e.y - oy);
         if (d < effRange && sil.hasLineOfSight(world, st.x + 0.5, st.y - st.h, e.x, e.y)) {
           const sc = -d + (e.isHealer ? 12 : 0) + (e.isBridgeBuilder ? 11 : 0) + (e.kind === 'sapper' ? 8 : 0);
-          if (sc > bestScore) { bestScore = sc; target = e; }
+          visibleTargets.push({ e, sc });
         }
       }
 
-      if (target) {
+      if (visibleTargets.length > 0) {
+        visibleTargets.sort((a, b) => b.sc - a.sc);
         const hasArcherNearby = session.units.some((u) => u.hp > 0 && (u.role === 'archer' || u.role === 'crossbowman') && Math.hypot(u.x - st.x, u.y - (st.y - 2)) < 3.5);
         st.fireCooldown = (hasArcherNearby ? bDef.fireInterval * 0.72 : bDef.fireInterval) / aura.workMult;
-        const dx = target.x + 0.5 - ox;
-        const dy = target.y + 0.2 - oy;
-        const dist = Math.max(0.2, Math.hypot(dx, dy));
-        const spd = 23;
-        def.projectiles.push({
-          x: ox, y: oy, vx: (dx / dist) * spd, vy: (dy / dist) * spd - 1.15,
-          dmg: Math.round(bDef.damage * (1 + (lvl - 1) * 0.28) * aura.atkMult),
-          color: '#fbbf24', kind: 'arrow', armorPierce: lvl >= 3, splashRadius: 0, ownerUnit: null, life: 2.3
-        });
-        if (callbacks.onShoot) callbacks.onShoot(false);
+
+        const shotCount = Math.min(maxTargets, visibleTargets.length);
+        const isFireTower = lvl >= 5;
+        for (let tIdx = 0; tIdx < shotCount; tIdx++) {
+          const target = visibleTargets[tIdx].e;
+          const sx = ox + (shotCount > 1 ? (tIdx === 0 ? -0.3 : 0.3) : 0);
+          const dx = target.x + 0.5 - sx;
+          const dy = target.y + 0.2 - oy;
+          const dist = Math.max(0.2, Math.hypot(dx, dy));
+          const spd = isFireTower ? 24 : 23;
+          def.projectiles.push({
+            x: sx, y: oy, vx: (dx / dist) * spd, vy: (dy / dist) * spd - 1.15,
+            dmg: Math.round(bDef.damage * (1 + (lvl - 1) * 0.28) * aura.atkMult),
+            color: isFireTower ? '#fb923c' : '#fbbf24',
+            kind: isFireTower ? 'fire_arrow' : 'arrow',
+            armorPierce: lvl >= 3,
+            splashRadius: isFireTower ? 1.85 : 0,
+            ownerUnit: null,
+            life: 2.35
+          });
+        }
+        if (callbacks.onShoot) callbacks.onShoot(isFireTower);
       }
     });
 
-    // 2. Pociski gracza
+    // 2. Pociski gracza (strzały, ogniste strzały wieży Poz. 5, granaty, kule armatnie)
     for (let i = def.projectiles.length - 1; i >= 0; i--) {
       const p = def.projectiles[i];
       p.life -= dt;
@@ -1445,7 +1537,7 @@
       const hitGround = sil.isSolidTerrain(world.getTile(gx, gy));
       const hitStruct = sil.getStructureAt(world, gx, gy);
       const hitBlockingWall = Boolean(
-        p.kind === 'arrow' && hitStruct &&
+        (p.kind === 'arrow' || p.kind === 'fire_arrow') && hitStruct &&
         sil.BLOCK_MAP.get(hitStruct.defId) &&
         sil.BLOCK_MAP.get(hitStruct.defId).blocksSight &&
         !(sil.BLOCK_MAP.get(hitStruct.defId).isGate && hitStruct.isOpen) &&
@@ -1461,15 +1553,20 @@
       }
 
       if (p.life <= 0 || hitGround || hitBlockingWall || hitEnemy) {
-        if ((p.kind === 'cannonball' || p.kind === 'grenade') && (hitGround || hitEnemy || p.life <= 0)) {
-          const rad = p.splashRadius || 2.4;
-          const vehBonus = p.kind === 'grenade' ? 1.6 : 1.5;
+        if ((p.kind === 'cannonball' || p.kind === 'grenade' || p.kind === 'fire_arrow') && (hitGround || hitEnemy || hitBlockingWall || p.life <= 0)) {
+          const rad = p.splashRadius || 2.0;
+          const vehBonus = p.kind === 'grenade' ? 1.6 : (p.kind === 'cannonball' ? 1.5 : 1.15);
           for (let j = 0; j < def.enemies.length; j++) {
             const e = def.enemies[j];
             if (!e || e.hp <= 0) continue;
             if (Math.hypot(e.x + 0.5 - p.x, e.y + 0.3 - p.y) <= rad) {
               const mult = (e.isVehicle || e.kind === 'boss') ? vehBonus : 1.0;
-              damageEnemy(session, e, Math.round(p.dmg * mult), p.ownerUnit, callbacks, { isArrow: false, armorPierce: true });
+              const splashFalloff = (p.kind === 'fire_arrow' && e !== hitEnemy) ? 0.65 : 1.0;
+              damageEnemy(session, e, Math.round(p.dmg * mult * splashFalloff), p.ownerUnit, callbacks, {
+                isArrow: p.kind === 'fire_arrow',
+                armorPierce: true,
+                isCrit: Boolean(p.isCrit && e === hitEnemy)
+              });
             }
           }
           if (p.kind === 'grenade') {
@@ -1483,9 +1580,18 @@
               }
             });
           }
-          if (callbacks.onCannonImpact) callbacks.onCannonImpact(p.x, p.y);
+          if (p.kind === 'fire_arrow') {
+            if (callbacks.onFireArrowImpact) callbacks.onFireArrowImpact(p.x, p.y);
+            else if (callbacks.onBoulderImpact) callbacks.onBoulderImpact(p.x, p.y, true);
+          } else if (callbacks.onCannonImpact) {
+            callbacks.onCannonImpact(p.x, p.y);
+          }
         } else if (hitEnemy) {
-          damageEnemy(session, hitEnemy, p.dmg, p.ownerUnit, callbacks, { isArrow: true, armorPierce: p.armorPierce });
+          damageEnemy(session, hitEnemy, p.dmg, p.ownerUnit, callbacks, {
+            isArrow: true,
+            armorPierce: p.armorPierce,
+            isCrit: Boolean(p.isCrit)
+          });
         }
         def.projectiles.splice(i, 1);
       }
@@ -1526,7 +1632,14 @@
             const bDef = sil.BLOCK_MAP.get(st.defId);
             if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return;
             if (Math.hypot(st.x + st.w * 0.5 - p.x, st.y - p.y) <= rad) {
-              const woodBonus = isFire && (st.defId === 'wall_wood' || st.defId === 'bridge_wood' || st.defId === 'stairs_wood' || st.defId === 'house_cottage' || st.defId === 'sawmill') ? 1.8 : 1.0;
+              const isFlammableWood = (
+                st.defId === 'wall_wood' ||
+                (st.defId === 'bridge_wood' && (st.level || 1) < 3) ||
+                st.defId === 'stairs_wood' ||
+                st.defId === 'house_cottage' ||
+                st.defId === 'sawmill'
+              );
+              const woodBonus = isFire && isFlammableWood ? 1.8 : 1.0;
               st.hp -= Math.round(p.dmg * (isFire ? 1.2 * woodBonus : 1.45));
               if (callbacks.onStructHit) callbacks.onStructHit(st, p.dmg, !isFire);
               if (st.hp <= 0) {
@@ -1584,6 +1697,10 @@
       e.atkCooldown = Math.max(0, e.atkCooldown - dt);
       e.repathTimer = Math.max(0, e.repathTimer - dt);
       e.fireAnim = Math.max(0, (e.fireAnim || 0) - dt * 1.4);
+      if ((e.slowTimer || 0) > 0) {
+        e.slowTimer = Math.max(0, e.slowTimer - dt);
+        if (e.slowTimer <= 0) e.slowMult = 1.0;
+      }
 
       if (e.isHealer) {
         e.healCooldown = Math.max(0, (e.healCooldown || 0) - dt);
@@ -1601,12 +1718,19 @@
         }
       }
 
+      // Kolce obronne (Poz. 1–5: rosnący DPS + od Poz. 4 zatrucie/spowolnienie!) i Mina Saperska
       const stUnder = sil.getStructureAt(world, Math.round(e.x), Math.round(e.y));
       if (stUnder) {
         const bDef = sil.BLOCK_MAP.get(stUnder.defId);
         if (bDef && bDef.isSpikes) {
-          e.hp -= bDef.dps * (e.isCavalry ? 1.8 : 1.0) * dt;
-          stUnder.hp -= 4 * dt;
+          const sLvl = stUnder.level || 1;
+          const spikeDps = bDef.dps * (1 + (sLvl - 1) * 0.35);
+          e.hp -= spikeDps * (e.isCavalry ? 1.8 : 1.0) * dt;
+          if (sLvl >= 4) {
+            e.slowTimer = 3.0;
+            e.slowMult = sLvl >= 5 ? 0.50 : 0.55;
+          }
+          stUnder.hp -= (4 / (1 + (sLvl - 1) * 0.2)) * dt;
           if (stUnder.hp <= 0) sil.unregisterStructure(world, stUnder.uid);
           if (e.hp <= 0) { damageEnemy(session, e, 1, null, callbacks); continue; }
         } else if (bDef && bDef.isMine) {
@@ -1651,7 +1775,7 @@
             if (e.path.length === 0 || e.pathNavVersion !== world.navVersion || (e.repathTimer <= 0 && e.path.length <= 3)) {
               sil.setEntityTarget(e, world, standX, standY, 'enemy', { repathInterval: 0.9 });
             }
-            sil.moveEntityAlongPath(e, world, dt, e.speed, 'enemy');
+            sil.moveEntityAlongPath(e, world, dt, e.speed * (e.slowMult || 1.0), 'enemy');
             continue;
           }
         }
@@ -1805,27 +1929,40 @@
         if (e.kind === 'siege_tower' && e.troopsInside > 0) deploySiegeTowerTroops(session, e, callbacks);
         if (e.atkCooldown <= 0) {
           e.atkCooldown = e.isVehicle ? 1.35 : 0.92;
-          const rawDmg = Math.max(5, Math.round(e.dmg * e.structMult - (wallHit.def.armor || 0)));
+          const wLvl = wallHit.st.level || 1;
+          const effWallArmor = (wallHit.def.armor || 0) + (wLvl - 1) * 2;
+          const rawDmg = Math.max(5, Math.round(e.dmg * e.structMult - effWallArmor));
           wallHit.st.hp -= rawDmg;
           if (callbacks.onStructHit) callbacks.onStructHit(wallHit.st, rawDmg, e.isVehicle);
+
+          // Mechanika kolców odbijających obrażenia na Palisadach, Murach i Bramach od Poz. 3!
+          if (wLvl >= 3 && (wallHit.st.defId === 'wall_wood' || wallHit.st.defId === 'wall_stone' || wallHit.st.defId === 'gate_wood')) {
+            let thorns = 8;
+            if (wallHit.st.defId === 'wall_stone') thorns = wLvl >= 5 ? 18 : 10;
+            else if (wallHit.st.defId === 'gate_wood') thorns = wLvl >= 5 ? 15 : 8;
+            else thorns = wLvl >= 5 ? 14 : 8;
+            if (e.isVehicle) thorns = Math.round(thorns * 0.5);
+            damageEnemy(session, e, thorns, null, callbacks, { armorPierce: true });
+          }
+
           if (wallHit.st.hp <= 0) {
             sil.unregisterStructure(world, wallHit.st.uid);
             if (callbacks.onStructDestroyed) callbacks.onStructDestroyed(wallHit.st);
           }
+          if (e.hp <= 0) continue;
         }
         continue;
       }
 
-      let effSpeed = e.speed;
+      let effSpeed = e.speed * (e.slowMult || 1.0);
       if (e.roleTag === 'main' && !e.isVehicle && e.kind !== 'climber' && leadSiegeEngine && e.x > frontWallX + 7) {
-        if (e.x < leadSiegeEngine.x - 1.2 && leadSiegeEngine.x - e.x < 16) effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.35);
-        else if (e.x < leadSiegeEngine.x + 1.8 && e.x >= leadSiegeEngine.x - 1.2) effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.96);
+        if (e.x < leadSiegeEngine.x - 1.2 && leadSiegeEngine.x - e.x < 16) effSpeed = Math.min(effSpeed, leadSiegeEngine.speed * 0.35);
+        else if (e.x < leadSiegeEngine.x + 1.8 && e.x >= leadSiegeEngine.x - 1.2) effSpeed = Math.min(effSpeed, leadSiegeEngine.speed * 0.96);
       }
       if (e.roleTag === 'vanguard' && !e.isBridgeBuilder && activeBuilder && unbridgedSpots.length > 0) {
         if (e.x < activeBuilder.x - 2.8) { e.vx = 0; continue; }
       }
 
-      // Etapowe A* (przelicza tylko gdy ścieżka się kończy lub zmieniła się mapa -> zero szarpania na stopniach!)
       if (e.path.length === 0 || e.pathNavVersion !== world.navVersion || (e.repathTimer <= 0 && e.path.length <= 4)) {
         const stepGoalX = Math.max(throneTargetX, Math.round(e.x - 26));
         const sy = world.surfaceY[stepGoalX];
@@ -1849,7 +1986,7 @@
       else e.vx = 0;
     }
 
-    // 6. Zwycięstwo w fali
+    // 6. Zwycięstwo w fali + odblokowanie nowych klas ORAZ skórek postaci
     if (def.spawnQueue.length === 0 && def.enemies.length === 0) {
       updateEnemyAdaptationAfterWave(session);
       const clearedNum = def.waveNumber;
@@ -1868,7 +2005,8 @@
       def.enemyProjectiles = [];
 
       const newlyUnlocked = sil.UNITS.filter((u) => u.unlockWave === def.waveNumber).map((u) => u.name);
-      if (callbacks.onWaveWon) callbacks.onWaveWon(clearedNum, bonusGold, def.aiMemory.lastAdaptationNote, newlyUnlocked);
+      const newlyUnlockedSkins = sil.getAvailableSkins().filter((s) => s.unlockWave === def.waveNumber).map((s) => s.name);
+      if (callbacks.onWaveWon) callbacks.onWaveWon(clearedNum, bonusGold, def.aiMemory.lastAdaptationNote, newlyUnlocked, newlyUnlockedSkins);
     }
   }
 
