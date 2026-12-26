@@ -1,19 +1,21 @@
 /* ==========================================================================
-   MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Logiki, Generatora i AI
+   MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Logiki, AI i Oblężenia
    Plik: gra-kolonia-silnik.js (Plik 2/3)
    Wykorzystuje GameEngine v2.0: RNG, ProcGen (Simplex Noise), Math2D, Storage.
-   Architektura:
-     - 4 rozmiary map (Kompaktowa / Standardowa / Ogromna / Królewska)
-     - Szczelne niecki wodne (zero wiszącej wody bez ścianek) + pływanie po tafli
-     - Ruch krokowy A* (L-shaped) bez przenikania po skosie przez bloki i ziemię
-     - Twarde kolizje z murami (1x2): wrogowie zatrzymują się i niszczą mury
-     - Zapis/odczyt .json + ustawienia głośności całej gry i muzyki
+   Zawiera:
+     - 4 rozmiary map + szczelne niecki wodne + pływanie po górnej tafli
+     - Ruch krokowy A* (L-shaped) + samowykopywanie i zasypywanie dziur przez górników
+     - System rozkazów jednostek (Auto AI / Idź tu / Broń pozycji / Odwrót),
+       ulepszanie postaci (Poz. 1-5), zmiana roli oraz ulepszanie budowli (Poz. 1-3)
+     - 9 zróżnicowanych wrogów i pojazdów (Tarczownik, Łucznik, Saper, Taran,
+       Katapulta z płonącymi głazami, Wieża Oblężnicza, Wódz)
+     - Adaptacyjne AI wrogów reagujące na styl obrony gracza z bezpiecznikiem balansu
    Eksport globalny: window.KoloniaSilnik
    ========================================================================== */
 (function () {
   'use strict';
 
-  const SAVE_SIG = 'MECEPY_KOLONIA_V3';
+  const SAVE_SIG = 'MECEPY_KOLONIA_V4';
   const SETTINGS_KEY = 'mecepy_kolonia_settings_v2';
   const AUTOSAVE_KEY = 'mecepy_kolonia_autosave_v2';
 
@@ -66,7 +68,7 @@
   }
 
   // =========================================================================
-  // 1. ROZMIARY MAP, PRESETY GENERATORA, TRUDNOŚĆ I USTAWIENIA AUDIO/GRY
+  // 1. ROZMIARY MAP, PRESETY, TRUDNOŚĆ I USTAWIENIA
   // =========================================================================
   const WORLD_SIZES = Object.freeze([
     { id: 'compact',  label: 'Kompaktowa',  desc: 'Szybkie starcia (96×42)',      width: 96,  height: 42 },
@@ -119,7 +121,7 @@
       id: 'easy',
       label: 'Relaks (Łatwy)',
       desc: 'Więcej surowców na start, łagodniejsze fale i więcej czasu na rozbudowę.',
-      startRes: { gold: 300, wood: 220, stone: 150, iron: 50, food: 160 },
+      startRes: { gold: 320, wood: 230, stone: 155, iron: 50, food: 165 },
       enemyHpMult: 0.82,
       enemyDmgMult: 0.80,
       prepSec: 65,
@@ -129,7 +131,7 @@
       id: 'normal',
       label: 'Standardowy',
       desc: 'Zbalansowane tempo fal, uczciwa ekonomia i aktywna adaptacja wroga.',
-      startRes: { gold: 220, wood: 160, stone: 100, iron: 30, food: 125 },
+      startRes: { gold: 230, wood: 165, stone: 105, iron: 30, food: 130 },
       enemyHpMult: 1.0,
       enemyDmgMult: 1.0,
       prepSec: 50,
@@ -139,9 +141,9 @@
       id: 'hard',
       label: 'Oblężenie (Trudny)',
       desc: 'Silniejsi najeźdźcy, szybsze fale i wymagająca walka o przetrwanie.',
-      startRes: { gold: 170, wood: 130, stone: 80, iron: 20, food: 105 },
-      enemyHpMult: 1.28,
-      enemyDmgMult: 1.25,
+      startRes: { gold: 175, wood: 135, stone: 80, iron: 20, food: 105 },
+      enemyHpMult: 1.26,
+      enemyDmgMult: 1.22,
       prepSec: 40,
       scoreMult: 1.3
     }
@@ -189,130 +191,152 @@
   }
 
   // =========================================================================
-  // 2. KATALOG KONSTRUKCJI (DOPASOWANY DO DROBNEJ SIATKI 24px)
-  //    Mury 1×2 (48px) twardo blokują wrogów; Schody 2×2 (48×48px) pasują 1:1
+  // 2. KATALOG KONSTRUKCJI (Z PEŁNYMI OPISAMI I ULEPSZENIAMI POZ. 1-3)
   // =========================================================================
   const BLOCKS = Object.freeze([
     {
-      id: 'wall_wood', name: 'Palisada', cat: 'obrona', w: 1, h: 2, hp: 220, armor: 2,
+      id: 'wall_wood', name: 'Palisada', cat: 'obrona', roleLabel: 'Fortyfikacja', w: 1, h: 2, hp: 220, armor: 2, maxLevel: 3,
       cost: { wood: 18 }, solidForEnemy: true, solidForAlly: true, standOnTop: true,
-      desc: 'Wysoka bariera z zaostrzonych bali (2 kafelki). Zatrzymuje wrogów; łucznicy mogą stać na szczycie.'
+      desc: 'Szybka bariera z zaostrzonych bali. Zatrzymuje szturm piechoty, a na szczycie mogą stać łucznicy.',
+      tip: 'Warto jak najszybciej ulepszyć ją lub zastąpić murem kamiennym przed nadejściem Taranów i Katapult.'
     },
     {
-      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', w: 1, h: 2, hp: 480, armor: 7,
+      id: 'wall_stone', name: 'Mur kamienny', cat: 'obrona', roleLabel: 'Ciężka fortyfikacja', w: 1, h: 2, hp: 500, armor: 8, maxLevel: 3,
       cost: { stone: 24, gold: 10 }, solidForEnemy: true, solidForAlly: true, standOnTop: true,
-      desc: 'Ciężki mur z blankami. Wrogowie muszą go rozbić, aby przejść dalej.'
+      desc: 'Masywny mur z ciosanego kamienia i blankami. Stanowi główny kręgosłup obrony królestwa.',
+      tip: 'Ustaw schody za murem, aby Twoi łucznicy sami weszli na blanki i zyskali premię do zasięgu.'
     },
     {
-      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', w: 1, h: 2, hp: 380, armor: 5,
-      cost: { wood: 25, iron: 6 }, solidForEnemy: true, solidForAlly: false, standOnTop: true,
-      isGate: true,
-      desc: 'Przepuszcza Twoich ludzi i wojsko, a twardo zatrzymuje wrogów.'
+      id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 400, armor: 6, maxLevel: 3,
+      cost: { wood: 25, iron: 6 }, solidForEnemy: true, solidForAlly: false, standOnTop: true, isGate: true,
+      desc: 'Wzmocniona brama, która automatycznie przepuszcza Twoich ludzi i wojsko, a twardo zatrzymuje wrogów.',
+      tip: 'Pozwala Rycerzom wybiegać przed mury na szarżę przeciwko Katapultom i wycofywać się po leczenie.'
     },
     {
-      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', w: 2, h: 3, hp: 420, armor: 6,
+      id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 440, armor: 6, maxLevel: 3,
       cost: { wood: 35, stone: 30, gold: 25 }, solidForEnemy: true, solidForAlly: false, standOnTop: true,
-      isTower: true, range: 16.0, damage: 24, fireInterval: 1.2,
-      desc: 'Automatycznie ostrzeliwuje najeźdźców. Z łucznikiem obok strzela jeszcze szybciej.'
+      isTower: true, range: 17.0, damage: 26, fireInterval: 1.15,
+      desc: 'Wysoka baszta automatycznie ostrzeliwująca najeźdźców. Z łucznikiem w pobliżu strzela o 28% szybciej.',
+      tip: 'Priorytetowy cel wrogich Katapult — ulepszaj wieże, aby zwiększyć ich zasięg i wytrzymałość.'
     },
     {
-      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', w: 1, h: 1, hp: 140, armor: 1,
-      cost: { wood: 12, iron: 6 }, solidForEnemy: false, solidForAlly: false, rotatable: true,
-      isSpikes: true, dps: 18,
-      desc: 'Ranią i spowalniają wrogów przechodzących po polu. Klawisz R obraca kierunek.'
+      id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 150, armor: 1, maxLevel: 3,
+      cost: { wood: 12, iron: 6 }, solidForEnemy: false, solidForAlly: false, rotatable: true, isSpikes: true, dps: 20,
+      desc: 'Ostre, kute zasieki ustawione pod kątem. Ranią każdego wroga przechodzącego przez pole.',
+      tip: 'Najlepiej działają bezpośrednio przed bramą i murem, gdzie wrogowie zatrzymują się do ataku.'
     },
     {
-      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', w: 2, h: 2, hp: 140, armor: 1,
+      id: 'stairs_wood', name: 'Schody drewniane', cat: 'przejscia', roleLabel: 'Komunikacja', w: 2, h: 2, hp: 140, armor: 1, maxLevel: 2,
       cost: { wood: 14 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
-      desc: 'Dopasowane do wysokości murów — pozwalają łucznikom wchodzić na blanki. Obrót: klawisz R.'
+      desc: 'Dopasowane do wysokości murów — umożliwiają łucznikom wejście na blanki. Obrót kierunku: klawisz R.',
+      tip: 'Stawiaj zawsze od wewnętrznej (lewej) strony muru, żeby wrogowie nie weszli po nich za darmo.'
     },
     {
-      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', w: 2, h: 2, hp: 320, armor: 5,
+      id: 'stairs_stone', name: 'Schody kamienne', cat: 'przejscia', roleLabel: 'Komunikacja ciężka', w: 2, h: 2, hp: 340, armor: 5, maxLevel: 2,
       cost: { stone: 18 }, solidForEnemy: false, solidForAlly: false, isStairs: true, standOnTop: true, rotatable: true,
-      desc: 'Wytrzymałe schody z żelazną barierką na mury i wieże. Obrót: klawisz R.'
+      desc: 'Trwałe schody z żelazną barierką odporne na ostrzał wrogich łuczników i odłamki.',
+      tip: 'Idealne do budowania wielopoziomowych platform obronnych dla kuszników i łuczników.'
     },
     {
-      id: 'mine_shaft', name: 'Szyb górniczy', cat: 'przejscia', w: 1, h: 1, hp: 140, armor: 2,
-      cost: { wood: 6 }, solidForEnemy: false, solidForAlly: false, isLadder: true, lightRadius: 4.5,
-      desc: 'Pionowa drabina z latarnią — górnicy schodzą nią w głąb podziemi.'
+      id: 'mine_shaft', name: 'Szyb górniczy', cat: 'przejscia', roleLabel: 'Infrastruktura kopalni', w: 1, h: 1, hp: 150, armor: 2, maxLevel: 2,
+      cost: { wood: 6 }, solidForEnemy: false, solidForAlly: false, isLadder: true, lightRadius: 4.8,
+      desc: 'Pionowa drabina z lampą górniczą. Pozwala bezpiecznie schodzić w głąb podziemi i generuje bierny kamień i żelazo.',
+      tip: 'Nawet bez szybu górnicy potrafią wykopać się z dołu, ale szyby znacznie przyspieszają transport.'
     },
     {
-      id: 'torch_post', name: 'Pochodnia', cat: 'przejscia', w: 1, h: 1, hp: 70, armor: 0,
-      cost: { wood: 6, gold: 4 }, solidForEnemy: false, solidForAlly: false, lightRadius: 6.8,
-      desc: 'Rozświetla okolicę oraz korytarze kopalni i trwale rozprasza mgłę.'
+      id: 'torch_post', name: 'Pochodnia', cat: 'przejscia', roleLabel: 'Oświetlenie', w: 1, h: 1, hp: 70, armor: 0, maxLevel: 1,
+      cost: { wood: 6, gold: 4 }, solidForEnemy: false, solidForAlly: false, lightRadius: 7.0,
+      desc: 'Żelazny koksownik rozświetlający ciemne tunele i mury podczas nocnych oblężeń.',
+      tip: 'Trwale rozprasza mgłę podziemną w dużym promieniu — pozwala łatwiej wypatrzeć żyły złota.'
     },
     {
-      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', w: 3, h: 2, hp: 280, armor: 2,
-      cost: { wood: 35, stone: 12 }, solidForEnemy: false, solidForAlly: false, standOnTop: true,
-      beds: 4, lightRadius: 4.0,
-      desc: 'Zapewnia 4 łóżka dla mieszkańców i przyciąga nowych osadników.'
+      id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 3,
+      cost: { wood: 35, stone: 12 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, beds: 4, lightRadius: 4.0,
+      desc: 'Ciepła chata z muru pruskiego zapewniająca 4 łóżka (+2 na każdy wyższy poziom) i przyciągająca nowych osadników.',
+      tip: 'Ulepszaj chaty zamiast zastawiać całe przedpole, aby zwiększyć limit armii na małej powierzchni.'
     },
     {
-      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', w: 3, h: 1, hp: 160, armor: 0,
-      cost: { wood: 25, gold: 10 }, solidForEnemy: false, solidForAlly: false,
-      foodPerMin: 20,
-      desc: 'Produkuje żywność dla kolonii. Z rolnikiem na polu plony są podwójne.'
+      id: 'farm_wheat', name: 'Farma zboża', cat: 'kolonia', roleLabel: 'Produkcja żywności', w: 3, h: 1, hp: 160, armor: 0, maxLevel: 3,
+      cost: { wood: 25, gold: 10 }, solidForEnemy: false, solidForAlly: false, foodPerMin: 20,
+      desc: 'Żyzne poletko zboża karmiące kolonię. Z rolnikiem na polu plony rosną ponad dwukrotnie.',
+      tip: 'Trzymaj zapas żywności powyżej 35, aby do wolnych chat regularnie przychodzili darmowi osadnicy.'
     },
     {
-      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', w: 3, h: 3, hp: 520, armor: 6,
-      cost: { wood: 45, stone: 50, gold: 35 }, solidForEnemy: false, solidForAlly: false, standOnTop: true,
-      healsAllies: true,
-      desc: 'Leczy pobliskich żołnierzy i podnosi siłę ataku armii (+15%).'
+      id: 'barracks', name: 'Koszary gwardii', cat: 'kolonia', roleLabel: 'Wsparcie wojskowe', w: 3, h: 3, hp: 540, armor: 6, maxLevel: 3,
+      cost: { wood: 45, stone: 50, gold: 35 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, healsAllies: true,
+      desc: 'Garnizon szkoleniowy leczący rannych żołnierzy w pobliżu i podnoszący siłę ataku całej armii (+15%).',
+      tip: 'Ranni Rycerze automatycznie wycofują się pod Koszary, leczą i wracają na front.'
     },
     {
-      id: 'trap_mine_saper', name: 'Mina saperska', cat: 'dlc', w: 1, h: 1, hp: 90, armor: 0,
+      id: 'trap_mine_saper', name: 'Mina saperska', cat: 'dlc', roleLabel: 'Pułapka wybuchowa (DLC)', w: 1, h: 1, hp: 90, armor: 0, maxLevel: 1,
       cost: { gold: 35, iron: 10 }, solidForEnemy: false, solidForAlly: false,
-      isMine: true, blastDamage: 155, blastRadius: 3.4, dlcKey: 'game_saper_master',
-      desc: 'Dodatek z Sapera: wybucha pod wrogami, zadając potężne obrażenia obszarowe.'
+      isMine: true, blastDamage: 165, blastRadius: 3.6, dlcKey: 'game_saper_master',
+      desc: 'Dodatek z Sapera: zakopany ładunek wybuchowy detonujący pod ciężkimi oddziałami i taranami.',
+      tip: 'Świetna na Tarczowników i Tarany, bo eksplozja ignoruje większość ich pancerza.'
     },
     {
-      id: 'decor_king_statue', name: 'Posąg Króla', cat: 'dlc', w: 1, h: 2, hp: 340, armor: 5,
+      id: 'decor_king_statue', name: 'Posąg Króla', cat: 'dlc', roleLabel: 'Pomnik chwały (DLC)', w: 1, h: 2, hp: 360, armor: 5, maxLevel: 1,
       cost: { stone: 25, gold: 40 }, solidForEnemy: false, solidForAlly: false,
       auraBoost: true, dlcKey: 'rank_tier_2',
-      desc: 'Dodatek za rangę Srebro I+: przyspiesza pracę i walkę wszystkich jednostek o 15%.'
+      desc: 'Dodatek za rangę Srebro I+: złoty monument podnoszący szybkość pracy i walki wszystkich jednostek o 15%.',
+      tip: 'Postaw go bezpiecznie w centrum osady, z dala od zasięgu wrogich katapult.'
     }
   ]);
 
   const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 
   // =========================================================================
-  // 3. KATALOG JEDNOSTEK I NAJEMNIKÓW
+  // 3. KATALOG JEDNOSTEK GRACZA (Z PEŁNYMI STATYSTYKAMI POD INSPEKTOR)
   // =========================================================================
   const UNITS = Object.freeze([
     {
-      id: 'worker', name: 'Robotnik', group: 'civil', hp: 100, dmg: 7, range: 1.5, speed: 4.3,
+      id: 'worker', name: 'Robotnik', group: 'civil', roleLabel: 'Cywil · Budowniczy',
+      hp: 105, dmg: 8, armor: 1, range: 1.5, speed: 4.4,
       cost: { gold: 25, food: 15 },
-      desc: 'Kopie wyznaczone tunele, ścina drewno i automatycznie naprawia uszkodzone mury.'
+      desc: 'Wszechstronny osadnik: ścina drewno, kopie wyznaczone tunele i automatycznie naprawia uszkodzone mury po falach.',
+      tip: 'Podczas ataku sam szuka schronienia w pobliżu Warowni Króla.'
     },
     {
-      id: 'farmer', name: 'Rolnik', group: 'civil', hp: 90, dmg: 5, range: 1.4, speed: 4.1,
+      id: 'farmer', name: 'Rolnik', group: 'civil', roleLabel: 'Cywil · Gospodarka',
+      hp: 95, dmg: 6, armor: 0, range: 1.4, speed: 4.1,
       cost: { gold: 25, food: 10 },
-      desc: 'Pracuje na farmach zboża, podwajając produkcję żywności.'
+      desc: 'Opiekuje się polami zboża, podwajając produkcję żywności potrzebnej do rozwoju populacji i rekrutacji armii.',
+      tip: 'Jedna farma obsługiwana przez rolnika wykarmi nawet 10 osadników.'
     },
     {
-      id: 'miner', name: 'Górnik', group: 'civil', hp: 120, dmg: 10, range: 1.5, speed: 4.1,
+      id: 'miner', name: 'Górnik', group: 'civil', roleLabel: 'Cywil · Wydobycie',
+      hp: 130, dmg: 11, armor: 2, range: 1.5, speed: 4.1,
       cost: { gold: 35, food: 15 },
-      desc: 'Kopie 2x szybciej od robotnika i wydobywa dodatkowe żelazo oraz złoto.'
+      desc: 'Kopie 2x szybciej od robotnika i wydobywa o 50% więcej żelaza i złota. Jeśli utknie w dole, sam się wykopie i zasypie przejście.',
+      tip: 'Posiada lampę górniczą, która odsłania większy obszar podziemnej mgły.'
     },
     {
-      id: 'knight', name: 'Rycerz', group: 'army', hp: 220, dmg: 25, range: 1.7, speed: 4.6,
+      id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Ciężka piechota',
+      hp: 240, dmg: 26, armor: 6, range: 1.8, speed: 4.7,
       cost: { gold: 50, iron: 8, food: 20 },
-      desc: 'Ciężka piechota. Przechwytuje wrogów i cofa się po leczenie przy niskim HP.'
+      desc: 'Zakuty w stal obrońca królestwa. Przechwytuje wrogów w polu i sam wycofuje się pod Koszary, gdy straci większość zdrowia.',
+      tip: 'Wyślij go rozkazem „Idź tu” przed bramę, aby rozbijać Tarczowników i Katapulty!'
     },
     {
-      id: 'archer', name: 'Łucznik', group: 'army', hp: 125, dmg: 20, range: 13.0, speed: 4.9,
+      id: 'archer', name: 'Łucznik', group: 'army', roleLabel: 'Armia · Strzelec',
+      hp: 130, dmg: 21, armor: 1, range: 13.5, speed: 4.9,
       cost: { gold: 45, wood: 15, food: 15 },
-      desc: 'Wchodzi po schodach na mury i wieże (+25% zasięgu z wysokości) i utrzymuje dystans.'
+      desc: 'Zwinny strzelec, który sam wchodzi po schodach na mury (+25% zasięgu i +20% obrażeń z wysokości) i odskakuje przed wrogiem.',
+      tip: 'Najsłabszy przeciwko Tarczownikom — wspieraj go Rycerzami na ziemi.'
     },
     {
-      id: 'merc_berserker', name: 'Najemnik: Berserker', group: 'merc', hp: 330, dmg: 40, range: 1.8, speed: 5.5,
+      id: 'merc_berserker', name: 'Najemnik: Berserker', group: 'merc', roleLabel: 'Najemnik · Szturm (60s)',
+      hp: 360, dmg: 44, armor: 4, range: 1.9, speed: 5.6,
       cost: { gold: 75 }, contractSec: 60,
-      desc: 'Natychmiastowe wsparcie w trakcie fali na 60s. Rozbija tarany i ciężką piechotę.'
+      desc: 'Dziki wojownik wynajmowany nawet w środku oblężenia. Rozbija w drobny mak Tarany, Katapulty i ciężkich Tarczowników.',
+      tip: 'Kontrakt trwa 60 sekund i nie wymaga wolnych łóżek w chatach.'
     },
     {
-      id: 'merc_crossbow', name: 'Najemnik: Kusznik', group: 'merc', hp: 175, dmg: 35, range: 15.5, speed: 5.2,
+      id: 'merc_crossbow', name: 'Najemnik: Kusznik', group: 'merc', roleLabel: 'Najemnik · Przebicie (60s)',
+      hp: 185, dmg: 38, armor: 2, range: 16.0, speed: 5.2,
       cost: { gold: 80 }, contractSec: 60,
-      desc: 'Natychmiastowe wsparcie na 60s. Przebija pancerz wrogów z ogromnego dystansu.'
+      desc: 'Elitarny strzelec z ciężką kuszą, której bełty przebijają pancerz Tarczowników, Wież Oblężniczych i Wodza.',
+      tip: 'Świetna kontra, gdy na polu bitwy pojawią się opancerzone jednostki lub Boss.'
     }
   ]);
 
@@ -324,7 +348,87 @@
   ]);
 
   // =========================================================================
-  // 4. GENERATOR ŚWIATA 2D (DUŻE MAPY + SZCZELNE NIECKI WODNE)
+  // 4. KATALOG 9 TYPÓW WROGÓW I POJAZDÓW OBLĘŻNICZYCH (POD AI I INSPEKTOR)
+  // =========================================================================
+  const ENEMY_CATALOG = Object.freeze([
+    {
+      id: 'raider', name: 'Rozbójnik', categoryLabel: 'Lekka piechota',
+      hp: 90, dmg: 14, armor: 1, arrowResist: 0, speed: 3.4, range: 1.4, structMult: 1.1, reward: 12,
+      isVehicle: false, minWave: 1,
+      desc: 'Szybki najeźdźca uzbrojony w miecz. Atakuje pierwszą napotkaną przeszkodę lub żołnierza.',
+      roleTip: 'Szturm frontalny w większych grupach.',
+      counterTip: 'Łatwy cel dla Łuczników, Wież i Kolców przed murem.'
+    },
+    {
+      id: 'shieldbearer', name: 'Tarczownik', categoryLabel: 'Ciężka piechota',
+      hp: 175, dmg: 13, armor: 7, arrowResist: 0.58, speed: 2.5, range: 1.4, structMult: 1.0, reward: 20,
+      isVehicle: false, minWave: 2,
+      desc: 'Zbrojny w wielką stalową pawęż, która odbija aż 58% obrażeń od strzał z wież i łuków.',
+      roleTip: 'Idzie w pierwszym szeregu i osłania natarcie przed ostrzałem.',
+      counterTip: 'Użyj Rycerzy w walce wręcz, Najemnika Kusznika (przebicie) albo Min Saperskich.'
+    },
+    {
+      id: 'climber', name: 'Drabiniarz', categoryLabel: 'Szturmowiec murów',
+      hp: 82, dmg: 16, armor: 1, arrowResist: 0, speed: 3.9, range: 1.4, structMult: 0.9, reward: 16,
+      isVehicle: false, minWave: 2,
+      desc: 'Zwinny najemnik z hakiem i drabiną na plecach. Potrafi wspinać się po murach do 3 kafelków wysokości!',
+      roleTip: 'Omija Twoje mury górą, aby bezpośrednio zaatakować łuczników i osadę.',
+      counterTip: 'Stawiaj Rycerzy za murem lub buduj wyższe, podwójne mury i kolce na przedpolu.'
+    },
+    {
+      id: 'archer_enemy', name: 'Łucznik Wroga', categoryLabel: 'Strzelec dystansowy',
+      hp: 78, dmg: 13, armor: 0, arrowResist: 0, speed: 3.2, range: 11.5, structMult: 0.6, reward: 18,
+      isVehicle: false, minWave: 2,
+      desc: 'Zatrzymuje się przed murami i prowadzi ogień do Twoich obrońców stojących na blankach oraz w polu.',
+      roleTip: 'Osłabia garnizon i eliminuje nieosłoniętych strzelców.',
+      counterTip: 'Twoi łucznicy na murach mają większy zasięg — lub wypuść Rycerzy przez bramę.'
+    },
+    {
+      id: 'sapper', name: 'Saper Wroga', categoryLabel: 'Wyburzacz murów',
+      hp: 115, dmg: 20, armor: 2, arrowResist: 0.1, speed: 3.1, range: 1.5, structMult: 2.6, reward: 22,
+      isVehicle: false, minWave: 3, explodeOnDeath: true,
+      desc: 'Niesie beczkę prochu prosto pod Twoje mury i bramy. Zadaje ogromne obrażenia budowlom i wybucha przy śmierci!',
+      roleTip: 'Błyskawicznie wybija wyłomy w palisadach i bramach.',
+      counterTip: 'Zestrzel go z dystansu zanim dobiegnie pod sam mur!'
+    },
+    {
+      id: 'ram', name: 'Taran Oblężniczy', categoryLabel: 'Pojazd oblężniczy',
+      hp: 420, dmg: 46, armor: 9, arrowResist: 0.50, speed: 1.9, range: 1.7, structMult: 3.6, reward: 55,
+      isVehicle: true, minWave: 3,
+      desc: 'Zadaszony wóz na ciężkich kołach z okutym taranem. Zadaszenie odbija połowę strzał, a uderzenia kruszą kamienne mury.',
+      roleTip: 'Ignoruje piechotę i jedzie prosto rozbić mury, bramy oraz Tron Króla.',
+      counterTip: 'Wyślij Rycerzy lub Berserkera rozkazem „Idź tu”, żeby go rozrąbali w walce wręcz!'
+    },
+    {
+      id: 'catapult', name: 'Katapulta (Onager)', categoryLabel: 'Pojazd artyleryjski',
+      hp: 260, dmg: 48, armor: 4, arrowResist: 0.25, speed: 1.5, range: 18.0, structMult: 2.2, reward: 65,
+      isVehicle: true, minWave: 4,
+      desc: 'Machina oblężnicza miotająca z daleka płonące głazy o obrażeniach obszarowych. Niszczy wieże i mury spoza zasięgu wielu obrońców!',
+      roleTip: 'Zatrzymuje się daleko na przedpolu i prowadzi ciągły ostrzał artyleryjski.',
+      counterTip: 'Sama nie umie walczyć wręcz — wyślij przez bramę Rycerzy lub Berserkera, a padnie w kilka sekund.'
+    },
+    {
+      id: 'siege_tower', name: 'Wieża Oblężnicza', categoryLabel: 'Ciężki pojazd szturmowy',
+      hp: 580, dmg: 26, armor: 10, arrowResist: 0.62, speed: 1.45, range: 1.8, structMult: 1.8, reward: 85,
+      isVehicle: true, minWave: 5, carriesTroops: 3,
+      desc: 'Gigantyczna, okuta żelazem wieża na kołach. Gdy dojedzie pod mur lub zostanie zniszczona, wysadza oddział 3 szturmowców!',
+      roleTip: 'Przewozi bezpiecznie szturmowców pod sam mur przez grad strzał.',
+      counterTip: 'Skup ogień Kuszników i Berserkerów z dala od muru, żeby szturmowcy musieli biec pieszo.'
+    },
+    {
+      id: 'boss', name: 'Wódz Oblężenia', categoryLabel: 'BOSS',
+      hp: 760, dmg: 42, armor: 8, arrowResist: 0.28, speed: 2.5, range: 1.9, structMult: 2.3, reward: 120,
+      isVehicle: false, minWave: 5,
+      desc: 'Potężny wódz najeźdźców w rogatym hełmie. Dzierży ogromny topór kruszący zarówno tarcze, jak i kamienne mury.',
+      roleTip: 'Pojawia się co 5 fal i prowadzi główne uderzenie na Tron Króla.',
+      counterTip: 'Wspieraj Rycerzy Najemnikami (Kusznik + Berserker) i ulepszonymi wieżami.'
+    }
+  ]);
+
+  const ENEMY_MAP = new Map(ENEMY_CATALOG.map((e) => [e.id, e]));
+
+  // =========================================================================
+  // 5. GENERATOR ŚWIATA 2D (DUŻE MAPY + SZCZELNE NIECKI WODNE)
   // =========================================================================
   function isSolidTerrain(tileId) {
     return tileId !== TILES.AIR && tileId !== TILES.WATER;
@@ -354,7 +458,6 @@
     const spawnX = width - 8;
     const baseY = Math.round(height * preset.baseGroundRatio);
 
-    // 1. Profil wysokości (płaski teren startowy 0..32 oraz przy obozie wroga)
     for (let x = 0; x < width; x++) {
       let y = baseY;
       if (x <= 32) {
@@ -369,7 +472,6 @@
       surfaceY[x] = clamp(y, 13, height - 18);
     }
 
-    // Wygładzenie zboczy: różnica wysokości między sąsiednimi kolumnami nigdy nie przekracza 1 kafelka
     for (let pass = 0; pass < 6; pass++) {
       for (let x = 1; x < width - 1; x++) {
         if (x <= 31 || x >= width - 15) continue;
@@ -378,7 +480,6 @@
       }
     }
 
-    // 2. Wyznaczenie szczelnych niecek wodnych (PRZED wypełnieniem kafelków)
     const basins = [];
     if (cfg.waterEnabled && preset.waterChance > 0) {
       const maxPools = preset.id === 'river_valley'
@@ -397,12 +498,8 @@
           const leftX = rng.int(secStart, secEnd);
           const rightX = leftX + poolW - 1;
 
-          // Ujednolicenie brzegów niecki — woda zawsze leży w zagłębieniu między dwoma brzegami tej samej wysokości
           const bankY = clamp(Math.max(surfaceY[leftX - 1], surfaceY[rightX + 1]), 14, height - 14);
-          for (let bx = leftX - 2; bx <= rightX + 2; bx++) {
-            surfaceY[bx] = bankY;
-          }
-          // Łagodne wyprowadzenie terenu na zewnątrz brzegów (max 1 kafelek na kolumnę)
+          for (let bx = leftX - 2; bx <= rightX + 2; bx++) surfaceY[bx] = bankY;
           for (let k = leftX - 3; k >= 33; k--) {
             if (surfaceY[k] > surfaceY[k + 1] + 1) surfaceY[k] = surfaceY[k + 1] + 1;
             else if (surfaceY[k] < surfaceY[k + 1] - 1) surfaceY[k] = surfaceY[k + 1] - 1;
@@ -418,26 +515,20 @@
       }
     }
 
-    // 3. Wypełnienie warstw geologicznych
     for (let x = 0; x < width; x++) {
       const sy = surfaceY[x];
       for (let y = 0; y < height; y++) {
         const idx = y * width + x;
-        if (y < sy) {
-          tiles[idx] = TILES.AIR;
-        } else if (y === sy) {
-          tiles[idx] = TILES.GRASS;
-        } else if (y <= sy + 3) {
-          tiles[idx] = TILES.DIRT;
-        } else if (y >= height - 2) {
-          tiles[idx] = TILES.BEDROCK;
-        } else {
+        if (y < sy) tiles[idx] = TILES.AIR;
+        else if (y === sy) tiles[idx] = TILES.GRASS;
+        else if (y <= sy + 3) tiles[idx] = TILES.DIRT;
+        else if (y >= height - 2) tiles[idx] = TILES.BEDROCK;
+        else {
           const depth = y - sy;
           const vIron = noise.fbm(x * 0.19 + 11.2, y * 0.19 + 3.1, { octaves: 2 });
           const vGold = noise.fbm(x * 0.21 + 41.7, y * 0.21 + 19.3, { octaves: 2 });
           const ironThresh = clamp(0.69 - (preset.oreMult - 1) * 0.12, 0.55, 0.74);
           const goldThresh = clamp(0.75 - (preset.oreMult - 1) * 0.12, 0.61, 0.79);
-
           if (depth >= 8 && vGold > goldThresh) tiles[idx] = TILES.ORE_GOLD;
           else if (depth >= 4 && vIron > ironThresh) tiles[idx] = TILES.ORE_IRON;
           else tiles[idx] = TILES.STONE;
@@ -445,7 +536,6 @@
       }
     }
 
-    // 4. Wycięcie i zalanie szczelnych niecek wodnych (ze ściankami po bokach i dnem pod spodem)
     for (let i = 0; i < basins.length; i++) {
       const b = basins[i];
       const span = b.rightX - b.leftX + 1;
@@ -457,12 +547,10 @@
           const wy = b.bankY + d;
           if (wy < height - 3) tiles[wy * width + wx] = TILES.WATER;
         }
-        // Dno niecki zawsze pełne (ziemia/kamień)
         const floorY = Math.min(height - 3, b.bankY + depth);
         tiles[floorY * width + wx] = TILES.DIRT;
         surfaceY[wx] = b.bankY;
       }
-      // Gwarantowane solidne ścianki brzegowe z lewej i z prawej niecki
       for (let d = 0; d <= 3; d++) {
         const wy = b.bankY + d;
         if (wy >= height - 2) continue;
@@ -473,7 +561,6 @@
       }
     }
 
-    // 5. Post-walidacja: absolutne zero wiszącej wody bez podparcia/ścianek
     for (let y = 1; y < height - 2; y++) {
       for (let x = 1; x < width - 1; x++) {
         if (tiles[y * width + x] !== TILES.WATER) continue;
@@ -483,16 +570,11 @@
       }
     }
 
-    // 6. Mgła podziemna
     for (let x = 0; x < width; x++) {
       const sy = surfaceY[x];
       for (let y = 0; y < height; y++) {
         const idx = y * width + x;
-        if (!cfg.undergroundFog || y <= sy + 2) {
-          fog[idx] = FOG.VISIBLE;
-        } else {
-          fog[idx] = FOG.HIDDEN;
-        }
+        fog[idx] = (!cfg.undergroundFog || y <= sy + 2) ? FOG.VISIBLE : FOG.HIDDEN;
       }
     }
 
@@ -599,13 +681,12 @@
   }
 
   // =========================================================================
-  // 5. PATHFINDING A* + RUCH KROKOWY L-SHAPED (ZERO PRZENIKANIA PRZEZ TEREN!)
+  // 6. PATHFINDING A*, RUCH L-SHAPED ORAZ SAMOWYKOPYWANIE I ZASYPYWANIE DZIUR
   // =========================================================================
   function isCellBlockedFor(world, gx, gy, faction) {
     if (!world.inBounds(gx, gy)) return true;
     const tid = world.getTile(gx, gy);
     if (isSolidTerrain(tid)) return true;
-    // Woda pod powierzchnią jest ZABLOKOWANA — postacie pływają wyłącznie na górnej tafli!
     if (tid === TILES.WATER && !isWaterSurface(world, gx, gy)) return true;
 
     const st = getStructureAt(world, gx, gy);
@@ -696,7 +777,7 @@
     const faction = opts.faction || 'ally';
     const allowPartial = opts.allowPartial !== false;
     const canClimbWalls = Boolean(opts.canClimbWalls);
-    const maxNodes = opts.maxNodes || 750;
+    const maxNodes = opts.maxNodes || 820;
     const W = world.width;
     const H = world.height;
 
@@ -766,18 +847,15 @@
       const stCur = getStructureAt(world, cur.x, cur.y);
       const onLadder = Boolean(stCur && BLOCK_MAP.get(stCur.defId) && BLOCK_MAP.get(stCur.defId).isLadder);
 
-      // 1. Ruch poziomy, wejście o 1 w górę, zejście/zeskok
       for (let dir = -1; dir <= 1; dir += 2) {
         const nx = cur.x + dir;
         if (nx < 0 || nx >= W) continue;
 
         const waterPenalty = world.getTile(nx, cur.y) === TILES.WATER ? 1.85 : 0;
 
-        // A. Równy poziom (w tym wejście na taflę wody jeśli ten sam y)
         if (isStandable(world, nx, cur.y, faction)) {
           pushNeighbor(cur.id, curG, nx, cur.y, 1.0 + waterPenalty);
         } else if (!isCellBlockedFor(world, nx, cur.y, faction)) {
-          // B. Zejście z progu / wejście do niecki wodnej / bezpieczny zeskok (do 3 kafelków)
           const dropY = findGroundBelow(world, nx, cur.y + 1, faction, 3);
           if (dropY !== null) {
             const dropWaterPen = world.getTile(nx, dropY) === TILES.WATER ? 1.5 : 0;
@@ -785,15 +863,11 @@
           }
         }
 
-        // C. Wejście o 1 kafelek w górę (łagodne wzgórze, schody, wyjście z wody na brzeg)
-        // Wymagamy wolnego pola nad głową (cur.x, cur.y - 1) — zero przenikania przez sufit!
         if (!isCellBlockedFor(world, cur.x, cur.y - 1, faction) && isStandable(world, nx, cur.y - 1, faction)) {
           const destClimb = hasClimbableAt(world, nx, cur.y - 1);
-          const stepCost = (onClimb || destClimb) ? 1.08 : 1.38;
-          pushNeighbor(cur.id, curG, nx, cur.y - 1, stepCost);
+          pushNeighbor(cur.id, curG, nx, cur.y - 1, (onClimb || destClimb) ? 1.08 : 1.38);
         }
 
-        // D. Wspinaczka drabiniarza na mury (do 3 kafelków w górę po zewnętrznej krawędzi!)
         if (canClimbWalls && isCellBlockedFor(world, nx, cur.y, faction)) {
           let clearAbove = true;
           for (let up = 1; up <= 3; up++) {
@@ -810,7 +884,6 @@
         }
       }
 
-      // 2. Ruch pionowy na szybie górniczym i po schodach (2×2)
       if (onClimb) {
         if (!isCellBlockedFor(world, cur.x, cur.y - 1, faction) && (onLadder || hasClimbableAt(world, cur.x, cur.y - 1) || hasSolidSupportBelow(world, cur.x, cur.y - 1))) {
           pushNeighbor(cur.id, curG, cur.x, cur.y - 1, 1.12);
@@ -845,14 +918,23 @@
     return out;
   }
 
-  /**
-   * BEZPRZENIKANIOWY RUCH KROKOWY (L-SHAPED):
-   * - Gdy postać wchodzi w górę (wp.y < entity.y): najpierw idzie pionowo w górę ponad krawędź,
-   *   dopiero potem poziomo na nowy kafelek (nigdy nie ścina narożnika ziemi/muru!).
-   * - Gdy postać schodzi w dół (wp.y > entity.y): najpierw wychodzi poziomo na krawędź,
-   *   dopiero potem schodzi/zeskakuje w dół (nigdy nie wchodzi pod ziemię!).
-   * - Przed każdym krokiem sprawdza twardą kolizję z blokami i aktualizuje stan `inWater`.
-   */
+  function enforceEntitySurface(entity, world, faction) {
+    const gx = clamp(Math.round(entity.x), 0, world.width - 1);
+    let gy = clamp(Math.round(entity.y), 0, world.height - 1);
+
+    if (isSolidTerrain(world.getTile(gx, gy)) || (world.getTile(gx, gy) === TILES.WATER && !isWaterSurface(world, gx, gy))) {
+      for (let up = 1; up <= 8; up++) {
+        if (!isCellBlockedFor(world, gx, gy - up, faction)) {
+          entity.y = gy - up;
+          gy = gy - up;
+          break;
+        }
+      }
+    }
+
+    entity.inWater = world.getTile(gx, gy) === TILES.WATER;
+  }
+
   function moveEntityAlongPath(entity, world, dt, speed, faction) {
     if (!entity.path || entity.path.length === 0) {
       entity.vx = 0;
@@ -864,7 +946,6 @@
     const curGx = Math.round(entity.x);
     const curGy = Math.round(entity.y);
 
-    // Jeśli cel stał się zablokowany (np. postawiono mur), zatrzymaj natychmiast
     if (isCellBlockedFor(world, wp.x, wp.y, faction)) {
       entity.path = [];
       entity.vx = 0;
@@ -889,7 +970,6 @@
     }
 
     if (dy < -0.04) {
-      // WCHODZENIE W GÓRĘ: najpierw pionowo na wysokość wp.y, potem poziomo na wp.x
       const stepY = Math.min(Math.abs(dy), maxStep * 1.15);
       const nextY = entity.y - stepY;
       if (!isCellBlockedFor(world, curGx, Math.floor(nextY + 0.1), faction)) {
@@ -900,7 +980,6 @@
       }
       if (Math.abs(dx) > 0.03) entity.facing = dx > 0 ? 1 : -1;
     } else if (dy > 0.04 && Math.abs(dx) > 0.05) {
-      // SCHODZENIE W DÓŁ: najpierw poziomo nad przepaść/stopień wp.x, potem w dół
       const stepX = Math.min(Math.abs(dx), maxStep);
       const nextX = entity.x + Math.sign(dx) * stepX;
       const checkCol = dx > 0 ? Math.ceil(nextX - 0.1) : Math.floor(nextX + 0.1);
@@ -913,7 +992,6 @@
         entity.vx = 0;
       }
     } else if (dy > 0.04) {
-      // PIONOWE OPADANIE / SCHODZENIE W DÓŁ
       const stepY = Math.min(Math.abs(dy), maxStep * 1.45);
       const nextY = entity.y + stepY;
       if (!isCellBlockedFor(world, Math.round(entity.x), Math.ceil(nextY - 0.1), faction)) {
@@ -923,7 +1001,6 @@
         entity.path = [];
       }
     } else {
-      // CZYSTY RUCH POZIOMY
       const stepX = Math.min(Math.abs(dx), maxStep);
       const nextX = entity.x + Math.sign(dx) * stepX;
       const checkCol = dx > 0 ? Math.ceil(nextX - 0.1) : Math.floor(nextX + 0.1);
@@ -939,25 +1016,6 @@
 
     enforceEntitySurface(entity, world, faction);
     return entity.path.length > 0;
-  }
-
-  // Twarda ochrona: postać NIGDY nie utknie w ziemi ani pod taflą wody
-  function enforceEntitySurface(entity, world, faction) {
-    const gx = clamp(Math.round(entity.x), 0, world.width - 1);
-    let gy = clamp(Math.round(entity.y), 0, world.height - 1);
-
-    // Jeśli postać znalazła się w pełnym terenie lub pod powierzchnią wody -> wypchnij nad najbliższą powierzchnię
-    if (isSolidTerrain(world.getTile(gx, gy)) || (world.getTile(gx, gy) === TILES.WATER && !isWaterSurface(world, gx, gy))) {
-      for (let up = 1; up <= 8; up++) {
-        if (!isCellBlockedFor(world, gx, gy - up, faction)) {
-          entity.y = gy - up;
-          gy = gy - up;
-          break;
-        }
-      }
-    }
-
-    entity.inWater = world.getTile(gx, gy) === TILES.WATER;
   }
 
   function setEntityTarget(entity, world, tx, ty, faction, opts = {}) {
@@ -976,9 +1034,121 @@
     return false;
   }
 
+  /**
+   * INTELIGENTNE WYDOSTAWANIE SIĘ Z PODZIEMI (SAMOWYKOP + ZASYPYWANIE ZA SOBĄ):
+   * Gdy postać (górnik / robotnik lub ktokolwiek wpadnięty do dołu) nie ma ścieżki
+   * na powierzchnię, krok po kroku wykopuje blok nad sobą (z ominięciem wody/budowli),
+   * wspina się o 1 kafelek wyżej i NATYCHMIAST ZASYPUJE ziemią dziurę pod stopami
+   * (którą przed chwilą opuściła), tworząc stabilną ścieżkę aż na powierzchnię!
+   */
+  function tickUndergroundSelfRescue(session, u, dt, callbacks) {
+    const world = session.world;
+    const gx = clamp(Math.round(u.x), 2, world.width - 3);
+    const gy = clamp(Math.round(u.y), 2, world.height - 3);
+    const surfY = world.surfaceY[gx] - 1;
+
+    // Już na powierzchni — zakończ tryb ratunkowy!
+    if (gy <= surfY) {
+      u.selfRescuing = false;
+      u.rescueTimer = 0;
+      u.stuckTimer = 0;
+      return false;
+    }
+
+    // Sprawdź, czy otworzyła się normalna ścieżka na powierzchnię
+    const testPath = findPlatformPath(world, gx, gy, world.kingX + 4, world.kingGroundY - 1, {
+      faction: 'ally',
+      allowPartial: false,
+      maxNodes: 380
+    });
+    if (testPath && testPath.length > 0) {
+      u.selfRescuing = false;
+      u.path = testPath;
+      u.pathNavVersion = world.navVersion;
+      u.stuckTimer = 0;
+      return false;
+    }
+
+    u.stateLabel = 'Wykopuje się i zasypuje szyb';
+    u.vx = 0;
+    u.rescueTimer = (u.rescueTimer || 0) + dt;
+    const stepTime = u.role === 'miner' ? 0.42 : 0.68;
+    if (u.rescueTimer < stepTime) return true;
+    u.rescueTimer = 0;
+
+    // Preferuj kierunek w górę lub lekko w stronę zamku, jeśli nad głową stoi budowla/woda
+    const candidates = [
+      { nx: gx, ny: gy - 1 },
+      { nx: gx - 1, ny: gy - 1 },
+      { nx: gx + 1, ny: gy - 1 }
+    ];
+
+    let chosen = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (!world.inBounds(c.nx, c.ny)) continue;
+      const tid = world.getTile(c.nx, c.ny);
+      if (tid === TILES.BEDROCK || tid === TILES.WATER) continue;
+      // Nie kop bezpośrednio pod zbiornikiem wody
+      if (world.getTile(c.nx, c.ny - 1) === TILES.WATER) continue;
+      const stAt = getStructureAt(world, c.nx, c.ny);
+      if (stAt && BLOCK_MAP.get(stAt.defId) && BLOCK_MAP.get(stAt.defId).solidForAlly) continue;
+      chosen = c;
+      break;
+    }
+
+    if (!chosen) {
+      // Awaryjne przesunięcie w bok pod ścianą, żeby ominąć przeszkodę
+      const sideX = gx > world.kingX + 6 ? gx - 1 : gx + 1;
+      if (world.getTile(sideX, gy) !== TILES.WATER && world.getTile(sideX, gy) !== TILES.BEDROCK) {
+        if (isSolidTerrain(world.getTile(sideX, gy))) world.setTile(sideX, gy, TILES.AIR);
+        u.x = sideX;
+      }
+      return true;
+    }
+
+    // 1. Wykop blok docelowy nad głową (jeśli pełny)
+    const targetTile = world.getTile(chosen.nx, chosen.ny);
+    if (isSolidTerrain(targetTile)) {
+      world.setTile(chosen.nx, chosen.ny, TILES.AIR);
+      world.digOrders.delete(`${chosen.nx},${chosen.ny}`);
+      revealFogCircle(world, chosen.nx, chosen.ny, 2.8);
+      if (callbacks.onDigComplete) callbacks.onDigComplete(chosen.nx, chosen.ny, targetTile, '');
+    }
+
+    // 2. ZASYP DZIURĘ ZA SOBĄ (w miejscu, z którego postać właśnie wyszła),
+    //    o ile nie stoi tam żadna inna jednostka ani budowla i nie jest nad powierzchnią
+    const someoneElseHere = session.units.some((o) => o !== u && o.hp > 0 && Math.abs(o.x - gx) < 0.7 && Math.abs(o.y - gy) < 0.7);
+    if (!someoneElseHere && !getStructureAt(world, gx, gy) && gy >= world.surfaceY[gx]) {
+      const fillTile = gy === world.surfaceY[gx] ? TILES.GRASS : TILES.DIRT;
+      world.setTile(gx, gy, fillTile);
+      world.digOrders.delete(`${gx},${gy}`);
+    }
+
+    // 3. Wejdź na nowy, stabilny stopień
+    u.x = chosen.nx;
+    u.y = chosen.ny;
+    u.path = [];
+    enforceEntitySurface(u, world, 'ally');
+    return true;
+  }
+
   // =========================================================================
-  // 6. FABRYKA SESJI GRY I EKONOMIA
+  // 7. FABRYKA SESJI, ROZKAZY JEDNOSTEK, ULEPSZENIA I ZMIANA ROLI
   // =========================================================================
+  function getUnitEffectiveStats(u) {
+    const base = UNIT_MAP.get(u.role) || UNITS[0];
+    const lvl = Math.max(1, Number(u.level) || 1);
+    return {
+      maxHp: Math.round(base.hp * (1 + (lvl - 1) * 0.22)),
+      dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.20)),
+      armor: (base.armor || 0) + (lvl - 1),
+      speed: Number((base.speed * (1 + (lvl - 1) * 0.04)).toFixed(2)),
+      range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.6 : 0)).toFixed(1)),
+      workMult: 1 + (lvl - 1) * 0.16
+    };
+  }
+
   function createUnit(session, role, gx, gy) {
     const def = UNIT_MAP.get(role) || UNITS[0];
     const id = session.nextUnitId++;
@@ -987,6 +1157,7 @@
       id,
       role: def.id,
       name,
+      level: 1,
       x: gx,
       y: gy,
       vx: 0,
@@ -998,11 +1169,152 @@
       repathTimer: 0,
       contractSec: def.contractSec || 0,
       contractMax: def.contractSec || 0,
+      orderMode: 'auto', // 'auto' | 'move' | 'hold' | 'retreat'
+      orderTarget: null, // { x, y }
+      selfRescuing: false,
+      rescueTimer: 0,
+      stuckTimer: 0,
+      lastCheckX: gx,
+      lastCheckY: gy,
       path: [],
       pathNavVersion: 0,
       stateLabel: 'Gotowy',
       kills: 0
     };
+  }
+
+  function issueUnitOrder(session, unitId, mode, target = null) {
+    const u = session.units.find((x) => x.id === unitId && x.hp > 0);
+    if (!u) return { ok: false, reason: 'Jednostka nie istnieje.' };
+
+    if (mode === 'auto') {
+      u.orderMode = 'auto';
+      u.orderTarget = null;
+      u.path = [];
+      u.stateLabel = 'Tryb Auto AI';
+      return { ok: true, msg: `${u.name}: przywrócono Auto AI.` };
+    }
+    if (mode === 'hold') {
+      u.orderMode = 'hold';
+      u.orderTarget = { x: Math.round(u.x), y: Math.round(u.y) };
+      u.path = [];
+      u.stateLabel = 'Broni pozycji';
+      return { ok: true, msg: `${u.name}: broni obecnej pozycji.` };
+    }
+    if (mode === 'retreat') {
+      const rx = session.world.kingX + 4;
+      const ry = session.world.surfaceY[rx] - 1;
+      u.orderMode = 'retreat';
+      u.orderTarget = { x: rx, y: ry };
+      u.repathTimer = 0;
+      u.stateLabel = 'Wraca do Warowni';
+      return { ok: true, msg: `${u.name}: wycofuje się do Zamku Króla.` };
+    }
+    if (mode === 'move' && target) {
+      const tx = clamp(Math.round(target.x), 3, session.world.width - 4);
+      let ty = clamp(Math.round(target.y), 2, session.world.height - 3);
+      if (!isStandable(session.world, tx, ty, 'ally')) {
+        const below = findGroundBelow(session.world, tx, ty, 'ally', 8);
+        if (below !== null) ty = below;
+        else ty = session.world.surfaceY[tx] - 1;
+      }
+      u.orderMode = 'move';
+      u.orderTarget = { x: tx, y: ty };
+      u.repathTimer = 0;
+      u.selfRescuing = false;
+      setEntityTarget(u, session.world, tx, ty, 'ally', { repathInterval: 0.6 });
+      u.stateLabel = 'Marsz na rozkaz';
+      return { ok: true, msg: `${u.name}: rusza na wyznaczoną pozycję.` };
+    }
+    return { ok: false, reason: 'Nieznany rozkaz.' };
+  }
+
+  function getUnitUpgradeCost(u) {
+    if (!u || u.contractSec > 0 || (u.level || 1) >= 5) return null;
+    const lvl = u.level || 1;
+    const isArmy = (UNIT_MAP.get(u.role) || {}).group === 'army';
+    const cost = {
+      gold: 30 + lvl * 25,
+      food: 15 + lvl * 10
+    };
+    if (isArmy) cost.iron = 6 + lvl * 5;
+    return cost;
+  }
+
+  function upgradeUnit(session, unitId) {
+    const u = session.units.find((x) => x.id === unitId && x.hp > 0);
+    if (!u) return { ok: false, reason: 'Nie znaleziono postaci.' };
+    if (u.contractSec > 0) return { ok: false, reason: 'Najemników nie można ulepszać.' };
+    if ((u.level || 1) >= 5) return { ok: false, reason: 'Osiągnięto maksymalny poziom (5).' };
+    const cost = getUnitUpgradeCost(u);
+    if (!canAfford(session.resources, cost)) return { ok: false, reason: 'Za mało surowców na awans.' };
+
+    spendResources(session.resources, cost);
+    u.level = (u.level || 1) + 1;
+    const st = getUnitEffectiveStats(u);
+    const hpGain = st.maxHp - u.maxHp;
+    u.maxHp = st.maxHp;
+    u.hp = Math.min(u.maxHp, u.hp + hpGain + Math.round(u.maxHp * 0.25));
+    recomputeRates(session);
+    return { ok: true, level: u.level, unit: u };
+  }
+
+  function changeUnitRole(session, unitId, newRole) {
+    if (session.defense.phase === 'active') return { ok: false, reason: 'Zmiana profesji możliwa tylko w czasie pokoju.' };
+    const u = session.units.find((x) => x.id === unitId && x.hp > 0);
+    const def = UNIT_MAP.get(newRole);
+    if (!u || !def || def.group === 'merc' || u.contractSec > 0) {
+      return { ok: false, reason: 'Nie można zmienić profesji tej jednostki.' };
+    }
+    if (u.role === newRole) return { ok: false, reason: 'Jednostka już pełni tę rolę.' };
+
+    const fee = { gold: 15 };
+    if (def.group === 'army') fee.iron = 4;
+    if (!canAfford(session.resources, fee)) return { ok: false, reason: 'Za mało surowców na przekwalifikowanie.' };
+
+    spendResources(session.resources, fee);
+    u.role = def.id;
+    const st = getUnitEffectiveStats(u);
+    const ratio = u.hp / Math.max(1, u.maxHp);
+    u.maxHp = st.maxHp;
+    u.hp = Math.max(10, Math.round(u.maxHp * ratio));
+    u.orderMode = 'auto';
+    u.orderTarget = null;
+    u.path = [];
+    recomputeRates(session);
+    return { ok: true, unit: u, roleName: def.name };
+  }
+
+  function getStructureUpgradeCost(st) {
+    if (!st) return null;
+    const def = BLOCK_MAP.get(st.defId);
+    if (!def || (st.level || 1) >= (def.maxLevel || 1)) return null;
+    const mult = (st.level || 1) === 1 ? 0.9 : 1.45;
+    const cost = {};
+    for (const [k, v] of Object.entries(def.cost || {})) {
+      cost[k] = Math.max(4, Math.round(v * mult));
+    }
+    cost.gold = (cost.gold || 0) + 15 * (st.level || 1);
+    return cost;
+  }
+
+  function upgradeStructure(session, uid) {
+    if (session.defense.phase === 'active') return { ok: false, reason: 'Nie można ulepszać budowli podczas fali.' };
+    const st = session.world.structures.get(uid);
+    if (!st) return { ok: false, reason: 'Budowla nie istnieje.' };
+    const cost = getStructureUpgradeCost(st);
+    if (!cost) return { ok: false, reason: 'Budowla osiągnęła już maksymalny poziom.' };
+    if (!canAfford(session.resources, cost)) return { ok: false, reason: 'Za mało surowców na ulepszenie.' };
+
+    spendResources(session.resources, cost);
+    st.level = (st.level || 1) + 1;
+    const def = BLOCK_MAP.get(st.defId);
+    const newMax = Math.round(def.hp * (1 + (st.level - 1) * 0.40));
+    const gain = newMax - st.maxHp;
+    st.maxHp = newMax;
+    st.hp = Math.min(st.maxHp, st.hp + gain + Math.round(newMax * 0.25));
+    recomputeRates(session);
+    return { ok: true, level: st.level, structure: st };
   }
 
   function createSession(worldConfig) {
@@ -1018,7 +1330,7 @@
     const prepSec = Math.round(diff.prepSec * tempoMult);
 
     const session = {
-      version: 3,
+      version: 4,
       isTutorialSandbox: false,
       world,
       rng,
@@ -1029,7 +1341,9 @@
       selectedBlockDef: BLOCK_MAP.get('wall_wood'),
       buildDir: 1,
       selectedUnitId: null,
+      selectedEnemyId: null,
       selectedStructId: null,
+      commandingMoveUnitId: null,
       nextUnitId: 1,
       nextEnemyId: 1,
 
@@ -1059,11 +1373,21 @@
         spawnQueue: [],
         spawnTimer: 0,
         projectiles: [],
+        enemyProjectiles: [],
         waveProfileName: 'Zwiad rozbójników',
+        waveElapsedSec: 0,
+        waveStartThroneHp: 1500,
+        waveAlliesLost: 0,
+        waveRangedKills: 0,
+        waveMeleeKills: 0,
+        waveWallStallSec: 0,
         aiMemory: {
-          towerLosses: 0,
-          wallBlockedTime: 0,
-          archerKills: 0
+          rangedThreat: 0,     // rośnie gdy gracz wygrywa łucznikami/wieżami -> Tarczownicy + Łucznicy + Katapulty
+          wallThreat: 0,       // rośnie gdy wrogowie grzęzną na murach -> Drabiniarze + Saperzy + Tarany + Wieże Obl.
+          meleeThreat: 0,      // rośnie gdy Rycerze wycinają wrogów -> Łucznicy + Tarczownicy
+          quickDefeatStreak: 0,// jeśli fale padają błyskawicznie -> lekkie wzmocnienie liczebności (z limitem)
+          intensityMult: 1.0,  // bezpiecznik balansu 0.85 .. 1.45
+          lastAdaptationNote: 'Wróg dopiero rozpoznaje Twoje umocnienia.'
         }
       },
 
@@ -1095,6 +1419,7 @@
       const st = {
         uid: `st_${world.nextStructId++}`,
         defId: def.id,
+        level: 1,
         x, y: gy, w: def.w, h: def.h,
         dir, isOpen: false,
         hp: def.hp, maxHp: def.hp,
@@ -1103,7 +1428,6 @@
       registerStructure(world, st);
     };
 
-    // Startowa osada z murem 1×2, bramą 1×2 i pasującymi schodami 2×2
     placeFree('house_cottage', 14);
     placeFree('farm_wheat', 18);
     placeFree('torch_post', 22);
@@ -1120,7 +1444,7 @@
     addStartUnit('farmer', 19);
     addStartUnit('miner', 22);
     addStartUnit('knight', 24);
-    addStartUnit('archer', 27, 2); // stoi od razu na szczycie muru 1×2!
+    addStartUnit('archer', 27, 2);
 
     refreshFogForWorld(world, session.units);
     recomputeRates(session);
@@ -1131,21 +1455,21 @@
     let beds = 5;
     session.world.structures.forEach((st) => {
       const def = BLOCK_MAP.get(st.defId);
-      if (def && def.beds) beds += def.beds;
+      if (def && def.beds) beds += def.beds + ((st.level || 1) - 1) * 2;
     });
     return beds;
   }
 
   function getAuraMultiplier(session) {
     let mult = 1.0;
-    let hasBarracks = false;
+    let barracksBonus = 0;
     let hasStatue = false;
     session.world.structures.forEach((st) => {
-      if (st.defId === 'barracks') hasBarracks = true;
+      if (st.defId === 'barracks') barracksBonus = Math.max(barracksBonus, 0.15 + ((st.level || 1) - 1) * 0.06);
       if (st.defId === 'decor_king_statue') hasStatue = true;
     });
     if (hasStatue) mult += 0.15;
-    return { workMult: mult, atkMult: mult + (hasBarracks ? 0.15 : 0) };
+    return { workMult: mult, atkMult: mult + barracksBonus };
   }
 
   function canAfford(resources, cost) {
@@ -1172,37 +1496,38 @@
 
   function recomputeRates(session) {
     const aura = getAuraMultiplier(session);
-    let farms = 0;
+    let farmPower = 0;
     let farmers = 0;
-    let workers = 0;
+    let workersPower = 0;
     let mines = 0;
     let pop = 0;
 
     session.world.structures.forEach((st) => {
-      if (st.defId === 'farm_wheat') farms++;
-      if (st.defId === 'mine_shaft') mines++;
+      if (st.defId === 'farm_wheat') farmPower += 1 + ((st.level || 1) - 1) * 0.45;
+      if (st.defId === 'mine_shaft') mines += 1 + ((st.level || 1) - 1) * 0.5;
     });
 
     for (let i = 0; i < session.units.length; i++) {
       const u = session.units[i];
       if (!u || u.hp <= 0) continue;
+      const st = getUnitEffectiveStats(u);
       if (u.contractSec <= 0) pop++;
-      if (u.role === 'farmer') farmers++;
-      if (u.role === 'worker') workers++;
+      if (u.role === 'farmer') farmers += st.workMult;
+      if (u.role === 'worker') workersPower += st.workMult;
     }
 
-    const activeFarms = Math.min(farms, farmers);
-    const passiveFarms = Math.max(0, farms - activeFarms);
+    const activeFarms = Math.min(farmPower, farmers);
+    const passiveFarms = Math.max(0, farmPower - activeFarms);
 
-    session.ratesPerMin.food = Math.round((activeFarms * 34 + passiveFarms * 15) * aura.workMult - pop * 3);
-    session.ratesPerMin.wood = Math.round((8 + workers * 12) * aura.workMult);
+    session.ratesPerMin.food = Math.round((activeFarms * 36 + passiveFarms * 16) * aura.workMult - pop * 3);
+    session.ratesPerMin.wood = Math.round((8 + workersPower * 12) * aura.workMult);
     session.ratesPerMin.stone = Math.round((5 + mines * 5) * aura.workMult);
     session.ratesPerMin.iron = Math.round(mines * 3 * aura.workMult);
     session.ratesPerMin.gold = Math.round((14 + pop * 3) * aura.workMult);
   }
 
   // =========================================================================
-  // 7. OPERACJE NA SIATCE (BUDOWANIE, OBRACANIE, ROZBIERANIE, KOPANIE)
+  // 8. OPERACJE NA SIATCE (BUDOWANIE, OBRACANIE, ROZBIERANIE, KOPANIE)
   // =========================================================================
   function isDlcUnlocked(session, dlcKey) {
     if (!dlcKey) return true;
@@ -1241,9 +1566,7 @@
       } else {
         const below = getStructureAt(world, bx, by);
         const belowDef = below ? BLOCK_MAP.get(below.defId) : null;
-        if (belowDef && (belowDef.standOnTop || belowDef.isLadder || belowDef.isStairs)) {
-          hasSupport = true;
-        }
+        if (belowDef && (belowDef.standOnTop || belowDef.isLadder || belowDef.isStairs)) hasSupport = true;
       }
     }
     if (!hasSupport && def.isLadder) {
@@ -1253,28 +1576,23 @@
 
     if (!hasSupport) return { ok: false, reason: 'Budowla musi stać na stabilnym podłożu.' };
     if (!canAfford(session.resources, def.cost)) return { ok: false, reason: 'Za mało surowców.' };
-
     return { ok: true };
   }
 
   function placeStructure(session, defId, gx, gy, dir = 1, fxCallbacks = {}) {
     const check = canPlaceStructure(session, defId, gx, gy);
     if (!check.ok) return check;
-
     const def = BLOCK_MAP.get(defId);
     spendResources(session.resources, def.cost);
 
     const st = {
       uid: `st_${session.world.nextStructId++}`,
       defId: def.id,
-      x: gx,
-      y: gy,
-      w: def.w,
-      h: def.h,
+      level: 1,
+      x: gx, y: gy, w: def.w, h: def.h,
       dir: dir === -1 ? -1 : 1,
       isOpen: false,
-      hp: def.hp,
-      maxHp: def.hp,
+      hp: def.hp, maxHp: def.hp,
       fireCooldown: 0
     };
     registerStructure(session.world, st);
@@ -1282,7 +1600,6 @@
     session.guide.steps.builtBlock = true;
     recomputeRates(session);
     refreshFogForWorld(session.world, session.units);
-
     if (fxCallbacks.onBuild) fxCallbacks.onBuild(st);
     return { ok: true, structure: st };
   }
@@ -1334,10 +1651,7 @@
         if (world.getFog(x, y) === FOG.HIDDEN) continue;
         const tid = world.getTile(x, y);
         if (!isSolidTerrain(tid) || tid === TILES.BEDROCK) continue;
-        // Nie pozwól przekopać ścianki trzymającej zbiornik wody!
-        if (world.getTile(x - 1, y) === TILES.WATER || world.getTile(x + 1, y) === TILES.WATER || world.getTile(x, y - 1) === TILES.WATER) {
-          continue;
-        }
+        if (world.getTile(x - 1, y) === TILES.WATER || world.getTile(x + 1, y) === TILES.WATER || world.getTile(x, y - 1) === TILES.WATER) continue;
         if (getStructureAt(world, x, y - 1)) continue;
         const key = `${x},${y}`;
         if (!world.digOrders.has(key)) {
@@ -1358,18 +1672,14 @@
     if (!isMerc && session.defense.phase === 'active') {
       return { ok: false, reason: 'Podczas fali możesz wzywać tylko Najemników.' };
     }
-
     if (!isMerc) {
       const regularPop = session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).length;
       const beds = getBedsCapacity(session);
       if (regularPop >= beds) {
-        return { ok: false, reason: `Brak wolnych łóżek (${regularPop}/${beds}). Zbuduj Chatę osadników.` };
+        return { ok: false, reason: `Brak wolnych łóżek (${regularPop}/${beds}). Zbuduj lub ulepsz Chatę.` };
       }
     }
-
-    if (!canAfford(session.resources, def.cost)) {
-      return { ok: false, reason: 'Za mało surowców na rekrutację.' };
-    }
+    if (!canAfford(session.resources, def.cost)) return { ok: false, reason: 'Za mało surowców na rekrutację.' };
 
     spendResources(session.resources, def.cost);
     const sx = session.world.kingX + 4;
@@ -1377,16 +1687,12 @@
     const u = createUnit(session, def.id, sx, sy);
     session.units.push(u);
     recomputeRates(session);
-
     if (fxCallbacks.onRecruit) fxCallbacks.onRecruit(u);
     return { ok: true, unit: u };
   }
 
   function getRepairAllInfo(session) {
-    let count = 0;
-    let wood = 0;
-    let stone = 0;
-    let gold = 0;
+    let count = 0; let wood = 0; let stone = 0; let gold = 0;
     session.world.structures.forEach((st) => {
       if (st.hp < st.maxHp) {
         count++;
@@ -1408,81 +1714,150 @@
 
   function repairAllStructures(session) {
     const info = getRepairAllInfo(session);
-    if (!info.available) return { ok: false, reason: 'Brak uszkodzonych budowli do naprawy.' };
-    if (!canAfford(session.resources, info.cost)) return { ok: false, reason: 'Za mało surowców na naprawę wszystkiego.' };
+    if (!info.available) return { ok: false, reason: 'Brak uszkodzonych budowli.' };
+    if (!canAfford(session.resources, info.cost)) return { ok: false, reason: 'Za mało surowców na naprawę.' };
     spendResources(session.resources, info.cost);
     session.world.structures.forEach((st) => { st.hp = st.maxHp; });
     return { ok: true, repaired: info.count };
   }
 
   // =========================================================================
-  // 8. SYSTEM FAL (PEWNY SPAWN, SZTURM TERAZ, ADAPTACYJNE AI WROGÓW)
+  // 9. ADAPTACYJNE AI WROGÓW (9 KLAS, KONTROWANIE OBRONY + BEZPIECZNIK BALANSU)
   // =========================================================================
+  function updateEnemyAdaptationAfterWave(session) {
+    const def = session.defense;
+    const mem = def.aiMemory;
+
+    const totalKills = Math.max(1, def.waveRangedKills + def.waveMeleeKills);
+    const rangedRatio = def.waveRangedKills / totalKills;
+    const meleeRatio = def.waveMeleeKills / totalKills;
+
+    // Stopniowe uczenie się na podstawie tego, co zniszczyło wrogów
+    mem.rangedThreat = mem.rangedThreat * 0.65 + (rangedRatio > 0.55 ? 2.2 : 0.4);
+    mem.meleeThreat = mem.meleeThreat * 0.65 + (meleeRatio > 0.55 ? 2.0 : 0.3);
+    mem.wallThreat = mem.wallThreat * 0.65 + (def.waveWallStallSec > 10 ? 2.4 : 0.5);
+
+    const throneDmgTaken = Math.max(0, def.waveStartThroneHp - def.throne.hp);
+    const easyWin = def.waveElapsedSec < 24 && throneDmgTaken === 0 && def.waveAlliesLost === 0;
+    const hardFight = throneDmgTaken > 200 || def.waveAlliesLost >= 2 || def.throne.hp < def.throne.maxHp * 0.45;
+
+    if (easyWin) {
+      mem.quickDefeatStreak = Math.min(3, mem.quickDefeatStreak + 1);
+      mem.intensityMult = clamp(mem.intensityMult + 0.14, 0.85, 1.45);
+    } else if (hardFight) {
+      mem.quickDefeatStreak = 0;
+      mem.intensityMult = clamp(mem.intensityMult - 0.15, 0.85, 1.45);
+    } else {
+      mem.quickDefeatStreak = Math.max(0, mem.quickDefeatStreak - 1);
+    }
+
+    // Czytelny raport wywiadu pod UI
+    if (mem.rangedThreat >= mem.wallThreat && mem.rangedThreat > 1.8) {
+      mem.lastAdaptationNote = 'Wróg zauważył Twój silny ostrzał — następna fala wystawi Tarczowników, Łuczników i Katapulty!';
+    } else if (mem.wallThreat > 1.8) {
+      mem.lastAdaptationNote = 'Twoje mury zatrzymały szturm — wróg szykuje Saperów, Drabiniarzy, Tarany i Wieże Oblężnicze!';
+    } else if (mem.quickDefeatStreak >= 2) {
+      mem.lastAdaptationNote = 'Rozbiłeś ostatnie fale zbyt szybko — wróg rzuca większe siły w kolejnym ataku!';
+    } else {
+      mem.lastAdaptationNote = 'Wróg testuje mieszane oddziały, szukając słabego punktu twierdzy.';
+    }
+  }
+
   function buildWaveComposition(session) {
     const w = session.defense.waveNumber;
     const diff = DIFFICULTIES[session.world.config.difficulty] || DIFFICULTIES.normal;
     const mem = session.defense.aiMemory;
     const queue = [];
 
-    const totalCount = Math.min(32, 3 + Math.floor(w * 2.2));
-    let profileName = 'Zwiad rozbójników';
+    const baseCount = 3 + Math.floor(w * 2.1);
+    const totalCount = clamp(Math.round(baseCount * (mem.intensityMult || 1.0)), 3, 36);
 
-    const preferClimbers = mem.wallBlockedTime > 12 || w >= 2;
-    const preferSappers = mem.towerLosses > 3 || w >= 3;
-    const includeRam = w >= 4 && (w % 2 === 0 || mem.wallBlockedTime > 18);
+    const antiRanged = mem.rangedThreat > 1.6 && w >= 2;
+    const antiWall = mem.wallThreat > 1.6 && w >= 2;
     const includeBoss = w % 5 === 0;
 
-    if (includeBoss) profileName = 'Szturm Wodza Oblężenia';
-    else if (includeRam) profileName = 'Natarcie z Taranem';
-    else if (preferSappers) profileName = 'Szturm Saperów';
-    else if (preferClimbers) profileName = 'Szturm Drabiniarzy';
+    let profileName = 'Zwiad rozbójników';
+    if (includeBoss) profileName = 'Wielkie Oblężenie Wodza';
+    else if (antiRanged && w >= 4) profileName = 'Kontratak Artyleryjski';
+    else if (antiWall && w >= 3) profileName = 'Szturm Wyburzeniowy';
+    else if (antiRanged) profileName = 'Falanga Tarczowników';
+    else if (w >= 3) profileName = 'Natarcie Oblężnicze';
 
+    // 1. Piechota (ważona adaptacją AI!)
     for (let i = 0; i < totalCount; i++) {
+      const r = session.rng.next();
       let kind = 'raider';
-      const roll = session.rng.next();
-      if (preferSappers && roll < 0.25) kind = 'sapper';
-      else if (preferClimbers && roll < 0.50) kind = 'climber';
+
+      if (antiRanged) {
+        if (r < 0.38) kind = 'shieldbearer';
+        else if (r < 0.64) kind = 'archer_enemy';
+        else if (r < 0.80 && w >= 3) kind = 'sapper';
+        else if (r < 0.90) kind = 'climber';
+      } else if (antiWall) {
+        if (r < 0.34) kind = 'climber';
+        else if (r < 0.60 && w >= 3) kind = 'sapper';
+        else if (r < 0.78) kind = 'shieldbearer';
+        else if (r < 0.90) kind = 'archer_enemy';
+      } else {
+        if (w >= 2 && r < 0.24) kind = 'shieldbearer';
+        else if (w >= 2 && r < 0.44) kind = 'climber';
+        else if (w >= 2 && r < 0.60) kind = 'archer_enemy';
+        else if (w >= 3 && r < 0.74) kind = 'sapper';
+      }
       queue.push(kind);
     }
-    if (includeRam) queue.push('ram');
-    if (includeBoss) queue.push('boss');
 
-    const scaleHp = (1 + (w - 1) * 0.20) * diff.enemyHpMult;
-    const scaleDmg = (1 + (w - 1) * 0.14) * diff.enemyDmgMult;
+    // 2. Pojazdy oblężnicze i machiny (wyraźnie zróżnicowane od 3. fali!)
+    if (w >= 3 && (antiWall || w % 2 === 1)) {
+      queue.push('ram');
+    }
+    if (w >= 4 && (antiRanged || w % 2 === 0)) {
+      queue.push('catapult');
+      if (w >= 7 && antiRanged) queue.push('catapult');
+    }
+    if (w >= 5 && (antiWall || w % 3 === 2)) {
+      queue.push('siege_tower');
+    }
+    if (includeBoss) {
+      queue.push('boss');
+    }
+
+    const scaleHp = (1 + (w - 1) * 0.19) * diff.enemyHpMult;
+    const scaleDmg = (1 + (w - 1) * 0.13) * diff.enemyDmgMult;
 
     return { queue, profileName, scaleHp, scaleDmg };
   }
 
-  function spawnEnemyFromKind(session, kind, scaleHp, scaleDmg) {
+  function spawnEnemyFromKind(session, kind, scaleHp, scaleDmg, customX = null, customY = null) {
     const world = session.world;
-    const sx = world.spawnX - 2;
-    const sy = world.surfaceY[sx] - 1;
+    const sx = customX !== null ? clamp(Math.round(customX), 12, world.width - 4) : (world.spawnX - 2);
+    const sy = customY !== null ? customY : (world.surfaceY[sx] - 1);
     const id = session.nextEnemyId++;
-
-    const statsByKind = {
-      raider:  { hp: 90,  dmg: 14, speed: 3.3, structMult: 1.1, reward: 12 },
-      climber: { hp: 80,  dmg: 15, speed: 3.8, structMult: 0.9, reward: 14 },
-      sapper:  { hp: 115, dmg: 18, speed: 3.0, structMult: 2.3, reward: 18 },
-      ram:     { hp: 380, dmg: 44, speed: 2.0, structMult: 3.4, reward: 45 },
-      boss:    { hp: 640, dmg: 38, speed: 2.6, structMult: 2.2, reward: 90 }
-    };
-    const base = statsByKind[kind] || statsByKind.raider;
-    const hp = Math.round(base.hp * scaleHp);
+    const def = ENEMY_MAP.get(kind) || ENEMY_CATALOG[0];
+    const hp = Math.round(def.hp * scaleHp);
 
     return {
       id,
-      kind,
+      kind: def.id,
       x: sx,
       y: sy,
       vx: 0,
       inWater: false,
       hp,
       maxHp: hp,
-      dmg: Math.round(base.dmg * scaleDmg),
-      speed: base.speed,
-      structMult: base.structMult,
-      reward: base.reward,
+      dmg: Math.round(def.dmg * scaleDmg),
+      armor: def.armor || 0,
+      arrowResist: def.arrowResist || 0,
+      speed: def.speed,
+      range: def.range,
+      structMult: def.structMult,
+      reward: def.reward,
+      isVehicle: Boolean(def.isVehicle),
+      troopsInside: def.carriesTroops || 0,
       atkCooldown: 0,
+      fireAnim: 0,
+      scaleHp,
+      scaleDmg,
       path: [],
       pathNavVersion: 0,
       repathTimer: 0
@@ -1491,18 +1866,21 @@
 
   function startWaveNow(session, callbacks = {}) {
     const def = session.defense;
-    if (def.phase !== 'prep') {
-      return { ok: false, reason: 'Fala jest już aktywna.' };
-    }
+    if (def.phase !== 'prep') return { ok: false, reason: 'Fala jest już aktywna.' };
 
     const comp = buildWaveComposition(session);
     def.phase = 'active';
     def.prepRemainingSec = 0;
     def.waveProfileName = comp.profileName;
+    def.waveElapsedSec = 0;
+    def.waveStartThroneHp = def.throne.hp;
+    def.waveAlliesLost = 0;
+    def.waveRangedKills = 0;
+    def.waveMeleeKills = 0;
+    def.waveWallStallSec = 0;
+
     def.spawnQueue = comp.queue.map((kind) => ({
-      kind,
-      scaleHp: comp.scaleHp,
-      scaleDmg: comp.scaleDmg
+      kind, scaleHp: comp.scaleHp, scaleDmg: comp.scaleDmg
     }));
     def.spawnTimer = 0;
     session.guide.steps.startedWave = true;
@@ -1511,7 +1889,7 @@
     for (let i = 0; i < instantCount; i++) {
       const item = def.spawnQueue.shift();
       const e = spawnEnemyFromKind(session, item.kind, item.scaleHp, item.scaleDmg);
-      e.x -= i * 1.1;
+      e.x -= i * 1.2;
       e.y = session.world.surfaceY[clamp(Math.round(e.x), 0, session.world.width - 1)] - 1;
       def.enemies.push(e);
     }
@@ -1534,7 +1912,7 @@
   }
 
   // =========================================================================
-  // 9. PĘTLA SYMULACJI: INTELIGENTNE AI JEDNOSTEK, WROGÓW, WIEŻ I EKONOMII
+  // 10. PĘTLA SYMULACJI: INTELIGENTNE AI JEDNOSTEK, WROGÓW, KATAPULT I WIEŻ
   // =========================================================================
   function findAdjacentStandable(world, gx, gy, faction) {
     const candidates = [
@@ -1553,7 +1931,6 @@
     const world = session.world;
     let best = null;
     let bestScore = -1e9;
-
     world.structures.forEach((st) => {
       const def = BLOCK_MAP.get(st.defId);
       if (!def || !def.standOnTop) return;
@@ -1561,27 +1938,20 @@
       const topX = st.x;
       const topY = st.y - st.h;
       if (!isStandable(world, topX, topY, 'ally')) return;
-
       const occupied = session.units.some((o) => o !== unit && o.hp > 0 && Math.abs(o.x - topX) < 0.7 && Math.abs(o.y - topY) < 0.7);
       if (occupied) return;
-
       const score = topX * 1.4 - topY * 2.5 + (st.defId === 'tower_archer' ? 14 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        best = { x: topX, y: topY };
-      }
+      if (score > bestScore) { bestScore = score; best = { x: topX, y: topY }; }
     });
-
     return best;
   }
 
   function findBlockingStructureInFrontOfEnemy(world, ex, ey) {
     const gx = Math.round(ex);
     const gy = Math.round(ey);
-    // Sprawdzamy dokładnie 1 kafelek na lewo (na wysokości nóg i tułowia wroga)
     const checks = [
-      [Math.floor(ex - 0.55), gy],
-      [Math.floor(ex - 0.55), gy - 1],
+      [Math.floor(ex - 0.6), gy],
+      [Math.floor(ex - 0.6), gy - 1],
       [gx - 1, gy],
       [gx - 1, gy - 1]
     ];
@@ -1589,11 +1959,83 @@
       const st = getStructureAt(world, checks[i][0], checks[i][1]);
       if (!st) continue;
       const def = BLOCK_MAP.get(st.defId);
-      if (def && def.solidForEnemy && !(def.isGate && st.isOpen)) {
-        return { st, def };
-      }
+      if (def && def.solidForEnemy && !(def.isGate && st.isOpen)) return { st, def };
     }
     return null;
+  }
+
+  function damageUnit(session, unit, rawDmg, callbacks) {
+    if (!unit || unit.hp <= 0) return;
+    const st = getUnitEffectiveStats(unit);
+    const finalDmg = Math.max(2, Math.round(rawDmg - st.armor * 0.6));
+    unit.hp -= finalDmg;
+    if (callbacks.onHit) callbacks.onHit(unit.x, unit.y, finalDmg, '#f87171');
+    if (unit.hp <= 0 && session.defense.phase === 'active') {
+      session.defense.waveAlliesLost += 1;
+    }
+  }
+
+  function damageEnemy(session, enemy, rawDmg, killerUnit, callbacks, opts = {}) {
+    if (!enemy || enemy.hp <= 0) return;
+    const isArrow = Boolean(opts.isArrow);
+    const armorPierce = Boolean(opts.armorPierce);
+
+    let dmg = rawDmg;
+    if (isArrow && !armorPierce && enemy.arrowResist > 0) {
+      dmg = dmg * (1 - enemy.arrowResist);
+    }
+    const effArmor = armorPierce ? Math.floor((enemy.armor || 0) * 0.25) : (enemy.armor || 0);
+    const finalDmg = Math.max(3, Math.round(dmg - effArmor * 0.55));
+    enemy.hp -= finalDmg;
+    if (callbacks.onHit) callbacks.onHit(enemy.x, enemy.y, finalDmg, isArrow && enemy.arrowResist > 0.35 && !armorPierce ? '#94a3b8' : '#fde047');
+
+    if (enemy.hp <= 0) {
+      session.resources.gold += enemy.reward;
+      session.economy.progress.totalKills += 1;
+      session.economy.progress.totalCrownsEarned += enemy.reward;
+      if (isArrow) session.defense.waveRangedKills += 1;
+      else session.defense.waveMeleeKills += 1;
+
+      if (killerUnit) killerUnit.kills = (killerUnit.kills || 0) + 1;
+
+      // Saper Wroga wybucha przy śmierci i uszkadza pobliskie budowle!
+      const eDef = ENEMY_MAP.get(enemy.kind);
+      if (eDef && eDef.explodeOnDeath) {
+        session.world.structures.forEach((st) => {
+          if (Math.hypot(st.x - enemy.x, st.y - enemy.y) <= 2.4) {
+            st.hp -= 55;
+            if (st.hp <= 0) {
+              unregisterStructure(session.world, st.uid);
+              if (callbacks.onStructDestroyed) callbacks.onStructDestroyed(st);
+            }
+          }
+        });
+        if (callbacks.onExplosion) callbacks.onExplosion(enemy.x, enemy.y);
+      }
+
+      // Wieża Oblężnicza wysadza szturmowców przy zniszczeniu!
+      if (enemy.troopsInside > 0) {
+        deploySiegeTowerTroops(session, enemy, callbacks);
+      }
+
+      if (callbacks.onEnemyKilled) callbacks.onEnemyKilled(enemy);
+    }
+  }
+
+  function deploySiegeTowerTroops(session, towerEnemy, callbacks) {
+    const count = towerEnemy.troopsInside || 0;
+    towerEnemy.troopsInside = 0;
+    for (let k = 0; k < count; k++) {
+      const kind = k === 0 ? 'shieldbearer' : 'raider';
+      const spawned = spawnEnemyFromKind(
+        session, kind, towerEnemy.scaleHp, towerEnemy.scaleDmg,
+        towerEnemy.x + (k - 1) * 0.8,
+        Math.max(2, towerEnemy.y - 1)
+      );
+      enforceEntitySurface(spawned, session.world, 'enemy');
+      session.defense.enemies.push(spawned);
+    }
+    if (callbacks.onToast) callbacks.onToast('Wieża Oblężnicza wysadziła oddział szturmowy!');
   }
 
   function tickUnits(session, dt, callbacks) {
@@ -1605,6 +2047,7 @@
     for (let i = session.units.length - 1; i >= 0; i--) {
       const u = session.units[i];
       if (!u || u.hp <= 0) {
+        if (session.selectedUnitId === (u && u.id)) session.selectedUnitId = null;
         session.units.splice(i, 1);
         continue;
       }
@@ -1612,6 +2055,7 @@
       if (u.contractSec > 0) {
         u.contractSec -= dt;
         if (u.contractSec <= 0) {
+          if (session.selectedUnitId === u.id) session.selectedUnitId = null;
           session.units.splice(i, 1);
           if (callbacks.onToast) callbacks.onToast(`${u.name} zakończył swój kontrakt najemniczy.`);
           continue;
@@ -1619,18 +2063,48 @@
       }
 
       const uDef = UNIT_MAP.get(u.role) || UNITS[0];
+      const uStats = getUnitEffectiveStats(u);
       u.atkCooldown = Math.max(0, u.atkCooldown - dt);
       u.repathTimer = Math.max(0, u.repathTimer - dt);
 
+      // Detektor utknięcia pod ziemią -> uruchamia samowykopywanie + zasypywanie dziury!
+      const gx = clamp(Math.round(u.x), 0, world.width - 1);
+      const isUnderground = Math.round(u.y) > world.surfaceY[gx];
+      if (u.selfRescuing) {
+        if (tickUndergroundSelfRescue(session, u, dt, callbacks)) continue;
+      }
+
+      if (Math.hypot(u.x - (u.lastCheckX || u.x), u.y - (u.lastCheckY || u.y)) < 0.08) {
+        u.stuckTimer = (u.stuckTimer || 0) + dt;
+      } else {
+        u.stuckTimer = 0;
+        u.lastCheckX = u.x;
+        u.lastCheckY = u.y;
+      }
+
+      // Jeśli postać pod ziemią utknęła lub ruszyła fala i nie umie wrócić -> sama się wykopuje!
+      if (isUnderground && (u.stuckTimer > 2.2 || (isWave && uDef.group === 'civil' && u.path.length === 0))) {
+        const escapeTest = findPlatformPath(world, u.x, u.y, world.kingX + 4, world.kingGroundY - 1, {
+          faction: 'ally', allowPartial: false, maxNodes: 360
+        });
+        if (!escapeTest || escapeTest.length === 0) {
+          u.selfRescuing = true;
+          u.rescueTimer = 0;
+          continue;
+        }
+      }
+
+      // Regeneracja przy Warowni lub Koszarach
       const nearKeep = Math.abs(u.x - world.kingX) < 6;
       let nearBarracks = false;
       world.structures.forEach((st) => {
-        if (st.defId === 'barracks' && Math.hypot(u.x - st.x, u.y - st.y) < 4.5) nearBarracks = true;
+        if (st.defId === 'barracks' && Math.hypot(u.x - st.x, u.y - st.y) < 5.0) nearBarracks = true;
       });
       if ((nearKeep || nearBarracks) && u.hp < u.maxHp) {
-        u.hp = Math.min(u.maxHp, u.hp + (nearBarracks ? 12 : 6) * dt);
+        u.hp = Math.min(u.maxHp, u.hp + (nearBarracks ? 14 : 7) * dt);
       }
 
+      // Najbliższy wróg
       let nearestEnemy = null;
       let nearestDist = Infinity;
       for (let j = 0; j < def.enemies.length; j++) {
@@ -1641,7 +2115,53 @@
       }
 
       const isCombat = uDef.group === 'army' || uDef.group === 'merc';
+      const isRanged = u.role === 'archer' || u.role === 'merc_crossbow';
 
+      // --- 1. ROZKAZY RĘCZNE GRACZA (Marsz / Odwrót / Broń pozycji) ---
+      if (u.orderMode === 'move' || u.orderMode === 'retreat') {
+        const tgt = u.orderTarget;
+        if (tgt && Math.hypot(u.x - tgt.x, u.y - tgt.y) > 0.9) {
+          u.stateLabel = u.orderMode === 'retreat' ? 'Wraca do Warowni' : 'Marsz na rozkaz';
+          if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
+            setEntityTarget(u, world, tgt.x, tgt.y, 'ally', { repathInterval: 0.7 });
+          }
+          moveEntityAlongPath(u, world, dt, uStats.speed * 1.08, 'ally');
+          continue;
+        } else {
+          // Dotarł na miejsce!
+          if (u.orderMode === 'retreat') {
+            u.orderMode = 'auto';
+            u.orderTarget = null;
+          } else {
+            u.orderMode = 'hold';
+          }
+          u.vx = 0;
+        }
+      }
+
+      if (u.orderMode === 'hold') {
+        u.vx = 0;
+        enforceEntitySurface(u, world, 'ally');
+        u.stateLabel = 'Broni pozycji (rozkaz)';
+        if (nearestEnemy) {
+          const elevated = u.y < (world.surfaceY[gx] - 1.8);
+          const effRange = isRanged ? uStats.range * (elevated ? 1.25 : 1.0) : (uStats.range + 0.45);
+          if (nearestDist <= effRange) {
+            u.facing = nearestEnemy.x >= u.x ? 1 : -1;
+            if (u.atkCooldown <= 0) {
+              if (isRanged) {
+                fireAllyProjectile(session, u, uStats, nearestEnemy, aura, elevated, callbacks);
+              } else {
+                u.atkCooldown = u.role === 'merc_berserker' ? 0.60 : 0.82;
+                damageEnemy(session, nearestEnemy, Math.round(uStats.dmg * aura.atkMult), u, callbacks);
+              }
+            }
+          }
+        }
+        continue;
+      }
+
+      // --- 2. AUTO AI CYWILÓW PODCZAS FALI ---
       if (!isCombat && isWave) {
         u.stateLabel = 'Schronienie przy zamku';
         const safeX = world.kingX + 4 + (u.id % 5);
@@ -1650,7 +2170,7 @@
           if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
             setEntityTarget(u, world, safeX, safeY, 'ally', { repathInterval: 1.0 });
           }
-          moveEntityAlongPath(u, world, dt, uDef.speed * 1.15, 'ally');
+          moveEntityAlongPath(u, world, dt, uStats.speed * 1.15, 'ally');
         } else {
           u.vx = 0;
           enforceEntitySurface(u, world, 'ally');
@@ -1658,52 +2178,35 @@
         continue;
       }
 
+      // --- 3. AUTO AI WOJSKA ---
       if (isCombat) {
-        const isRanged = u.role === 'archer' || u.role === 'merc_crossbow';
-
-        if (u.contractSec <= 0 && u.hp < u.maxHp * 0.30 && !nearKeep && !nearBarracks) {
+        if (u.contractSec <= 0 && u.hp < u.maxHp * 0.28 && !nearKeep && !nearBarracks) {
           u.stateLabel = 'Taktyczny odwrót';
           const healX = world.kingX + 4;
           const healY = world.surfaceY[healX] - 1;
           if (u.repathTimer <= 0) setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 0.9 });
-          moveEntityAlongPath(u, world, dt, uDef.speed * 1.15, 'ally');
+          moveEntityAlongPath(u, world, dt, uStats.speed * 1.15, 'ally');
           continue;
         }
 
         if (isRanged) {
-          const elevated = u.y < (world.surfaceY[clamp(Math.round(u.x), 0, world.width - 1)] - 1.8);
-          const effRange = uDef.range * (elevated ? 1.25 : 1.0);
+          const elevated = u.y < (world.surfaceY[gx] - 1.8);
+          const effRange = uStats.range * (elevated ? 1.25 : 1.0);
 
           if (nearestEnemy && nearestDist <= effRange) {
             if (!elevated && nearestDist < 3.0 && nearestEnemy.x > u.x) {
               u.stateLabel = 'Utrzymuje dystans';
               const stepBackX = clamp(Math.round(u.x - 3), world.kingX + 3, world.width - 4);
               if (u.repathTimer <= 0) setEntityTarget(u, world, stepBackX, world.surfaceY[stepBackX] - 1, 'ally', { repathInterval: 0.65 });
-              moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+              moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             } else {
               u.vx = 0;
               u.facing = nearestEnemy.x >= u.x ? 1 : -1;
               u.stateLabel = elevated ? 'Ostrzał z murów' : 'Ostrzał wroga';
               enforceEntitySurface(u, world, 'ally');
             }
-
             if (u.atkCooldown <= 0) {
-              u.atkCooldown = u.role === 'merc_crossbow' ? 0.82 : 1.02;
-              const dx = nearestEnemy.x - u.x;
-              const dy = (nearestEnemy.y - 0.5) - (u.y - 0.4);
-              const dist = Math.max(0.2, Math.hypot(dx, dy));
-              const spd = 22;
-              def.projectiles.push({
-                x: u.x + 0.5,
-                y: u.y + 0.1,
-                vx: (dx / dist) * spd,
-                vy: (dy / dist) * spd - 1.4,
-                dmg: Math.round(uDef.dmg * aura.atkMult * (elevated ? 1.2 : 1.0)),
-                color: u.role === 'merc_crossbow' ? '#c084fc' : '#fde047',
-                ownerUnit: u,
-                life: 2.2
-              });
-              if (callbacks.onShoot) callbacks.onShoot();
+              fireAllyProjectile(session, u, uStats, nearestEnemy, aura, elevated, callbacks);
             }
           } else {
             const highSpot = findBestHighSpotForArcher(session, u);
@@ -1712,14 +2215,14 @@
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.1 });
               }
-              moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+              moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             } else if (nearestEnemy) {
               u.stateLabel = 'Zajmuje pozycję';
               if (u.repathTimer <= 0) {
-                const targetX = clamp(Math.round(nearestEnemy.x - 8), world.kingX + 4, world.width - 6);
+                const targetX = clamp(Math.round(nearestEnemy.x - 9), world.kingX + 4, world.width - 6);
                 setEntityTarget(u, world, targetX, world.surfaceY[targetX] - 1, 'ally', { repathInterval: 0.75 });
               }
-              moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+              moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             } else {
               u.stateLabel = elevated ? 'Warta na murach' : 'Patrol twierdzy';
               u.vx = 0;
@@ -1728,21 +2231,21 @@
           }
         } else {
           if (nearestEnemy) {
-            if (nearestDist <= uDef.range + 0.35) {
+            if (nearestDist <= uStats.range + 0.4) {
               u.vx = 0;
               u.facing = nearestEnemy.x >= u.x ? 1 : -1;
               u.stateLabel = 'Walka wręcz';
               enforceEntitySurface(u, world, 'ally');
               if (u.atkCooldown <= 0) {
-                u.atkCooldown = u.role === 'merc_berserker' ? 0.60 : 0.82;
-                damageEnemy(session, nearestEnemy, Math.round(uDef.dmg * aura.atkMult), u, callbacks);
+                u.atkCooldown = u.role === 'merc_berserker' ? 0.58 : 0.80;
+                damageEnemy(session, nearestEnemy, Math.round(uStats.dmg * aura.atkMult), u, callbacks);
               }
             } else {
               u.stateLabel = 'Szarżuje na wroga';
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 setEntityTarget(u, world, nearestEnemy.x, nearestEnemy.y, 'ally', { repathInterval: 0.6 });
               }
-              moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+              moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             }
           } else {
             let guardX = 25;
@@ -1758,7 +2261,7 @@
               if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
                 setEntityTarget(u, world, guardX, guardY, 'ally', { repathInterval: 1.2 });
               }
-              moveEntityAlongPath(u, world, dt, uDef.speed * 0.85, 'ally');
+              moveEntityAlongPath(u, world, dt, uStats.speed * 0.85, 'ally');
             } else {
               u.stateLabel = 'Warta przy bramie';
               u.vx = 0;
@@ -1770,7 +2273,7 @@
         continue;
       }
 
-      // Praca cywilów w czasie pokoju
+      // --- 4. AUTO AI CYWILÓW (KOPANIE, NAPRAWA, FARMA) ---
       if ((u.role === 'miner' || u.role === 'worker') && world.digOrders.size > 0) {
         let bestOrder = null;
         let bestStand = null;
@@ -1780,33 +2283,44 @@
           const stand = findAdjacentStandable(world, ord.x, ord.y, 'ally');
           if (!stand) return;
           const d = Math.hypot(stand.x - u.x, stand.y - u.y);
-          if (d < bestDist) {
-            bestDist = d;
-            bestOrder = ord;
-            bestStand = stand;
-          }
+          if (d < bestDist) { bestDist = d; bestOrder = ord; bestStand = stand; }
         });
 
         if (bestOrder && bestStand) {
-          if (Math.hypot(u.x - bestStand.x, u.y - bestStand.y) <= 1.45) {
+          if (Math.hypot(u.x - bestStand.x, u.y - bestStand.y) <= 1.55) {
             u.vx = 0;
             u.facing = bestOrder.x >= u.x ? 1 : -1;
             u.stateLabel = 'Kopie tunel';
+            u.stuckTimer = 0;
             enforceEntitySurface(u, world, 'ally');
-            const digSpeed = (u.role === 'miner' ? 1.35 : 0.7) * aura.workMult;
+            const digSpeed = (u.role === 'miner' ? 1.45 : 0.75) * uStats.workMult * aura.workMult;
             bestOrder.progress += digSpeed * dt;
-            if (bestOrder.progress >= 1.0) {
-              finishDigOrder(session, bestOrder, u, callbacks);
-            }
+            if (bestOrder.progress >= 1.0) finishDigOrder(session, bestOrder, u, callbacks);
           } else {
             u.stateLabel = 'Idzie kopać';
             if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
               setEntityTarget(u, world, bestStand.x, bestStand.y, 'ally', { repathInterval: 0.9 });
             }
-            moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+            moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
           }
           continue;
         }
+      }
+
+      // Jeśli górnik skończył kopać i siedzi w głębokim wykopie bez wyjścia -> wróć na powierzchnię (zasypując wyjście!)
+      if (isUnderground && world.digOrders.size === 0) {
+        const surfacePath = findPlatformPath(world, u.x, u.y, world.kingX + 6, world.kingGroundY - 1, {
+          faction: 'ally', allowPartial: false, maxNodes: 380
+        });
+        if (surfacePath && surfacePath.length > 0) {
+          u.stateLabel = 'Wraca z kopalni';
+          if (u.path.length === 0) u.path = surfacePath;
+          moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
+        } else {
+          u.selfRescuing = true;
+          u.rescueTimer = 0;
+        }
+        continue;
       }
 
       if (u.role === 'worker') {
@@ -1820,15 +2334,16 @@
         });
         if (damaged) {
           const stand = findAdjacentStandable(world, damaged.x, damaged.y, 'ally') || { x: damaged.x - 1, y: damaged.y };
-          if (Math.hypot(u.x - stand.x, u.y - stand.y) <= 1.7) {
+          if (Math.hypot(u.x - stand.x, u.y - stand.y) <= 1.75) {
             u.vx = 0;
             u.stateLabel = 'Naprawia mury';
+            u.stuckTimer = 0;
             enforceEntitySurface(u, world, 'ally');
-            damaged.hp = Math.min(damaged.maxHp, damaged.hp + 30 * aura.workMult * dt);
+            damaged.hp = Math.min(damaged.maxHp, damaged.hp + 32 * uStats.workMult * aura.workMult * dt);
           } else {
             u.stateLabel = 'Idzie naprawiać';
             if (u.repathTimer <= 0) setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 1.0 });
-            moveEntityAlongPath(u, world, dt, uDef.speed, 'ally');
+            moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
           }
           continue;
         }
@@ -1843,7 +2358,7 @@
           if (Math.hypot(u.x - fx, u.y - fy) > 0.8) {
             u.stateLabel = 'Praca na farmie';
             if (u.repathTimer <= 0) setEntityTarget(u, world, fx, fy, 'ally', { repathInterval: 1.8 });
-            moveEntityAlongPath(u, world, dt, uDef.speed * 0.65, 'ally');
+            moveEntityAlongPath(u, world, dt, uStats.speed * 0.65, 'ally');
           } else {
             u.stateLabel = 'Zbiera plony';
             u.vx = 0;
@@ -1858,8 +2373,28 @@
         const wanderX = clamp(14 + session.rng.int(0, 14), 13, world.spawnX - 12);
         setEntityTarget(u, world, wanderX, world.surfaceY[wanderX] - 1, 'ally', { repathInterval: 3.5 });
       }
-      moveEntityAlongPath(u, world, dt, uDef.speed * 0.55, 'ally');
+      moveEntityAlongPath(u, world, dt, uStats.speed * 0.55, 'ally');
     }
+  }
+
+  function fireAllyProjectile(session, u, uStats, target, aura, elevated, callbacks) {
+    u.atkCooldown = u.role === 'merc_crossbow' ? 0.80 : 1.00;
+    const dx = target.x - u.x;
+    const dy = (target.y - 0.5) - (u.y - 0.4);
+    const dist = Math.max(0.2, Math.hypot(dx, dy));
+    const spd = 22;
+    session.defense.projectiles.push({
+      x: u.x + 0.5,
+      y: u.y + 0.1,
+      vx: (dx / dist) * spd,
+      vy: (dy / dist) * spd - 1.35,
+      dmg: Math.round(uStats.dmg * aura.atkMult * (elevated ? 1.2 : 1.0)),
+      color: u.role === 'merc_crossbow' ? '#c084fc' : '#fde047',
+      armorPierce: u.role === 'merc_crossbow',
+      ownerUnit: u,
+      life: 2.3
+    });
+    if (callbacks.onShoot) callbacks.onShoot();
   }
 
   function finishDigOrder(session, order, unit, callbacks) {
@@ -1867,7 +2402,6 @@
     const tid = world.getTile(order.x, order.y);
     world.digOrders.delete(`${order.x},${order.y}`);
     world.setTile(order.x, order.y, TILES.AIR);
-
     revealFogCircle(world, order.x, order.y, 3.6);
 
     const minerBonus = unit && unit.role === 'miner' ? 1.5 : 1.0;
@@ -1893,25 +2427,6 @@
     if (callbacks.onDigComplete) callbacks.onDigComplete(order.x, order.y, tid, rewardTxt);
   }
 
-  function damageEnemy(session, enemy, dmg, killerUnit, callbacks) {
-    if (!enemy || enemy.hp <= 0) return;
-    enemy.hp -= dmg;
-    if (callbacks.onHit) callbacks.onHit(enemy.x, enemy.y, dmg, '#fde047');
-
-    if (enemy.hp <= 0) {
-      session.resources.gold += enemy.reward;
-      session.economy.progress.totalKills += 1;
-      session.economy.progress.totalCrownsEarned += enemy.reward;
-      if (killerUnit) {
-        killerUnit.kills = (killerUnit.kills || 0) + 1;
-        if (killerUnit.role === 'archer' || killerUnit.role === 'merc_crossbow') {
-          session.defense.aiMemory.archerKills += 1;
-        }
-      }
-      if (callbacks.onEnemyKilled) callbacks.onEnemyKilled(enemy);
-    }
-  }
-
   function tickEnemiesAndCombat(session, dt, callbacks) {
     const world = session.world;
     const def = session.defense;
@@ -1923,16 +2438,18 @@
     }
     if (def.phase !== 'active') return;
 
+    def.waveElapsedSec += dt;
+
     if (def.spawnQueue.length > 0) {
       def.spawnTimer -= dt;
       if (def.spawnTimer <= 0) {
         const next = def.spawnQueue.shift();
         def.enemies.push(spawnEnemyFromKind(session, next.kind, next.scaleHp, next.scaleDmg));
-        def.spawnTimer = next.kind === 'boss' || next.kind === 'ram' ? 1.8 : 0.9;
+        def.spawnTimer = (next.kind === 'boss' || next.kind === 'ram' || next.kind === 'catapult' || next.kind === 'siege_tower') ? 1.9 : 0.85;
       }
     }
 
-    // Wieże łucznicze
+    // 1. Wieże łucznicze gracza
     const aura = getAuraMultiplier(session);
     world.structures.forEach((st) => {
       const bDef = BLOCK_MAP.get(st.defId);
@@ -1940,8 +2457,10 @@
       st.fireCooldown = Math.max(0, (st.fireCooldown || 0) - dt);
       if (st.fireCooldown > 0) return;
 
+      const lvl = st.level || 1;
+      const effRange = bDef.range + (lvl - 1) * 1.5;
       let target = null;
-      let bestD = bDef.range;
+      let bestD = effRange;
       for (let i = 0; i < def.enemies.length; i++) {
         const e = def.enemies[i];
         if (!e || e.hp <= 0) continue;
@@ -1962,16 +2481,17 @@
           x: ox, y: oy,
           vx: (dx / dist) * spd,
           vy: (dy / dist) * spd - 1.2,
-          dmg: Math.round(bDef.damage * aura.atkMult),
+          dmg: Math.round(bDef.damage * (1 + (lvl - 1) * 0.28) * aura.atkMult),
           color: '#fbbf24',
+          armorPierce: lvl >= 3,
           ownerUnit: null,
-          life: 2.2
+          life: 2.3
         });
         if (callbacks.onShoot) callbacks.onShoot();
       }
     });
 
-    // Pociski
+    // 2. Pociski gracza
     for (let i = def.projectiles.length - 1; i >= 0; i--) {
       const p = def.projectiles[i];
       p.life -= dt;
@@ -1988,9 +2508,9 @@
       for (let j = 0; j < def.enemies.length; j++) {
         const e = def.enemies[j];
         if (!e || e.hp <= 0) continue;
-        if (Math.hypot(e.x + 0.5 - p.x, e.y + 0.3 - p.y) < (e.kind === 'ram' || e.kind === 'boss' ? 1.35 : 0.9)) {
-          damageEnemy(session, e, p.dmg, p.ownerUnit, callbacks);
-          if (!p.ownerUnit) def.aiMemory.towerLosses += 0.25;
+        const hitR = e.isVehicle || e.kind === 'boss' ? 1.45 : 0.9;
+        if (Math.hypot(e.x + 0.5 - p.x, e.y + 0.3 - p.y) < hitR) {
+          damageEnemy(session, e, p.dmg, p.ownerUnit, callbacks, { isArrow: true, armorPierce: p.armorPierce });
           hit = true;
           break;
         }
@@ -1998,21 +2518,83 @@
       if (hit) def.projectiles.splice(i, 1);
     }
 
-    // Wrogowie — twarde zatrzymywanie i niszczenie murów (ZERO przenikania!)
+    // 3. Pociski wrogów (strzały łuczników oraz płonące głazy katapult!)
+    const eProjs = def.enemyProjectiles || (def.enemyProjectiles = []);
+    for (let i = eProjs.length - 1; i >= 0; i--) {
+      const p = eProjs[i];
+      p.life -= dt;
+      p.vy += (p.kind === 'boulder' ? 11.5 : 5.2) * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      const gx = Math.floor(p.x);
+      const gy = Math.floor(p.y);
+      const hitTerrain = isSolidTerrain(world.getTile(gx, gy));
+      const hitStruct = getStructureAt(world, gx, gy);
+
+      let impacted = p.life <= 0 || hitTerrain || Boolean(hitStruct);
+
+      if (!impacted && p.kind === 'arrow') {
+        for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
+          const u = session.units[uIdx];
+          if (u && u.hp > 0 && Math.hypot(u.x + 0.5 - p.x, u.y + 0.3 - p.y) < 0.85) {
+            damageUnit(session, u, p.dmg, callbacks);
+            impacted = true;
+            break;
+          }
+        }
+      }
+
+      if (impacted) {
+        if (p.kind === 'boulder') {
+          // Głaz katapulty: obrażenia obszarowe w mury i jednostki!
+          world.structures.forEach((st) => {
+            if (Math.hypot(st.x + st.w * 0.5 - p.x, st.y - p.y) <= 2.4) {
+              st.hp -= Math.round(p.dmg * 1.45);
+              if (callbacks.onStructHit) callbacks.onStructHit(st, p.dmg, true);
+              if (st.hp <= 0) {
+                unregisterStructure(world, st.uid);
+                if (callbacks.onStructDestroyed) callbacks.onStructDestroyed(st);
+              }
+            }
+          });
+          session.units.forEach((u) => {
+            if (u && u.hp > 0 && Math.hypot(u.x + 0.5 - p.x, u.y + 0.5 - p.y) <= 2.3) {
+              damageUnit(session, u, Math.round(p.dmg * 0.55), callbacks);
+            }
+          });
+          if (Math.abs(p.x - world.kingX) < 3.6) {
+            def.throne.hp = Math.max(0, def.throne.hp - Math.round(p.dmg * 0.65));
+            if (callbacks.onThroneHit) callbacks.onThroneHit(Math.round(p.dmg * 0.65));
+          }
+          if (callbacks.onBoulderImpact) callbacks.onBoulderImpact(p.x, p.y);
+        } else if (hitStruct) {
+          hitStruct.hp -= Math.round(p.dmg * 0.5);
+          if (hitStruct.hp <= 0) {
+            unregisterStructure(world, hitStruct.uid);
+            if (callbacks.onStructDestroyed) callbacks.onStructDestroyed(hitStruct);
+          }
+        }
+        eProjs.splice(i, 1);
+      }
+    }
+
+    // 4. Ruch i zachowania 9 typów wrogów
     const throneTargetX = world.kingX + 3;
     const throneTargetY = world.kingGroundY - 1;
 
     for (let i = def.enemies.length - 1; i >= 0; i--) {
       const e = def.enemies[i];
       if (!e || e.hp <= 0) {
+        if (session.selectedEnemyId === (e && e.id)) session.selectedEnemyId = null;
         def.enemies.splice(i, 1);
         continue;
       }
 
       e.atkCooldown = Math.max(0, e.atkCooldown - dt);
       e.repathTimer = Math.max(0, e.repathTimer - dt);
+      e.fireAnim = Math.max(0, (e.fireAnim || 0) - dt * 1.4);
 
-      // Pułapki pod stopami
       const stUnder = getStructureAt(world, Math.round(e.x), Math.round(e.y));
       if (stUnder) {
         const bDef = BLOCK_MAP.get(stUnder.defId);
@@ -2026,7 +2608,7 @@
           for (let k = 0; k < def.enemies.length; k++) {
             const other = def.enemies[k];
             if (other && other.hp > 0 && Math.hypot(other.x - stUnder.x, other.y - stUnder.y) <= bDef.blastRadius) {
-              damageEnemy(session, other, bDef.blastDamage, null, callbacks);
+              damageEnemy(session, other, bDef.blastDamage, null, callbacks, { armorPierce: true });
             }
           }
           if (callbacks.onExplosion) callbacks.onExplosion(stUnder.x, stUnder.y);
@@ -2034,12 +2616,71 @@
         }
       }
 
-      // A. Dotarcie do Warowni Króla
-      if (e.x <= world.kingX + 3.4) {
+      // A. Katapulta — ostrzał z dalekiego dystansu w najbliższą budowlę / Zamek
+      if (e.kind === 'catapult') {
+        let catTarget = null;
+        let bestDist = e.range;
+        world.structures.forEach((st) => {
+          const bDef = BLOCK_MAP.get(st.defId);
+          if (!bDef) return;
+          const d = Math.hypot(st.x - e.x, st.y - e.y);
+          if (d <= bestDist && st.x < e.x - 4) { bestDist = d; catTarget = { x: st.x + st.w * 0.5, y: st.y - st.h * 0.5 }; }
+        });
+        if (!catTarget && Math.abs(e.x - world.kingX) <= e.range) {
+          catTarget = { x: world.kingX + 1, y: world.kingGroundY - 2 };
+        }
+        if (catTarget) {
+          e.vx = 0;
+          enforceEntitySurface(e, world, 'enemy');
+          if (e.atkCooldown <= 0) {
+            e.atkCooldown = 3.8;
+            e.fireAnim = 1.0;
+            const flightT = clamp(Math.abs(e.x - catTarget.x) / 11.5, 0.85, 1.7);
+            const ox = e.x + 0.3;
+            const oy = e.y - 0.8;
+            const vx = (catTarget.x - ox) / flightT;
+            const vy = (catTarget.y - oy - 0.5 * 11.5 * flightT * flightT) / flightT;
+            eProjs.push({ x: ox, y: oy, vx, vy, dmg: e.dmg, kind: 'boulder', life: flightT + 0.5 });
+            if (callbacks.onShoot) callbacks.onShoot();
+          }
+          continue;
+        }
+      }
+
+      // B. Łucznik Wroga — ostrzał obrońców z dystansu
+      if (e.kind === 'archer_enemy') {
+        let bestU = null;
+        let bestUD = e.range;
+        for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
+          const u = session.units[uIdx];
+          if (!u || u.hp <= 0) continue;
+          const d = Math.hypot(u.x - e.x, u.y - e.y);
+          if (d < bestUD) { bestUD = d; bestU = u; }
+        }
+        if (bestU) {
+          e.vx = 0;
+          enforceEntitySurface(e, world, 'enemy');
+          if (e.atkCooldown <= 0) {
+            e.atkCooldown = 1.45;
+            const ox = e.x + 0.4;
+            const oy = e.y + 0.1;
+            const dx = bestU.x + 0.5 - ox;
+            const dy = bestU.y + 0.1 - oy;
+            const dist = Math.max(0.3, Math.hypot(dx, dy));
+            const spd = 19;
+            eProjs.push({ x: ox, y: oy, vx: (dx / dist) * spd, vy: (dy / dist) * spd - 1.1, dmg: e.dmg, kind: 'arrow', life: 2.0 });
+            if (callbacks.onShoot) callbacks.onShoot();
+          }
+          continue;
+        }
+      }
+
+      // C. Dotarcie do Warowni Króla
+      if (e.x <= world.kingX + 3.5) {
         e.vx = 0;
         enforceEntitySurface(e, world, 'enemy');
         if (e.atkCooldown <= 0) {
-          e.atkCooldown = e.kind === 'ram' ? 1.5 : 1.0;
+          e.atkCooldown = e.isVehicle ? 1.5 : 1.0;
           def.throne.hp = Math.max(0, def.throne.hp - e.dmg);
           if (callbacks.onThroneHit) callbacks.onThroneHit(e.dmg);
           if (def.throne.hp <= 0) {
@@ -2051,41 +2692,43 @@
         continue;
       }
 
-      // B. Walka wręcz z żołnierzem gracza
+      // D. Walka wręcz z żołnierzem gracza
       let meleeTarget = null;
       for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
         const u = session.units[uIdx];
         if (!u || u.hp <= 0) continue;
-        if (Math.hypot(u.x - e.x, u.y - e.y) <= 1.45) {
-          meleeTarget = u;
-          break;
-        }
+        if (Math.hypot(u.x - e.x, u.y - e.y) <= 1.5) { meleeTarget = u; break; }
       }
-      if (meleeTarget && e.kind !== 'ram') {
+      if (meleeTarget && !e.isVehicle) {
         e.vx = 0;
         enforceEntitySurface(e, world, 'enemy');
         if (e.atkCooldown <= 0) {
           e.atkCooldown = 1.0;
-          meleeTarget.hp -= e.dmg;
-          if (callbacks.onHit) callbacks.onHit(meleeTarget.x, meleeTarget.y, e.dmg, '#f87171');
+          damageUnit(session, meleeTarget, e.dmg, callbacks);
         }
         continue;
       }
 
-      // C. Twarda detekcja muru/bramy/wieży przed wrogiem
+      // E. Twarda detekcja muru/bramy/wieży przed wrogiem
       const wallHit = findBlockingStructureInFrontOfEnemy(world, e.x, e.y);
       const climberCanPass = e.kind === 'climber' && e.path && e.path.length > 0 && e.path[0].y < Math.round(e.y);
 
       if (wallHit && !climberCanPass) {
         e.vx = 0;
         e.path = [];
-        def.aiMemory.wallBlockedTime += dt;
+        def.waveWallStallSec += dt;
         enforceEntitySurface(e, world, 'enemy');
+
+        // Wieża Oblężnicza po dojechaniu do muru wysadza szturmowców!
+        if (e.kind === 'siege_tower' && e.troopsInside > 0) {
+          deploySiegeTowerTroops(session, e, callbacks);
+        }
+
         if (e.atkCooldown <= 0) {
-          e.atkCooldown = e.kind === 'ram' ? 1.4 : 0.92;
+          e.atkCooldown = e.isVehicle ? 1.35 : 0.92;
           const rawDmg = Math.max(5, Math.round(e.dmg * e.structMult - (wallHit.def.armor || 0)));
           wallHit.st.hp -= rawDmg;
-          if (callbacks.onStructHit) callbacks.onStructHit(wallHit.st, rawDmg, e.kind === 'ram');
+          if (callbacks.onStructHit) callbacks.onStructHit(wallHit.st, rawDmg, e.isVehicle);
           if (wallHit.st.hp <= 0) {
             unregisterStructure(world, wallHit.st.uid);
             if (callbacks.onStructDestroyed) callbacks.onStructDestroyed(wallHit.st);
@@ -2094,7 +2737,7 @@
         continue;
       }
 
-      // D. Marsz ścieżką A* (bez ślepego przenikania przez mury i teren!)
+      // F. Marsz ścieżką A*
       if (e.repathTimer <= 0 || e.pathNavVersion !== world.navVersion || e.path.length === 0) {
         setEntityTarget(e, world, throneTargetX, throneTargetY, 'enemy', {
           repathInterval: 0.9,
@@ -2110,9 +2753,11 @@
       }
     }
 
+    // 5. Zwycięstwo w fali + nauka adaptacyjnego AI
     if (def.spawnQueue.length === 0 && def.enemies.length === 0) {
+      updateEnemyAdaptationAfterWave(session);
       const clearedNum = def.waveNumber;
-      const bonusGold = 50 + clearedNum * 25;
+      const bonusGold = 55 + clearedNum * 28;
       session.resources.gold += bonusGold;
       session.economy.progress.wavesCleared += 1;
       session.economy.progress.totalCrownsEarned += bonusGold;
@@ -2122,8 +2767,9 @@
       def.waveNumber += 1;
       def.prepRemainingSec = def.basePrepSec;
       def.delaysUsed = 0;
+      def.enemyProjectiles = [];
 
-      if (callbacks.onWaveWon) callbacks.onWaveWon(clearedNum, bonusGold);
+      if (callbacks.onWaveWon) callbacks.onWaveWon(clearedNum, bonusGold, def.aiMemory.lastAdaptationNote);
     }
   }
 
@@ -2157,7 +2803,6 @@
           }
         }
       }
-
       refreshFogForWorld(session.world, session.units);
     }
 
@@ -2166,7 +2811,7 @@
   }
 
   // =========================================================================
-  // 10. ZAPIS I ODCZYT (.JSON + AUTOZAPIS)
+  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS)
   // =========================================================================
   function serializeSession(session) {
     const w = session.world;
@@ -2175,15 +2820,12 @@
       savedAt: new Date().toISOString(),
       config: w.config,
       world: {
-        width: w.width,
-        height: w.height,
+        width: w.width, height: w.height,
         tiles: Array.from(w.tiles),
         fog: Array.from(w.fog),
         surfaceY: Array.from(w.surfaceY),
-        kingX: w.kingX,
-        kingGroundY: w.kingGroundY,
-        spawnX: w.spawnX,
-        spawnGroundY: w.spawnGroundY,
+        kingX: w.kingX, kingGroundY: w.kingGroundY,
+        spawnX: w.spawnX, spawnGroundY: w.spawnGroundY,
         nextStructId: w.nextStructId,
         structures: Array.from(w.structures.values()),
         digOrders: Array.from(w.digOrders.values())
@@ -2200,7 +2842,8 @@
         aiMemory: session.defense.aiMemory
       },
       units: session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).map((u) => ({
-        id: u.id, role: u.role, name: u.name, x: u.x, y: u.y, hp: u.hp, maxHp: u.maxHp, kills: u.kills || 0
+        id: u.id, role: u.role, name: u.name, level: u.level || 1,
+        x: u.x, y: u.y, hp: u.hp, maxHp: u.maxHp, kills: u.kills || 0
       })),
       nextUnitId: session.nextUnitId,
       guide: session.guide
@@ -2209,7 +2852,7 @@
 
   function deserializeSession(raw) {
     if (!raw || raw.signature !== SAVE_SIG || !raw.world || !raw.config) {
-      return { ok: false, reason: 'Zapis pochodzi ze starszej wersji siatki — utwórz nową kampanię.' };
+      return { ok: false, reason: 'Zapis pochodzi ze starszej wersji — utwórz nową kampanię.' };
     }
     const base = createSession(raw.config);
     const w = base.world;
@@ -2225,7 +2868,7 @@
     w.nextStructId = raw.world.nextStructId || 10;
     w.structures.clear();
     w.occMap.clear();
-    (raw.world.structures || []).forEach((st) => registerStructure(w, st));
+    (raw.world.structures || []).forEach((st) => registerStructure(w, Object.assign({ level: 1 }, st)));
     w.digOrders.clear();
     (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, o));
 
@@ -2237,10 +2880,11 @@
     base.defense.basePrepSec = Number(raw.defense.basePrepSec) || 50;
     base.defense.delaysUsed = Number(raw.defense.delaysUsed) || 0;
     base.defense.throne = Object.assign({ hp: 1500, maxHp: 1500 }, raw.defense.throne || {});
-    base.defense.aiMemory = Object.assign({ towerLosses: 0, wallBlockedTime: 0, archerKills: 0 }, raw.defense.aiMemory || {});
+    base.defense.aiMemory = Object.assign(base.defense.aiMemory, raw.defense.aiMemory || {});
     base.defense.enemies = [];
     base.defense.spawnQueue = [];
     base.defense.projectiles = [];
+    base.defense.enemyProjectiles = [];
 
     base.units = (raw.units || []).map((u) => Object.assign(createUnit(base, u.role, u.x, u.y), u));
     base.nextUnitId = Math.max(base.nextUnitId, Number(raw.nextUnitId) || (base.units.length + 2));
@@ -2336,12 +2980,21 @@
     BLOCK_MAP,
     UNITS,
     UNIT_MAP,
+    ENEMY_CATALOG,
+    ENEMY_MAP,
     randomSeedText,
     loadSettings,
     saveSettings,
     createSession,
     getStructureAt,
     getBedsCapacity,
+    getUnitEffectiveStats,
+    getUnitUpgradeCost,
+    upgradeUnit,
+    changeUnitRole,
+    issueUnitOrder,
+    getStructureUpgradeCost,
+    upgradeStructure,
     isDlcUnlocked,
     canPlaceStructure,
     placeStructure,
