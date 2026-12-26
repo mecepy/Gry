@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Etap 4/4 — 8-Utworowa Muzyka + Moduł AI + Mosty)
+   Plik: gra-kolonia.js (Plik 3/3 — 50 Utworów + Moduł AI + Tartak + Limit 16)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -16,6 +16,7 @@
 
   const GAME_ID = 'kolonia';
   const STYLE_ID = 'kol-v6-forged-styles';
+  const CACHE_VER = '13';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -25,19 +26,26 @@
 
   let depsPromise = null;
 
-  function loadScriptFile(filename) {
+  function loadScriptFile(filename, globalName) {
     return new Promise((resolve, reject) => {
       const existing = document.querySelector(`script[data-kol2-dep="${filename}"]`);
-      if (existing && existing.dataset.loaded === '1') {
+      if (existing && existing.dataset.loaded === '1' && window[globalName]) {
         resolve();
         return;
       }
+      if (existing) existing.remove();
+
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=12`;
+      script.src = isLocal ? filename : `${filename}?v=${CACHE_VER}`;
       script.async = false;
       script.dataset.kol2Dep = filename;
       script.onload = () => {
+        if (!window[globalName]) {
+          script.remove();
+          reject(new Error(`Plik ${filename} wczytał się, ale nie utworzył ${globalName} (sprawdź konsolę F12).`));
+          return;
+        }
         script.dataset.loaded = '1';
         resolve();
       };
@@ -58,7 +66,7 @@
     depsPromise = MODULE_FILES.reduce((chain, item) => {
       return chain.then(() => {
         if (window[item.globalName]) return Promise.resolve();
-        return loadScriptFile(item.file);
+        return loadScriptFile(item.file, item.globalName);
       });
     }, Promise.resolve()).catch((err) => {
       depsPromise = null;
@@ -87,162 +95,193 @@
   }
 
   // =========================================================================
-  // 1. WIELOUTWOROWY, DYNAMICZNY SILNIK MUZYCZNY (8 UTWORÓW + WARIACJE)
-  //    4 utwory pokoju + 4 utwory bojowe, płynne przełączanie co ~30s,
-  //    wariacje sekcji A/B oraz warstwy bębnów i rogów wg natężenia walki.
+  // 1. ZAAWANSOWANY SILNIK MUZYCZNY — 50 UTWORÓW (25 SPOKÓJ + 25 ATAK)
+  //    Każdy utwór to pełna 24-taktowa kompozycja (ok. 50-85s) o strukturze:
+  //    A1 (Intro) -> A2 (Rozwinięcie) -> B1 (Nowy temat) -> B2 (Kontrapunkt)
+  //    -> Mostek (Bridge) -> C (Kulminacja), z przestrzenią echa i 6 głosami.
   // =========================================================================
   function createMusicEngine(getSoundEnabledFn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let ac = null;
     let masterGain = null;
+    let dryGain = null;
+    let delayNode = null;
+    let feedbackGain = null;
+    let wetGain = null;
     let filterNode = null;
     let noiseBuffer = null;
     let timerId = null;
 
-    let mode = 'peace'; // 'peace' | 'combat'
+    let mode = 'peace';
     let enabled = true;
     let paused = false;
     let volume = 0.7;
-    let intensity = 0; // 0..1 natężenie bitwy
+    let intensity = 0;
 
     let trackIdx = 0;
-    let stepIdx = 0;
-    let barIdx = 0;
-    let trackElapsedSec = 0;
+    let stepIdx = 0; // 0..15 (szesnastki w takcie)
+    let barIdx = 0;  // 0..23 (24 takty na pełny utwór)
     let nextNoteTime = 0;
     let destroyed = false;
+    const recentPeace = [];
+    const recentCombat = [];
 
-    const PEACE_TRACKS = [
-      {
-        name: 'Dwór Królewski',
-        stepDur: 0.38,
-        wave: 'triangle',
-        drones: [73.42, 65.41, 55.00, 73.42], // D2, C2, A1, D2 (D-dorycka)
-        melody: [
-          [293.66, 0, 349.23, 440.00, 392.00, 0, 329.63, 293.66],
-          [261.63, 0, 329.63, 392.00, 349.23, 0, 293.66, 261.63],
-          [220.00, 0, 261.63, 329.63, 392.00, 349.23, 329.63, 0],
-          [293.66, 329.63, 349.23, 0, 440.00, 0, 392.00, 293.66]
-        ],
-        flute: [587.33, 523.25, 440.00, 587.33]
-      },
-      {
-        name: 'Poranek w Osadzie',
-        stepDur: 0.33,
-        wave: 'triangle',
-        drones: [98.00, 87.31, 65.41, 98.00], // G2, F2, C2, G2 (G-miksolidyjska)
-        melody: [
-          [392.00, 440.00, 493.88, 0, 587.33, 493.88, 440.00, 392.00],
-          [349.23, 0, 440.00, 523.25, 493.88, 0, 440.00, 349.23],
-          [261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 0],
-          [392.00, 0, 493.88, 440.00, 587.33, 523.25, 493.88, 392.00]
-        ],
-        flute: [783.99, 698.46, 523.25, 783.99]
-      },
-      {
-        name: 'Echa Kopalni',
-        stepDur: 0.44,
-        wave: 'sine',
-        drones: [55.00, 65.41, 73.42, 55.00], // A1, C2, D2, A1 (A-moll)
-        melody: [
-          [220.00, 0, 0, 261.63, 329.63, 0, 293.66, 0],
-          [261.63, 0, 329.63, 0, 392.00, 329.63, 0, 261.63],
-          [293.66, 0, 349.23, 440.00, 0, 349.23, 329.63, 0],
-          [220.00, 261.63, 0, 329.63, 293.66, 0, 220.00, 0]
-        ],
-        flute: [440.00, 523.25, 587.33, 440.00]
-      },
-      {
-        name: 'Warta o Zmierzchu',
-        stepDur: 0.40,
-        wave: 'triangle',
-        drones: [82.41, 73.42, 61.74, 82.41], // E2, D2, B1, E2 (E-dorycka)
-        melody: [
-          [329.63, 0, 392.00, 493.88, 440.00, 392.00, 369.99, 0],
-          [293.66, 0, 369.99, 440.00, 392.00, 0, 329.63, 293.66],
-          [246.94, 293.66, 329.63, 0, 392.00, 369.99, 329.63, 0],
-          [329.63, 0, 493.88, 440.00, 392.00, 369.99, 329.63, 0]
-        ],
-        flute: [659.25, 587.33, 493.88, 659.25]
-      }
+    const SCALES = Object.freeze({
+      dorian:    [0, 2, 3, 5, 7, 9, 10],
+      aeolian:   [0, 2, 3, 5, 7, 8, 10],
+      mixo:      [0, 2, 4, 5, 7, 9, 10],
+      lydian:    [0, 2, 4, 6, 7, 9, 11],
+      phrygian:  [0, 1, 3, 5, 7, 8, 10],
+      harmMinor: [0, 2, 3, 5, 7, 8, 11],
+      hijaz:     [0, 1, 4, 5, 7, 8, 10],
+      pentaMin:  [0, 3, 5, 7, 10, 12, 15],
+      pentaMaj:  [0, 2, 4, 7, 9, 12, 14],
+      locrian:   [0, 1, 3, 5, 6, 8, 10]
+    });
+
+    function scaleFreq(rootHz, scaleName, degree, octaveShift = 0) {
+      const sc = SCALES[scaleName] || SCALES.dorian;
+      const len = sc.length;
+      const normDeg = ((degree % len) + len) % len;
+      const extraOct = Math.floor(degree / len) + octaveShift;
+      const semi = sc[normDeg] + extraOct * 12;
+      return rootHz * Math.pow(2, semi / 12);
+    }
+
+    // 8 różnorodnych figur melodyczno-rytmicznych (16 kroków na takt) dla trybu pokoju
+    const PEACE_GROOVES = Object.freeze({
+      pavane:   { mel: [0,-1,-1,2, 4,-1,3,-1, 2,-1,1,-1, 0,-1,-1,-1], arp: [0,2,4,2, 0,2,4,2, 0,2,4,2, 0,2,4,2], perc: [1,0,0,0, 0,0,2,0, 1,0,0,0, 0,0,2,0] },
+      harp:     { mel: [0,-1,4,-1, 3,-1,2,-1, 4,-1,6,-1, 4,-1,-1,-1], arp: [0,1,2,4, 2,4,6,4, 0,2,4,6, 4,2,1,0], perc: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0] },
+      jig:      { mel: [0,1,2,-1, 4,2,1,0, 2,4,5,4, 2,1,0,-1],         arp: [0,-1,4,-1, 2,-1,4,-1, 0,-1,4,-1, 2,4,2,-1], perc: [1,0,2,0, 1,0,2,1, 1,0,2,0, 1,2,0,2] },
+      pastoral: { mel: [0,-1,-1,1, 2,-1,4,-1, -1,3,2,-1, 1,-1,0,-1],   arp: [0,-1,2,-1, 4,-1,2,-1, 0,-1,2,-1, 4,-1,2,-1], perc: [0,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,2,0] },
+      echo:     { mel: [0,-1,-1,-1, 4,-1,-1,3, 2,-1,-1,-1, 1,-1,0,-1], arp: [0,-1,-1,4, -1,-1,2,-1, 0,-1,-1,4, -1,-1,6,-1], perc: [0,0,0,0, 0,0,0,0, 0,0,0,0, 3,0,0,0] },
+      ballad:   { mel: [0,-1,2,3, 4,-1,-1,2, 3,-1,1,-1, 0,-1,-1,-1],   arp: [0,4,2,4, 0,4,2,4, 0,4,2,4, 0,4,2,4], perc: [1,0,0,0, 2,0,0,0, 1,0,0,2, 0,0,2,0] },
+      choral:   { mel: [0,-1,-1,-1, 2,-1,-1,-1, 4,-1,3,-1, 2,-1,-1,-1],arp: [0,-1,2,-1, 4,-1,7,-1, 4,-1,2,-1, 0,-1,-1,-1], perc: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0] },
+      march_p:  { mel: [0,-1,0,2, 4,-1,2,-1, 3,2,1,-1, 0,-1,-1,-1],    arp: [0,2,4,0, 2,4,0,2, 4,2,0,4, 2,0,2,4], perc: [1,0,0,2, 1,0,2,0, 1,0,0,2, 1,2,0,2] }
+    });
+
+    // 8 różnorodnych figur bojowych (16 kroków na takt)
+    const COMBAT_GROOVES = Object.freeze({
+      march:    { bass: [0,0,-1,0, 2,0,-1,1, 0,0,-1,0, 4,2,1,0],  lead: [0,-1,1,-1, 3,-1,2,-1, 4,-1,3,1, 0,-1,-1,-1], drums: [2,0,0,1, 2,0,1,0, 2,0,0,1, 2,1,2,0] },
+      gallop:   { bass: [0,0,0,-1, 0,0,0,-1, 2,2,2,-1, 1,1,0,-1], lead: [0,2,4,-1, 5,4,2,-1, 4,5,7,-1, 5,4,2,0],      drums: [2,1,1,0, 2,1,1,0, 2,1,1,0, 2,1,2,1] },
+      siege:    { bass: [0,-1,-1,0, 1,-1,0,-1, 0,-1,-1,3, 2,-1,1,-1], lead: [0,-1,-1,3, 4,-1,-1,2, 1,-1,0,-1, 6,-1,-1,-1], drums: [2,0,0,0, 3,0,1,0, 2,0,0,2, 3,0,1,1] },
+      assault:  { bass: [0,0,4,0, 0,0,5,4, 0,0,3,0, 2,1,0,6],     lead: [0,4,3,2, 4,5,4,2, 7,-1,5,4, 2,1,0,-1],       drums: [2,0,1,1, 2,1,1,0, 2,0,1,1, 2,1,3,1] },
+      tribal:   { bass: [0,-1,0,1, -1,0,3,-1, 0,-1,0,1, 3,1,0,-1],lead: [0,1,3,-1, 4,3,1,0, 3,4,5,4, 3,1,0,-1],       drums: [2,1,0,2, 1,2,0,1, 2,1,0,2, 1,2,2,1] },
+      ostinato: { bass: [0,2,4,2, 0,2,5,2, 0,2,4,2, 6,4,2,1],     lead: [4,-1,-1,5, 4,-1,2,-1, 0,-1,2,4, 5,-1,4,-1],  drums: [2,0,1,0, 2,0,1,2, 2,0,1,0, 2,1,3,0] },
+      fanfare:  { bass: [0,-1,0,0, 4,-1,2,-1, 5,-1,4,2, 0,-1,-1,-1], lead: [0,0,4,-1, 7,-1,5,4, 5,-1,4,2, 4,-1,0,-1], drums: [2,0,1,2, 2,0,0,1, 2,0,1,2, 3,1,2,1] },
+      requiem:  { bass: [0,-1,1,-1, 0,-1,4,-1, 3,-1,2,-1, 1,-1,0,-1], lead: [0,-1,4,-1, 5,-1,6,-1, 7,-1,5,4, 3,-1,0,-1], drums: [2,0,0,1, 3,0,0,1, 2,0,1,0, 3,1,2,1] }
+    });
+
+    // --- 25 RÓŻNORODNYCH UTWORÓW SPOKOJNYCH (TRYB BUDOWY) ---
+    // Format: [nazwa, rootHz, scale, stepDur, groove, leadVoice, padVoice, progA, progB, progC, seed]
+    const PEACE_SPECS = [
+      ['Dwór Królewski',        293.66, 'dorian',   0.20, 'pavane',   'lute',    'strings', [0,6,4,0], [3,4,5,4], [0,2,6,0], 11],
+      ['Poranek w Osadzie',     392.00, 'pentaMaj', 0.18, 'pastoral', 'flute',   'strings', [0,4,3,0], [2,3,4,0], [0,3,4,0], 23],
+      ['Echa Głębokiej Kopalni',220.00, 'aeolian',  0.24, 'echo',     'bell',    'choir',   [0,5,3,0], [2,5,6,5], [0,3,5,0], 37],
+      ['Warta o Zmierzchu',     329.63, 'dorian',   0.21, 'ballad',   'lute',    'strings', [0,6,5,0], [4,3,6,5], [0,5,6,0], 41],
+      ['Złote Łany Zboża',      349.23, 'lydian',   0.19, 'harp',     'harp',    'strings', [0,4,2,0], [1,4,5,4], [0,2,4,0], 53],
+      ['Kuźnia Zbrojmistrza',   261.63, 'dorian',   0.20, 'march_p',  'lute',    'organ',   [0,3,4,0], [6,3,4,3], [0,4,3,0], 67],
+      ['Pieśń Cieśli z Tartaku',293.66, 'mixo',     0.16, 'jig',      'lute',    'strings', [0,6,3,4], [3,4,6,0], [0,3,6,0], 79],
+      ['Mgła nad Doliną Rzeki', 246.94, 'aeolian',  0.25, 'choral',   'flute',   'choir',   [0,5,6,0], [3,2,5,6], [0,6,5,0], 83],
+      ['Szlak Kupców ze Wschodu',293.66,'hijaz',    0.19, 'ballad',   'lute',    'strings', [0,1,6,0], [3,1,0,6], [0,1,3,0], 97],
+      ['Cisza na Blankach',     220.00, 'dorian',   0.23, 'echo',     'harp',    'choir',   [0,5,6,0], [3,5,4,3], [0,6,4,0], 109],
+      ['Dzwony Starego Opactwa',293.66, 'lydian',   0.24, 'choral',   'bell',    'organ',   [0,4,5,0], [2,4,6,4], [0,5,4,0], 127],
+      ['Ognisko Górników',      246.94, 'pentaMin', 0.19, 'ballad',   'lute',    'strings', [0,2,3,0], [4,3,2,0], [0,3,4,0], 139],
+      ['Wiosna pod Zamkiem',    392.00, 'lydian',   0.18, 'harp',     'flute',   'strings', [0,2,4,0], [3,4,5,4], [0,4,2,0], 149],
+      ['Królewski Spichlerz',   349.23, 'mixo',     0.17, 'jig',      'lute',    'strings', [0,3,6,0], [4,6,3,4], [0,6,3,0], 163],
+      ['Kamienne Mosty',        261.63, 'aeolian',  0.22, 'pavane',   'harp',    'strings', [0,5,6,0], [2,3,5,4], [0,6,3,0], 179],
+      ['Wędrowny Lutnista',     329.63, 'pentaMaj', 0.16, 'jig',      'lute',    'strings', [0,4,2,0], [3,2,4,3], [0,2,4,0], 191],
+      ['Głębokie Żyły Złota',   220.00, 'phrygian', 0.24, 'echo',     'bell',    'choir',   [0,1,6,0], [3,1,6,1], [0,1,5,0], 211],
+      ['Wieczór w Karczmie',    293.66, 'mixo',     0.16, 'jig',      'flute',   'strings', [0,6,3,4], [6,3,4,0], [0,4,6,0], 223],
+      ['Gwiazdy nad Warownią',  349.23, 'aeolian',  0.24, 'harp',     'bell',    'choir',   [0,6,5,0], [3,5,6,5], [0,5,6,0], 239],
+      ['Srebrna Harfa Królowej',329.63, 'lydian',   0.20, 'harp',     'harp',    'choir',   [0,4,1,0], [5,4,2,4], [0,1,4,0], 251],
+      ['Stare Kroniki Grodu',   261.63, 'harmMinor',0.22, 'pavane',   'lute',    'organ',   [0,3,4,0], [5,3,6,4], [0,4,5,0], 269],
+      ['Wiatr z Północnych Gór',246.94, 'pentaMin', 0.23, 'pastoral', 'flute',   'choir',   [0,4,3,0], [2,4,5,3], [0,3,2,0], 281],
+      ['Klasztorny Ogród',      349.23, 'dorian',   0.21, 'choral',   'harp',    'organ',   [0,3,6,0], [4,2,3,6], [0,6,4,0], 293],
+      ['Jarmark Podgrodzia',    392.00, 'mixo',     0.15, 'march_p',  'flute',   'strings', [0,6,4,0], [3,6,4,3], [0,4,6,0], 307],
+      ['Szept Podziemnych Źródeł',220.00,'locrian', 0.25, 'echo',     'bell',    'choir',   [0,1,5,0], [3,1,4,1], [0,5,1,0], 317]
     ];
 
-    const COMBAT_TRACKS = [
-      {
-        name: 'Marsz Taranów',
-        stepDur: 0.21,
-        drums: [2, 0, 0, 1, 1, 0, 2, 0],
-        bass: [
-          [73.42, 73.42, 77.78, 73.42, 65.41, 73.42, 87.31, 77.78],
-          [73.42, 73.42, 98.00, 87.31, 77.78, 73.42, 65.41, 73.42]
-        ],
-        lead: [
-          [293.66, 0, 311.13, 0, 349.23, 311.13, 293.66, 0],
-          [440.00, 0, 392.00, 349.23, 311.13, 0, 293.66, 0]
-        ],
-        horn: [146.83, 155.56]
-      },
-      {
-        name: 'Szturm na Blanki',
-        stepDur: 0.185,
-        drums: [2, 0, 1, 0, 2, 1, 0, 1],
-        bass: [
-          [82.41, 82.41, 98.00, 82.41, 110.00, 98.00, 82.41, 73.42],
-          [82.41, 98.00, 123.47, 110.00, 98.00, 82.41, 73.42, 82.41]
-        ],
-        lead: [
-          [329.63, 392.00, 0, 440.00, 493.88, 0, 440.00, 392.00],
-          [329.63, 0, 493.88, 440.00, 392.00, 369.99, 329.63, 0]
-        ],
-        horn: [164.81, 196.00]
-      },
-      {
-        name: 'Bębny Oblężenia',
-        stepDur: 0.225,
-        drums: [2, 1, 0, 2, 0, 1, 2, 1],
-        bass: [
-          [65.41, 0, 69.30, 65.41, 82.41, 69.30, 65.41, 58.27],
-          [65.41, 69.30, 87.31, 82.41, 69.30, 65.41, 58.27, 65.41]
-        ],
-        lead: [
-          [261.63, 0, 277.18, 329.63, 349.23, 0, 329.63, 277.18],
-          [392.00, 349.23, 0, 329.63, 277.18, 0, 261.63, 0]
-        ],
-        horn: [130.81, 138.59]
-      },
-      {
-        name: 'Gniew Wodza',
-        stepDur: 0.195,
-        drums: [2, 0, 1, 2, 1, 0, 1, 2],
-        bass: [
-          [73.42, 87.31, 73.42, 110.00, 103.83, 87.31, 73.42, 69.30],
-          [73.42, 73.42, 110.00, 116.54, 110.00, 87.31, 69.30, 73.42]
-        ],
-        lead: [
-          [293.66, 349.23, 440.00, 0, 466.16, 440.00, 349.23, 0],
-          [554.37, 0, 440.00, 349.23, 329.63, 293.66, 277.18, 293.66]
-        ],
-        horn: [146.83, 174.61]
-      }
+    // --- 25 RÓŻNORODNYCH UTWORÓW BOJOWYCH (TRYB ATAKU / OBLĘŻENIA) ---
+    // Format: [nazwa, rootHz, scale, stepDur, groove, leadVoice, brassVoice, progA, progB, progC, seed]
+    const COMBAT_SPECS = [
+      ['Marsz Taranów',         293.66, 'phrygian',  0.145, 'march',    'brass',   'horn',    [0,1,6,0], [3,1,4,1], [0,1,3,0], 401],
+      ['Szturm na Blanki',      329.63, 'aeolian',   0.130, 'assault',  'strings', 'horn',    [0,5,6,0], [3,5,4,6], [0,6,5,0], 419],
+      ['Bębny Oblężenia',       261.63, 'phrygian',  0.155, 'siege',    'brass',   'horn',    [0,1,3,0], [5,3,1,0], [0,3,1,0], 431],
+      ['Gniew Wodza',           293.66, 'harmMinor', 0.138, 'requiem',  'brass',   'choir',   [0,5,4,0], [3,6,4,5], [0,4,6,0], 443],
+      ['Stal i Ogień',          246.94, 'aeolian',   0.135, 'ostinato', 'strings', 'horn',    [0,3,4,0], [5,4,3,6], [0,4,5,0], 457],
+      ['Szarża Wilczych Jeźdźców',349.23,'dorian',   0.125, 'gallop',   'strings', 'horn',    [0,6,3,0], [4,3,6,4], [0,3,6,0], 467],
+      ['Grad Strzał i Bełtów',  329.63, 'harmMinor', 0.130, 'ostinato', 'lute',    'horn',    [0,4,5,0], [3,4,6,4], [0,5,4,0], 479],
+      ['Kruszenie Kamiennych Murów',220.00,'phrygian',0.160,'siege',    'brass',   'horn',    [0,1,4,0], [3,1,6,1], [0,4,1,0], 491],
+      ['Obrona Zewnętrznej Bramy',293.66,'dorian',   0.140, 'fanfare',  'brass',   'horn',    [0,4,3,0], [6,4,5,4], [0,3,4,0], 503],
+      ['Nocny Szturm',          261.63, 'harmMinor', 0.145, 'requiem',  'strings', 'choir',   [0,6,5,0], [3,2,4,6], [0,5,6,0], 521],
+      ['Ogień Podpalaczy',      311.13, 'hijaz',     0.132, 'tribal',   'lute',    'horn',    [0,1,3,0], [4,3,1,0], [0,1,4,0], 541],
+      ['Krew na Szańcu',        246.94, 'harmMinor', 0.148, 'march',    'brass',   'choir',   [0,5,6,0], [4,5,3,6], [0,6,4,0], 557],
+      ['Huk Katapult',          220.00, 'aeolian',   0.165, 'siege',    'brass',   'horn',    [0,3,5,0], [6,5,3,4], [0,5,3,0], 569],
+      ['Pieśń Paladynów',       349.23, 'dorian',    0.138, 'fanfare',  'brass',   'choir',   [0,3,4,0], [5,4,3,6], [0,4,5,0], 587],
+      ['Żelazna Falanga',       293.66, 'aeolian',   0.150, 'march',    'strings', 'horn',    [0,2,5,0], [3,5,6,4], [0,5,2,0], 599],
+      ['Grom Artylerii',        261.63, 'phrygian',  0.152, 'siege',    'brass',   'horn',    [0,4,1,0], [5,4,1,3], [0,1,5,0], 613],
+      ['Cień Szamana Wojennego',246.94, 'locrian',   0.142, 'tribal',   'flute',   'choir',   [0,1,3,0], [4,3,1,5], [0,3,1,0], 631],
+      ['Przełamanie Szyku',     329.63, 'dorian',    0.128, 'gallop',   'strings', 'horn',    [0,4,6,0], [3,4,5,6], [0,6,4,0], 643],
+      ['Ostatni Bastion',       293.66, 'harmMinor', 0.136, 'assault',  'brass',   'choir',   [0,5,6,0], [3,4,6,5], [0,6,5,0], 659],
+      ['Chwała Koronie',        392.00, 'mixo',      0.135, 'fanfare',  'brass',   'horn',    [0,6,3,0], [4,6,3,4], [0,3,4,0], 673],
+      ['Przeprawa przez Rzekę', 261.63, 'pentaMin',  0.140, 'tribal',   'lute',    'horn',    [0,3,4,0], [2,4,3,0], [0,4,2,0], 691],
+      ['Wieże na Horyzoncie',   220.00, 'harmMinor', 0.158, 'requiem',  'brass',   'choir',   [0,1,4,0], [5,4,6,4], [0,4,1,0], 709],
+      ['Młot Giganta',          196.00, 'phrygian',  0.162, 'siege',    'brass',   'horn',    [0,1,5,0], [3,5,1,0], [0,5,1,0], 727],
+      ['Szalony Rajd',          349.23, 'hijaz',     0.124, 'gallop',   'strings', 'horn',    [0,1,4,0], [5,4,1,3], [0,4,1,0], 743],
+      ['Finałowa Bitwa Królów', 293.66, 'aeolian',   0.134, 'fanfare',  'brass',   'choir',   [0,5,6,4], [3,5,6,4], [0,6,4,0], 761]
     ];
+
+    function compileTrack(spec, isCombat) {
+      return {
+        name: spec[0],
+        root: spec[1],
+        scale: spec[2],
+        stepDur: spec[3],
+        groove: isCombat ? (COMBAT_GROOVES[spec[4]] || COMBAT_GROOVES.march) : (PEACE_GROOVES[spec[4]] || PEACE_GROOVES.pavane),
+        leadVoice: spec[5],
+        padVoice: spec[6],
+        progA: spec[7],
+        progB: spec[8],
+        progC: spec[9],
+        seed: spec[10],
+        isCombat
+      };
+    }
+
+    const PEACE_TRACKS = PEACE_SPECS.map((s) => compileTrack(s, false));
+    const COMBAT_TRACKS = COMBAT_SPECS.map((s) => compileTrack(s, true));
 
     function currentPool() { return mode === 'combat' ? COMBAT_TRACKS : PEACE_TRACKS; }
+    function currentRecent() { return mode === 'combat' ? recentCombat : recentPeace; }
     function currentTrack() {
       const pool = currentPool();
       return pool[trackIdx % pool.length];
     }
 
-    function pickNextTrack(avoidSame = true) {
+    function pickNextTrack(avoidRecent = true) {
       const pool = currentPool();
+      const rec = currentRecent();
       if (pool.length <= 1) { trackIdx = 0; return pool[0]; }
-      let next = Math.floor(Math.random() * pool.length);
-      if (avoidSame && next === (trackIdx % pool.length)) {
-        next = (next + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+
+      let chosen = Math.floor(Math.random() * pool.length);
+      if (avoidRecent) {
+        const candidates = [];
+        for (let i = 0; i < pool.length; i++) {
+          if (rec.indexOf(i) === -1) candidates.push(i);
+        }
+        if (candidates.length > 0) {
+          chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        } else {
+          chosen = (trackIdx + 1) % pool.length;
+        }
       }
-      trackIdx = next;
+
+      trackIdx = chosen;
+      rec.push(chosen);
+      if (rec.length > 8) rec.shift();
       barIdx = 0;
       stepIdx = 0;
-      trackElapsedSec = 0;
       return pool[trackIdx];
     }
 
@@ -251,22 +290,46 @@
       if (!ac) {
         try {
           ac = new AudioCtx();
+
           filterNode = ac.createBiquadFilter();
           filterNode.type = 'lowpass';
-          filterNode.frequency.value = 2300;
-          filterNode.Q.value = 0.7;
+          filterNode.frequency.value = 2600;
+          filterNode.Q.value = 0.65;
+
+          dryGain = ac.createGain();
+          dryGain.gain.value = 0.85;
+
+          // Wspólna komora echa nadająca głębię zamkowej sali / pola bitwy
+          delayNode = ac.createDelay(0.6);
+          delayNode.delayTime.value = 0.28;
+          feedbackGain = ac.createGain();
+          feedbackGain.gain.value = 0.27;
+          const delayLp = ac.createBiquadFilter();
+          delayLp.type = 'lowpass';
+          delayLp.frequency.value = 1600;
+          wetGain = ac.createGain();
+          wetGain.gain.value = 0.26;
 
           masterGain = ac.createGain();
           masterGain.gain.value = 0.0001;
 
-          filterNode.connect(masterGain);
+          filterNode.connect(dryGain);
+          dryGain.connect(masterGain);
+
+          filterNode.connect(delayNode);
+          delayNode.connect(delayLp);
+          delayLp.connect(feedbackGain);
+          feedbackGain.connect(delayNode);
+          delayLp.connect(wetGain);
+          wetGain.connect(masterGain);
+
           masterGain.connect(ac.destination);
 
-          const bufLen = Math.floor(ac.sampleRate * 0.22);
+          const bufLen = Math.floor(ac.sampleRate * 0.24);
           noiseBuffer = ac.createBuffer(1, bufLen, ac.sampleRate);
           const ch = noiseBuffer.getChannelData(0);
           for (let i = 0; i < bufLen; i++) {
-            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.045));
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.048));
           }
         } catch (_e) {
           ac = null;
@@ -281,7 +344,7 @@
     function computeTargetGain() {
       const consoleSoundOn = typeof getSoundEnabledFn === 'function' ? Boolean(getSoundEnabledFn()) : true;
       if (!enabled || paused || !consoleSoundOn || volume <= 0.005) return 0.0001;
-      const combatBoost = mode === 'combat' ? (0.22 + intensity * 0.06) : 0.20;
+      const combatBoost = mode === 'combat' ? (0.21 + intensity * 0.06) : 0.20;
       return Math.max(0.0001, volume * combatBoost);
     }
 
@@ -291,129 +354,274 @@
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setTargetAtTime(computeTargetGain(), now, 0.09);
       if (filterNode) {
-        const cutoff = mode === 'combat' ? (2800 + intensity * 1100) : 2150;
+        const cutoff = mode === 'combat' ? (2900 + intensity * 1200) : 2350;
         filterNode.frequency.setTargetAtTime(cutoff, now, 0.25);
+      }
+      if (delayNode) {
+        delayNode.delayTime.setTargetAtTime(mode === 'combat' ? 0.22 : 0.31, now, 0.3);
       }
     }
 
-    function playPluck(freq, time, dur, gainAmt, wave = 'triangle') {
-      if (!ac || !filterNode || !freq) return;
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(freq, time);
-      g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(gainAmt, time + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-      osc.connect(g);
-      g.connect(filterNode);
-      osc.start(time);
-      osc.stop(time + dur + 0.03);
-    }
+    // --- 6 ZAAWANSOWANYCH GŁOSÓW INSTRUMENTALNYCH ---
+    function playVoice(voice, freq, time, dur, gainAmt) {
+      if (!ac || !filterNode || !freq || freq < 28 || freq > 4500) return;
 
-    function playPad(freq, time, dur, gainAmt, brassy = false) {
-      if (!ac || !filterNode || !freq) return;
+      if (voice === 'lute' || voice === 'harp') {
+        const osc1 = ac.createOscillator();
+        const osc2 = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc1.type = voice === 'harp' ? 'triangle' : 'sawtooth';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 2, time);
+
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(voice === 'harp' ? 3200 : 2400, time);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.4), time + dur);
+
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(gainAmt, time + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+        const g2 = ac.createGain();
+        g2.gain.value = voice === 'harp' ? 0.22 : 0.14;
+        osc1.connect(lp);
+        osc2.connect(g2); g2.connect(lp);
+        lp.connect(g); g.connect(filterNode);
+
+        osc1.start(time); osc2.start(time);
+        osc1.stop(time + dur + 0.04); osc2.stop(time + dur + 0.04);
+        return;
+      }
+
+      if (voice === 'flute') {
+        const osc = ac.createOscillator();
+        const vib = ac.createOscillator();
+        const vibG = ac.createGain();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, time);
+        vib.frequency.value = 5.4;
+        vibG.gain.value = freq * 0.009;
+        vib.connect(vibG); vibG.connect(osc.frequency);
+
+        const atk = Math.min(0.09, dur * 0.35);
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(gainAmt, time + atk);
+        g.gain.setValueAtTime(gainAmt * 0.82, time + Math.max(atk + 0.02, dur * 0.72));
+        g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+        osc.connect(g); g.connect(filterNode);
+        osc.start(time); vib.start(time);
+        osc.stop(time + dur + 0.04); vib.stop(time + dur + 0.04);
+        return;
+      }
+
+      if (voice === 'bell') {
+        const osc1 = ac.createOscillator();
+        const osc2 = ac.createOscillator();
+        const g = ac.createGain();
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 2.756, time);
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(gainAmt, time + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + dur * 1.4);
+
+        const g2 = ac.createGain();
+        g2.gain.value = 0.25;
+        osc1.connect(g); osc2.connect(g2); g2.connect(g);
+        g.connect(filterNode);
+        osc1.start(time); osc2.start(time);
+        osc1.stop(time + dur * 1.45); osc2.stop(time + dur * 1.45);
+        return;
+      }
+
+      if (voice === 'brass' || voice === 'horn') {
+        const osc1 = ac.createOscillator();
+        const osc2 = ac.createOscillator();
+        const lp = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc1.type = 'sawtooth';
+        osc2.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 1.005, time);
+
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(500, time);
+        lp.frequency.linearRampToValueAtTime(voice === 'horn' ? 1850 : 2400, time + Math.min(0.11, dur * 0.4));
+        lp.frequency.exponentialRampToValueAtTime(650, time + dur);
+
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(gainAmt, time + Math.min(0.07, dur * 0.28));
+        g.gain.setValueAtTime(gainAmt * 0.85, time + Math.max(0.08, dur * 0.72));
+        g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+        osc1.connect(lp); osc2.connect(lp); lp.connect(g); g.connect(filterNode);
+        osc1.start(time); osc2.start(time);
+        osc1.stop(time + dur + 0.05); osc2.stop(time + dur + 0.05);
+        return;
+      }
+
+      // 'strings' | 'choir' | 'organ' (ciepły detuned pad / smyczki)
       const osc1 = ac.createOscillator();
       const osc2 = ac.createOscillator();
       const g = ac.createGain();
-      osc1.type = brassy ? 'sawtooth' : 'sine';
+      osc1.type = voice === 'organ' ? 'triangle' : (voice === 'choir' ? 'sine' : 'sawtooth');
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, time);
-      osc2.frequency.setValueAtTime(freq * 1.5, time);
+      osc2.frequency.setValueAtTime(voice === 'organ' ? freq * 2.0 : freq * 1.004, time);
 
+      const atk = Math.min(0.28, dur * 0.32);
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(gainAmt, time + (brassy ? 0.14 : 0.35));
-      g.gain.setValueAtTime(gainAmt * 0.85, time + Math.max(0.3, dur - 0.45));
+      g.gain.linearRampToValueAtTime(gainAmt, time + atk);
+      g.gain.setValueAtTime(gainAmt * 0.82, time + Math.max(atk + 0.05, dur * 0.72));
       g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
-      const g2 = ac.createGain();
-      g2.gain.value = brassy ? 0.35 : 0.26;
-      osc1.connect(g);
-      osc2.connect(g2);
-      g2.connect(g);
-      g.connect(filterNode);
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = voice === 'choir' ? 1300 : 1800;
 
-      osc1.start(time);
-      osc2.start(time);
-      osc1.stop(time + dur + 0.05);
-      osc2.stop(time + dur + 0.05);
+      const g2 = ac.createGain();
+      g2.gain.value = 0.42;
+      osc1.connect(lp); osc2.connect(g2); g2.connect(lp);
+      lp.connect(g); g.connect(filterNode);
+
+      osc1.start(time); osc2.start(time);
+      osc1.stop(time + dur + 0.06); osc2.stop(time + dur + 0.06);
     }
 
-    function playWarDrum(time, power) {
-      if (!ac || !filterNode) return;
-      const accent = power >= 2;
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(accent ? 132 : 98, time);
-      osc.frequency.exponentialRampToValueAtTime(36, time + 0.19);
-      g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(accent ? 0.56 : 0.32, time + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.24);
-      osc.connect(g);
-      g.connect(filterNode);
-      osc.start(time);
-      osc.stop(time + 0.26);
-
-      if (noiseBuffer) {
+    function playPerc(kind, time, volMult = 1.0) {
+      if (!ac || !filterNode || !kind) return;
+      if (kind === 1 || kind === 2) {
+        // Bęben wojenny / bodhran (2 = mocny akcent)
+        const accent = kind === 2;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(accent ? 136 : 96, time);
+        osc.frequency.exponentialRampToValueAtTime(36, time + 0.19);
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime((accent ? 0.50 : 0.28) * volMult, time + 0.007);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + 0.23);
+        osc.connect(g); g.connect(filterNode);
+        osc.start(time); osc.stop(time + 0.25);
+      }
+      if (noiseBuffer && (kind === 2 || kind === 3)) {
+        // Werbel / tamburyn / metaliczne uderzenie tarczy (3 = ciężki akcent / kowadło)
         const src = ac.createBufferSource();
         src.buffer = noiseBuffer;
         const bp = ac.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.value = accent ? 520 : 340;
+        bp.frequency.value = kind === 3 ? 1150 : 480;
+        bp.Q.value = kind === 3 ? 1.8 : 1.0;
         const ng = ac.createGain();
-        ng.gain.setValueAtTime(accent ? 0.17 : 0.08, time);
-        ng.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
-        src.connect(bp);
-        bp.connect(ng);
-        ng.connect(filterNode);
+        ng.gain.setValueAtTime((kind === 3 ? 0.24 : 0.14) * volMult, time);
+        ng.gain.exponentialRampToValueAtTime(0.0001, time + (kind === 3 ? 0.18 : 0.10));
+        src.connect(bp); bp.connect(ng); ng.connect(filterNode);
         src.start(time);
       }
     }
 
     function scheduleStep(time) {
       const tr = currentTrack();
-      const variationPass = Math.floor(barIdx / 4) % 2 === 1;
+      const sd = tr.stepDur;
 
-      if (mode === 'peace') {
-        const bar = barIdx % tr.melody.length;
-        const rawNote = tr.melody[bar][stepIdx];
+      // 24-taktowa forma utworu: 0-3 A1 | 4-7 A2 | 8-11 B1 | 12-15 B2 | 16-19 Mostek | 20-23 Kulminacja C
+      const section = Math.floor(barIdx / 4) % 6;
+      const barInSec = barIdx % 4;
+
+      let chordDeg = tr.progA[barInSec];
+      if (section === 2 || section === 3) chordDeg = tr.progB[barInSec];
+      else if (section === 4) chordDeg = tr.progC[(barInSec + 1) % 4];
+      else if (section === 5) chordDeg = tr.progC[barInSec];
+
+      // Deterministyczna wariacja sekcyjna unikalna dla każdego utworu (seed)
+      const motifShift = (section === 2 || section === 3) ? 2 : (section === 4 ? -1 : (section === 5 ? 1 : 0));
+      const hash = (tr.seed * 31 + barIdx * 17 + stepIdx * 13) % 11;
+
+      if (!tr.isCombat) {
+        const gr = tr.groove;
+        // 1. Tło harmoniczne (akord: prym + kwinta na początku taktu)
         if (stepIdx === 0) {
-          playPad(tr.drones[bar], time, tr.stepDur * 7.8, 0.22, false);
+          const padVol = section === 4 ? 0.11 : (section === 5 ? 0.18 : 0.14);
+          playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg, -1), time, sd * 15.5, padVol);
+          if (section >= 1) {
+            playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg + 4, -1), time, sd * 15.0, padVol * 0.55);
+          }
         }
-        if (rawNote > 0) {
-          const note = (variationPass && stepIdx === 4) ? rawNote * 1.5 : rawNote;
-          playPluck(note, time, tr.stepDur * 1.9, 0.22, tr.wave || 'triangle');
-          if (stepIdx % 2 === 0) playPluck(rawNote * 0.5, time, tr.stepDur * 1.3, 0.08, 'sine');
+
+        // 2. Arpeggio / akompaniament (wchodzi od A2, cichnie w mostku, wraca pełne w C)
+        if (section !== 0 && gr.arp) {
+          const arpDeg = gr.arp[stepIdx];
+          if (arpDeg >= 0 && (section !== 4 || stepIdx % 4 === 0)) {
+            const fArp = scaleFreq(tr.root, tr.scale, chordDeg + arpDeg, 0);
+            playVoice('harp', fArp, time, sd * 2.4, section === 5 ? 0.11 : 0.085);
+          }
         }
-        // Wariacja fletu w drugiej połowie utworu lub na wybranych taktach
-        if (tr.flute && ((stepIdx === 4 && (bar === 1 || bar === 3)) || (variationPass && stepIdx === 6 && bar === 2))) {
-          playPluck(tr.flute[bar], time, tr.stepDur * 2.5, 0.10, 'sine');
+
+        // 3. Główna melodia (z ornamentami w B2 i kulminacją w C)
+        const rawMel = gr.mel[stepIdx];
+        if (rawMel >= 0) {
+          let melDeg = chordDeg + rawMel + motifShift;
+          if (section === 3 && hash === 0) melDeg += 1;
+          if (section === 5 && stepIdx % 4 === 0) melDeg += 7; // oktawa w kulminacji
+          const durMult = (stepIdx % 4 === 0) ? 3.2 : 2.1;
+          const oct = tr.leadVoice === 'flute' ? 1 : 0;
+          playVoice(tr.leadVoice, scaleFreq(tr.root, tr.scale, melDeg, oct), time, sd * durMult, section === 4 ? 0.14 : 0.19);
+        }
+
+        // 4. Kontrapunkt fletowy / dzwonkowy w sekcjach B1, B2 i C
+        if ((section === 2 || section === 3 || section === 5) && (stepIdx === 4 || stepIdx === 12)) {
+          const ctrDeg = chordDeg + 4 + (barInSec % 2 === 0 ? 0 : 2);
+          const ctrVoice = tr.leadVoice === 'flute' ? 'bell' : 'flute';
+          playVoice(ctrVoice, scaleFreq(tr.root, tr.scale, ctrDeg, 1), time, sd * 4.2, 0.09);
+        }
+
+        // 5. Delikatna perkusja ludowa (od A2 poza mostkiem)
+        if (section >= 1 && section !== 4 && gr.perc) {
+          const p = gr.perc[stepIdx];
+          if (p > 0) playPerc(p, time, section === 5 ? 0.58 : 0.40);
         }
       } else {
-        const bar = barIdx % tr.bass.length;
-        const bass = tr.bass[bar][stepIdx];
-        const lead = tr.lead[bar][stepIdx];
-        const drumPower = tr.drums[stepIdx] || 0;
-
-        if (drumPower > 0) {
-          playWarDrum(time, drumPower);
-        } else if (intensity > 0.55 && (stepIdx === 2 || stepIdx === 5)) {
-          // Dodatkowe gęste bębny przy wysokim natężeniu bitwy!
-          playWarDrum(time, 1);
+        const gr = tr.groove;
+        // 1. Potężny bas riffowy (aktywny przez cały utwór, w mostku rzadziej)
+        const bDeg = gr.bass[stepIdx];
+        if (bDeg >= 0 && (section !== 4 || stepIdx % 4 === 0)) {
+          const bf = scaleFreq(tr.root, tr.scale, chordDeg + bDeg, -2);
+          playVoice('brass', bf, time, sd * 1.9, section === 5 ? 0.24 : 0.19);
         }
 
-        if (bass > 0) {
-          playPluck(bass, time, tr.stepDur * 1.25, 0.24, 'sawtooth');
+        // 2. Bębny wojenne (dynamiczne — narastają z sekcją i combatIntensity!)
+        const dPow = gr.drums[stepIdx] || 0;
+        if (dPow > 0) {
+          const pMult = section === 4 ? 0.65 : (section === 5 ? 1.15 : 0.95);
+          playPerc(dPow, time, pMult);
+        } else if (intensity > 0.52 && section !== 4 && (stepIdx === 6 || stepIdx === 14)) {
+          playPerc(1, time, 0.72);
         }
-        if (lead > 0) {
-          const octMult = (variationPass && intensity > 0.65 && stepIdx % 4 === 0) ? 2.0 : 1.0;
-          playPluck(lead * octMult, time, tr.stepDur * 1.65, octMult > 1 ? 0.11 : 0.16, 'sawtooth');
-          playPluck(lead * 0.5, time, tr.stepDur * 1.5, 0.11, 'triangle');
+
+        // 3. Motyw bitewny (wchodzi mocno od A2, zmienia rejestr w B i kulminacji C)
+        const lDeg = gr.lead[stepIdx];
+        if (lDeg >= 0 && (section > 0 || stepIdx % 4 === 0)) {
+          let deg = chordDeg + lDeg + motifShift;
+          if (section === 3 && hash < 2) deg += 2;
+          const oct = (section === 5 && (stepIdx === 0 || stepIdx === 8)) ? 1 : 0;
+          playVoice(tr.leadVoice, scaleFreq(tr.root, tr.scale, deg, oct), time, sd * 2.4, section === 5 ? 0.20 : 0.16);
+          if (section === 5 && stepIdx % 4 === 0) {
+            playVoice('strings', scaleFreq(tr.root, tr.scale, deg, -1), time, sd * 3.0, 0.11);
+          }
         }
-        // Niskie rogi wojenne przy wysokim natężeniu (maszyny oblężnicze / Boss)
-        if (stepIdx === 0 && intensity > 0.50 && tr.horn) {
-          playPad(tr.horn[bar % tr.horn.length], time, tr.stepDur * 6.5, 0.11 + intensity * 0.06, true);
+
+        // 4. Rogi wojenne / chór na początku taktów w B, mostku i przy wysokim natężeniu
+        if (stepIdx === 0 && (section >= 2 || intensity > 0.45)) {
+          const hornVol = 0.11 + intensity * 0.07 + (section === 5 ? 0.04 : 0);
+          playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg, -1), time, sd * 12.0, hornVol);
+          if (section === 5 || intensity > 0.72) {
+            playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg + 4, -1), time, sd * 11.0, hornVol * 0.65);
+          }
         }
       }
     }
@@ -428,19 +636,17 @@
 
       if (nextNoteTime < ac.currentTime - 0.25) nextNoteTime = ac.currentTime + 0.04;
 
-      while (nextNoteTime < ac.currentTime + 0.20) {
+      while (nextNoteTime < ac.currentTime + 0.18) {
         const tr = currentTrack();
-        const stepDur = tr.stepDur;
         scheduleStep(nextNoteTime);
-        nextNoteTime += stepDur;
-        trackElapsedSec += stepDur;
+        nextNoteTime += tr.stepDur;
         stepIdx += 1;
 
-        if (stepIdx >= 8) {
+        if (stepIdx >= 16) {
           stepIdx = 0;
           barIdx += 1;
-          // Automatyczna zmiana melodii na inny utwór co ~28-34s na równej granicy frazy!
-          if (barIdx % 4 === 0 && trackElapsedSec >= 28) {
+          // Pełne 24 takty (~50-85s w zależności od tempa), potem płynne przejście do kolejnego utworu!
+          if (barIdx >= 24) {
             pickNextTrack(true);
           }
         }
@@ -452,9 +658,12 @@
       if (!initAudio()) return;
       if (!timerId) {
         nextNoteTime = ac.currentTime + 0.06;
-        timerId = window.setInterval(schedulerTick, 75);
+        timerId = window.setInterval(schedulerTick, 65);
       }
     }
+
+    // Wylosuj startowy utwór przy uruchomieniu gry
+    pickNextTrack(false);
 
     return {
       unlock: ensureStarted,
@@ -462,7 +671,7 @@
         const clean = nextMode === 'combat' ? 'combat' : 'peace';
         if (mode !== clean) {
           mode = clean;
-          pickNextTrack(false);
+          pickNextTrack(true);
           applyGain();
         }
       },
@@ -477,6 +686,9 @@
       getCurrentTrackName() {
         const tr = currentTrack();
         return tr ? tr.name : '';
+      },
+      getTrackCount() {
+        return PEACE_TRACKS.length + COMBAT_TRACKS.length;
       },
       setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 0)); applyGain(); },
       setEnabled(on) { enabled = Boolean(on); applyGain(); },
@@ -546,7 +758,6 @@
         border: 0;
       }
 
-      /* --- ŻYWE TŁO CANVAS MENU GŁÓWNEGO --- */
       .kol-bg-host { position: absolute; inset: 0; z-index: 1; }
       .kol-bg-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; }
       .kol-menu-vignette {
@@ -556,7 +767,6 @@
           linear-gradient(180deg, rgba(6, 8, 14, 0.52) 0%, rgba(6, 8, 14, 0) 18%, rgba(6, 8, 14, 0) 80%, rgba(6, 8, 14, 0.78) 100%);
       }
 
-      /* --- EKRAN TYTUŁOWY --- */
       .kol-title-stage {
         position: absolute; inset: 0; z-index: 10;
         display: flex; align-items: stretch; justify-content: space-between;
@@ -632,7 +842,6 @@
       .kol-title-foot { display: flex; flex-direction: column; gap: 4px; font-size: 0.71rem; color: rgba(203, 213, 225, 0.58); }
       .kol-title-foot strong { color: var(--kol-gold); font-weight: 600; }
 
-      /* --- WYSUWANY PANEL PRAWY --- */
       .kol-drawer {
         flex: 1; max-width: 575px; align-self: stretch;
         display: flex; flex-direction: column;
@@ -664,7 +873,6 @@
       }
       .kol-sec-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.32), transparent); }
 
-      /* Kute przyciski */
       .kol-btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
         padding: 8px 14px; border-radius: 3px;
@@ -763,7 +971,6 @@
       }
       .kol-dlc-row.is-unlocked { border-color: rgba(52, 211, 153, 0.48); background: rgba(16, 185, 129, 0.08); }
 
-      /* --- WIDOK ROZGRYWKI: HUD --- */
       .kol-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
       .kol-canvas-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; cursor: crosshair; }
       .kol-play-vignette {
@@ -814,7 +1021,6 @@
         50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
       }
 
-      /* Tracker celów */
       .kol-quest-box {
         position: absolute; top: 54px; left: 12px; z-index: 22; width: 258px;
         padding: 9px 12px;
@@ -843,7 +1049,6 @@
         display: none;
       }
 
-      /* --- GRAFICZNY INSPEKTOR WSZYSTKIEGO (Z LISTĄ ZADAŃ AI) --- */
       .kol-inspector {
         position: absolute; top: 54px; right: 12px; z-index: 27;
         width: 332px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
@@ -930,10 +1135,8 @@
       .kol-insp-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
       .kol-insp-actions { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: 1px solid rgba(230, 184, 92, 0.16); }
 
-      /* Mini-pad kamery */
       .kol-cam-pad { position: absolute; right: 12px; bottom: 130px; z-index: 23; display: flex; gap: 4px; }
 
-      /* Dolny pasek RTS */
       .kol-dock {
         position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
         width: min(980px, calc(100% - 20px)); z-index: 26;
@@ -1223,7 +1426,7 @@
       gfx.drawStructure(g, 'tower_archer', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { time });
       gfx.drawStructure(g, 'bridge_wood',  castleLeft + s * 5.0, ridgeY - s * 2, s, s, { time });
       gfx.drawStructure(g, 'barracks',     castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { time });
-      gfx.drawStructure(g, 'house_cottage',castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { time });
+      gfx.drawStructure(g, 'sawmill',      castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { time });
       gfx.drawStructure(g, 'gate_wood',    castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { time, isOpen: false });
       gfx.drawStructure(g, 'torch_post',   castleLeft + s * 2.0, ridgeY - s * 3, s, s, { time });
       gfx.drawStructure(g, 'torch_post',   castleLeft + s * 11.2, ridgeY - s, s, s, { time });
@@ -1294,7 +1497,6 @@
     fileInput.style.display = 'none';
     shell.appendChild(fileInput);
 
-    // Wszystkie referencje zadeklarowane na górze — zero błędów TDZ
     let destroyed = false;
     let screen = 'menu';
     let activeDrawer = null;
@@ -1476,7 +1678,7 @@
           <input type="range" class="kol-range" data-set-input="masterVolume" min="0" max="100" step="5" value="${volPct}" />
         </div>
         <div class="kol-row">
-          <span>Dynamiczna muzyka (8 utworów: pokój / bitwa)</span>
+          <span>Dynamiczna muzyka (50 utworów: 25 pokój / 25 bitwa)</span>
           ${mkSwitch('musicEnabled', settings.musicEnabled)}
         </div>
         <div class="kol-row">
@@ -1737,7 +1939,7 @@
 
           <div class="kol-title-foot">
             <span>Silnik <strong>GameEngine v2.0</strong> · 12 klas gracza · 15 typów wrogów</span>
-            <span>Wersja 6.0 · Fizyka grawitacji · LOS · Mosty · 8 utworów</span>
+            <span>Wersja 6.2 · 50 utworów · Fizyka + AI · Tartak · Mosty</span>
           </div>
         </div>
 
@@ -1908,7 +2110,7 @@
       topBarEl.innerHTML = `
         <div class="kol-res-strip" aria-label="Zasoby kolonii">
           <span class="kol-res-cell" title="Złoto">${gfx.renderIconSvg('gold', 15)}<span data-v="gold">0</span><span class="kol-rate" data-r="gold"></span></span>
-          <span class="kol-res-cell" title="Drewno">${gfx.renderIconSvg('wood', 15)}<span data-v="wood">0</span><span class="kol-rate" data-r="wood"></span></span>
+          <span class="kol-res-cell" title="Drewno (zbuduj Tartak, aby zwiększyć produkcję)">${gfx.renderIconSvg('wood', 15)}<span data-v="wood">0</span><span class="kol-rate" data-r="wood"></span></span>
           <span class="kol-res-cell" title="Kamień">${gfx.renderIconSvg('stone', 15)}<span data-v="stone">0</span><span class="kol-rate" data-r="stone"></span></span>
           <span class="kol-res-cell" title="Żelazo">${gfx.renderIconSvg('iron', 15)}<span data-v="iron">0</span><span class="kol-rate" data-r="iron"></span></span>
           <span class="kol-res-cell" data-wrap="food" title="Żywność">${gfx.renderIconSvg('food', 15)}<span data-v="food">0</span><span class="kol-rate" data-r="food"></span></span>
@@ -1925,7 +2127,7 @@
 
         <div class="kol-top-right">
           <button type="button" class="kol-btn kol-btn-sm ${settings.musicEnabled ? '' : 'is-muted'}" data-top-act="toggle-music" title="Włącz / wycisz muzykę">${gfx.renderIconSvg('music', 14)}</button>
-          <button type="button" class="kol-btn kol-btn-sm" data-top-act="next-track" title="Następny utwór muzyczny">${gfx.renderIconSvg('skip', 13)}</button>
+          <button type="button" class="kol-btn kol-btn-sm" data-top-act="next-track" title="Następny utwór muzyczny (pula 50 utworów)">${gfx.renderIconSvg('skip', 13)}</button>
           <button type="button" class="kol-btn kol-btn-sm" data-top-act="export" title="Zapisz kolonię do pliku .json">${gfx.renderIconSvg('save', 14)} Zapisz</button>
           <button type="button" class="kol-btn kol-btn-sm" data-top-act="open-modal">Opcje</button>
         </div>
@@ -2204,7 +2406,7 @@
     };
 
     // =======================================================================
-    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 15 WROGÓW, MOSTY)
+    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 15 WROGÓW, BUDOWLE)
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
@@ -2262,7 +2464,7 @@
       inspectorEl.style.display = 'flex';
       inspectorEl.classList.toggle('is-enemy', Boolean(e || (stDef && stDef.isEnemyStruct)));
 
-      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO (15 KLAS) ---
+      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO ---
       if (e) {
         const def = sil.ENEMY_MAP.get(e.kind) || sil.ENEMY_CATALOG[0];
         const key = `e_${e.id}_${e.kind}_${e.troopsInside || 0}`;
@@ -2318,7 +2520,7 @@
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA (12 KLAS + LISTA ZADAŃ AI + ROZKAZY) ---
+      // --- B. INSPEKCJA POSTACI GRACZA ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
@@ -2416,7 +2618,7 @@
         return;
       }
 
-      // --- C. INSPEKCJA BUDOWLI (W TYM MOSTU GRACZA I MOSTU WROGA) ---
+      // --- C. INSPEKCJA BUDOWLI (W TYM TARTAK, MOST GRACZA I MOST WROGA) ---
       if (st) {
         const bDef = stDef || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
         const upgCost = sil.getStructureUpgradeCost(st);
@@ -2427,6 +2629,8 @@
           const lvl = st.level || 1;
           const towerDmg = bDef.isTower ? Math.round(bDef.damage * (1 + (lvl - 1) * 0.28)) : 0;
           const towerRng = bDef.isTower ? (bDef.range + (lvl - 1) * 1.5).toFixed(1) : 0;
+          const woodProd = bDef.woodPerMin ? Math.round(bDef.woodPerMin * (1 + (lvl - 1) * 0.45)) : 0;
+          const foodProd = bDef.foodPerMin ? Math.round(bDef.foodPerMin * (1 + (lvl - 1) * 0.45)) : 0;
 
           inspectorEl.innerHTML = `
             <div class="kol-insp-head">
@@ -2442,6 +2646,8 @@
             <div class="kol-stat-bars">
               ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(st.hp)} / ${st.maxHp}`, clampPct(st.hp, st.maxHp), bDef.isEnemyStruct ? '#ef4444' : '#22c55e', 'hp')}
               ${statBarHtml('Pancerz', `${bDef.armor || 0}`, clampPct(bDef.armor || 0, 12), '#94a3b8')}
+              ${bDef.woodPerMin ? statBarHtml('Produkcja drewna', `+${woodProd}/min`, clampPct(woodProd, 65), '#d97706') : ''}
+              ${bDef.foodPerMin ? statBarHtml('Bazowe plony', `+${foodProd}/min`, clampPct(foodProd, 55), '#eab308') : ''}
               ${bDef.isTower ? statBarHtml('Obrażenia wieży', `${towerDmg}`, clampPct(towerDmg, 55), '#f97316') : ''}
               ${bDef.isTower ? statBarHtml('Zasięg ostrzału', `${towerRng} pól`, clampPct(Number(towerRng), 22), '#c084fc') : ''}
               ${bDef.beds ? statBarHtml('Miejsca (Łóżka)', `${bDef.beds + (lvl - 1) * 2}`, clampPct(bDef.beds + (lvl - 1) * 2, 10), '#38bdf8') : ''}
@@ -2563,8 +2769,8 @@
           <button type="button" class="kol-x-btn" data-guide-close="1" title="Ukryj">×</button>
         </div>
         <ul class="kol-quest-list">
-          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw budowlę na siatce (Mur, Schody lub Most)</li>
-          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (górnicy sami postawią drabiny i pochodnie)</li>
+          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw Tartak (Kolonia) lub fortyfikację</li>
+          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (maks. 16 pól naraz)</li>
           <li class="${g.steps.startedWave ? 'is-done' : ''}">Rozpocznij walkę przyciskiem „Szturm”</li>
           <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera</li>
         </ul>
@@ -2627,7 +2833,7 @@
         const activeDef = sil.BLOCK_MAP.get(session.selectedBlockId);
         defaultHint = activeDef && !activeDef.autoOnly
           ? `<strong>${esc(activeDef.name)}:</strong> ${esc(activeDef.desc)}`
-          : 'Wybierz obiekt i kliknij na siatce. Mosty możesz stawiać w powietrzu przylegle do muru!';
+          : 'Wybierz obiekt i kliknij na siatce. Postaw Tartak z zakładki Kolonia, aby zwiększyć produkcję drewna!';
       } else if (tool === 'units') {
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
@@ -2652,10 +2858,11 @@
           ? 'Kliknij wroga, pojazd lub most, aby sprawdzić statystyki i kontrę. Najemnicy wchodzą od razu!'
           : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe klasy (Pikinier, Kusznik, Inżynier, Paladyn, Kanonier) odblokowują się wraz z falami.');
       } else if (tool === 'dig') {
-        defaultHint = 'Przeciągnij LPM prostokąt na ziemi lub pod drabiną — górnicy sami zbudują wymagany szyb i postawią pochodnie w ciemnych tunelach.';
+        const maxDig = sil.MAX_MANUAL_DIG_ORDERS || 16;
+        defaultHint = `Przeciągnij LPM prostokąt (maks. ${maxDig} ręcznych pól naraz — priorytet górników). Bez zleceń górnicy sami drążą głębokie warstwy rud!`;
       } else if (tool === 'inspect') {
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
-        defaultHint = `Kliknij postać, wroga, pojazd lub most, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
+        defaultHint = `Kliknij postać, wroga, pojazd lub budowlę, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
         defaultHint = 'Kliknij swoją budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
       }
@@ -2699,7 +2906,7 @@
           <div class="kol-drawer-body">
             ${buildSettingsRowsHtml()}
             <div class="kol-row" style="font-size:0.75rem;color:#94a3b8;">
-              <span>Aktualny utwór: <strong style="color:var(--kol-gold-hi);">${esc(music.getCurrentTrackName())}</strong></span>
+              <span>Aktualny utwór: <strong data-mod-track-name="1" style="color:var(--kol-gold-hi);">${esc(music.getCurrentTrackName())}</strong></span>
               <button type="button" class="kol-btn kol-btn-xs" data-mod-act="next-track">${gfx.renderIconSvg('skip', 12)} Zmień utwór</button>
             </div>
           </div>
@@ -2725,7 +2932,7 @@
         else if (act === 'next-track') {
           const name = music.nextTrack();
           playSfx('playClick');
-          const lbl = modalEl.querySelector('.kol-row strong');
+          const lbl = modalEl.querySelector('[data-mod-track-name]');
           if (lbl) lbl.textContent = name;
           ctx.toast(`Muzyka: ${name}`, 'info');
         } else if (act === 'export') {
@@ -3183,8 +3390,13 @@
           const r = sil.addDigRect(session, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
           if (r.ok && r.added > 0) {
             playSfx('playFlag', true);
-            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól. Górnicy ruszają!`, 'ok');
+            const maxDig = sil.MAX_MANUAL_DIG_ORDERS || 16;
+            const used = maxDig - (r.remaining || 0);
+            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól (${used}/${maxDig}). Górnicy ruszają!`, 'ok');
             updateGuideVisibility();
+          } else if (!r.ok && r.reason) {
+            playSfx('playError');
+            ctx.toast(r.reason, 'warn');
           }
         }
       };
