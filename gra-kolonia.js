@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Plik 3/3 — 50 Utworów + Moduł AI + Tartak + Limit 16)
+   Plik: gra-kolonia.js (Etap 4/4 — HD + 10 Skórek + Dowódca + Poz. 5/7 + PPM)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -16,7 +16,7 @@
 
   const GAME_ID = 'kolonia';
   const STYLE_ID = 'kol-v6-forged-styles';
-  const CACHE_VER = '13';
+  const CACHE_VER = '14';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -96,9 +96,6 @@
 
   // =========================================================================
   // 1. ZAAWANSOWANY SILNIK MUZYCZNY — 50 UTWORÓW (25 SPOKÓJ + 25 ATAK)
-  //    Każdy utwór to pełna 24-taktowa kompozycja (ok. 50-85s) o strukturze:
-  //    A1 (Intro) -> A2 (Rozwinięcie) -> B1 (Nowy temat) -> B2 (Kontrapunkt)
-  //    -> Mostek (Bridge) -> C (Kulminacja), z przestrzenią echa i 6 głosami.
   // =========================================================================
   function createMusicEngine(getSoundEnabledFn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -119,8 +116,8 @@
     let intensity = 0;
 
     let trackIdx = 0;
-    let stepIdx = 0; // 0..15 (szesnastki w takcie)
-    let barIdx = 0;  // 0..23 (24 takty na pełny utwór)
+    let stepIdx = 0;
+    let barIdx = 0;
     let nextNoteTime = 0;
     let destroyed = false;
     const recentPeace = [];
@@ -148,7 +145,6 @@
       return rootHz * Math.pow(2, semi / 12);
     }
 
-    // 8 różnorodnych figur melodyczno-rytmicznych (16 kroków na takt) dla trybu pokoju
     const PEACE_GROOVES = Object.freeze({
       pavane:   { mel: [0,-1,-1,2, 4,-1,3,-1, 2,-1,1,-1, 0,-1,-1,-1], arp: [0,2,4,2, 0,2,4,2, 0,2,4,2, 0,2,4,2], perc: [1,0,0,0, 0,0,2,0, 1,0,0,0, 0,0,2,0] },
       harp:     { mel: [0,-1,4,-1, 3,-1,2,-1, 4,-1,6,-1, 4,-1,-1,-1], arp: [0,1,2,4, 2,4,6,4, 0,2,4,6, 4,2,1,0], perc: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0] },
@@ -160,7 +156,6 @@
       march_p:  { mel: [0,-1,0,2, 4,-1,2,-1, 3,2,1,-1, 0,-1,-1,-1],    arp: [0,2,4,0, 2,4,0,2, 4,2,0,4, 2,0,2,4], perc: [1,0,0,2, 1,0,2,0, 1,0,0,2, 1,2,0,2] }
     });
 
-    // 8 różnorodnych figur bojowych (16 kroków na takt)
     const COMBAT_GROOVES = Object.freeze({
       march:    { bass: [0,0,-1,0, 2,0,-1,1, 0,0,-1,0, 4,2,1,0],  lead: [0,-1,1,-1, 3,-1,2,-1, 4,-1,3,1, 0,-1,-1,-1], drums: [2,0,0,1, 2,0,1,0, 2,0,0,1, 2,1,2,0] },
       gallop:   { bass: [0,0,0,-1, 0,0,0,-1, 2,2,2,-1, 1,1,0,-1], lead: [0,2,4,-1, 5,4,2,-1, 4,5,7,-1, 5,4,2,0],      drums: [2,1,1,0, 2,1,1,0, 2,1,1,0, 2,1,2,1] },
@@ -172,8 +167,6 @@
       requiem:  { bass: [0,-1,1,-1, 0,-1,4,-1, 3,-1,2,-1, 1,-1,0,-1], lead: [0,-1,4,-1, 5,-1,6,-1, 7,-1,5,4, 3,-1,0,-1], drums: [2,0,0,1, 3,0,0,1, 2,0,1,0, 3,1,2,1] }
     });
 
-    // --- 25 RÓŻNORODNYCH UTWORÓW SPOKOJNYCH (TRYB BUDOWY) ---
-    // Format: [nazwa, rootHz, scale, stepDur, groove, leadVoice, padVoice, progA, progB, progC, seed]
     const PEACE_SPECS = [
       ['Dwór Królewski',        293.66, 'dorian',   0.20, 'pavane',   'lute',    'strings', [0,6,4,0], [3,4,5,4], [0,2,6,0], 11],
       ['Poranek w Osadzie',     392.00, 'pentaMaj', 0.18, 'pastoral', 'flute',   'strings', [0,4,3,0], [2,3,4,0], [0,3,4,0], 23],
@@ -202,8 +195,6 @@
       ['Szept Podziemnych Źródeł',220.00,'locrian', 0.25, 'echo',     'bell',    'choir',   [0,1,5,0], [3,1,4,1], [0,5,1,0], 317]
     ];
 
-    // --- 25 RÓŻNORODNYCH UTWORÓW BOJOWYCH (TRYB ATAKU / OBLĘŻENIA) ---
-    // Format: [nazwa, rootHz, scale, stepDur, groove, leadVoice, brassVoice, progA, progB, progC, seed]
     const COMBAT_SPECS = [
       ['Marsz Taranów',         293.66, 'phrygian',  0.145, 'march',    'brass',   'horn',    [0,1,6,0], [3,1,4,1], [0,1,3,0], 401],
       ['Szturm na Blanki',      329.63, 'aeolian',   0.130, 'assault',  'strings', 'horn',    [0,5,6,0], [3,5,4,6], [0,6,5,0], 419],
@@ -299,7 +290,6 @@
           dryGain = ac.createGain();
           dryGain.gain.value = 0.85;
 
-          // Wspólna komora echa nadająca głębię zamkowej sali / pola bitwy
           delayNode = ac.createDelay(0.6);
           delayNode.delayTime.value = 0.28;
           feedbackGain = ac.createGain();
@@ -362,7 +352,6 @@
       }
     }
 
-    // --- 6 ZAAWANSOWANYCH GŁOSÓW INSTRUMENTALNYCH ---
     function playVoice(voice, freq, time, dur, gainAmt) {
       if (!ac || !filterNode || !freq || freq < 28 || freq > 4500) return;
 
@@ -465,7 +454,6 @@
         return;
       }
 
-      // 'strings' | 'choir' | 'organ' (ciepły detuned pad / smyczki)
       const osc1 = ac.createOscillator();
       const osc2 = ac.createOscillator();
       const g = ac.createGain();
@@ -496,7 +484,6 @@
     function playPerc(kind, time, volMult = 1.0) {
       if (!ac || !filterNode || !kind) return;
       if (kind === 1 || kind === 2) {
-        // Bęben wojenny / bodhran (2 = mocny akcent)
         const accent = kind === 2;
         const osc = ac.createOscillator();
         const g = ac.createGain();
@@ -510,7 +497,6 @@
         osc.start(time); osc.stop(time + 0.25);
       }
       if (noiseBuffer && (kind === 2 || kind === 3)) {
-        // Werbel / tamburyn / metaliczne uderzenie tarczy (3 = ciężki akcent / kowadło)
         const src = ac.createBufferSource();
         src.buffer = noiseBuffer;
         const bp = ac.createBiquadFilter();
@@ -529,7 +515,6 @@
       const tr = currentTrack();
       const sd = tr.stepDur;
 
-      // 24-taktowa forma utworu: 0-3 A1 | 4-7 A2 | 8-11 B1 | 12-15 B2 | 16-19 Mostek | 20-23 Kulminacja C
       const section = Math.floor(barIdx / 4) % 6;
       const barInSec = barIdx % 4;
 
@@ -538,13 +523,11 @@
       else if (section === 4) chordDeg = tr.progC[(barInSec + 1) % 4];
       else if (section === 5) chordDeg = tr.progC[barInSec];
 
-      // Deterministyczna wariacja sekcyjna unikalna dla każdego utworu (seed)
       const motifShift = (section === 2 || section === 3) ? 2 : (section === 4 ? -1 : (section === 5 ? 1 : 0));
       const hash = (tr.seed * 31 + barIdx * 17 + stepIdx * 13) % 11;
 
       if (!tr.isCombat) {
         const gr = tr.groove;
-        // 1. Tło harmoniczne (akord: prym + kwinta na początku taktu)
         if (stepIdx === 0) {
           const padVol = section === 4 ? 0.11 : (section === 5 ? 0.18 : 0.14);
           playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg, -1), time, sd * 15.5, padVol);
@@ -553,7 +536,6 @@
           }
         }
 
-        // 2. Arpeggio / akompaniament (wchodzi od A2, cichnie w mostku, wraca pełne w C)
         if (section !== 0 && gr.arp) {
           const arpDeg = gr.arp[stepIdx];
           if (arpDeg >= 0 && (section !== 4 || stepIdx % 4 === 0)) {
@@ -562,39 +544,34 @@
           }
         }
 
-        // 3. Główna melodia (z ornamentami w B2 i kulminacją w C)
         const rawMel = gr.mel[stepIdx];
         if (rawMel >= 0) {
           let melDeg = chordDeg + rawMel + motifShift;
           if (section === 3 && hash === 0) melDeg += 1;
-          if (section === 5 && stepIdx % 4 === 0) melDeg += 7; // oktawa w kulminacji
+          if (section === 5 && stepIdx % 4 === 0) melDeg += 7;
           const durMult = (stepIdx % 4 === 0) ? 3.2 : 2.1;
           const oct = tr.leadVoice === 'flute' ? 1 : 0;
           playVoice(tr.leadVoice, scaleFreq(tr.root, tr.scale, melDeg, oct), time, sd * durMult, section === 4 ? 0.14 : 0.19);
         }
 
-        // 4. Kontrapunkt fletowy / dzwonkowy w sekcjach B1, B2 i C
         if ((section === 2 || section === 3 || section === 5) && (stepIdx === 4 || stepIdx === 12)) {
           const ctrDeg = chordDeg + 4 + (barInSec % 2 === 0 ? 0 : 2);
           const ctrVoice = tr.leadVoice === 'flute' ? 'bell' : 'flute';
           playVoice(ctrVoice, scaleFreq(tr.root, tr.scale, ctrDeg, 1), time, sd * 4.2, 0.09);
         }
 
-        // 5. Delikatna perkusja ludowa (od A2 poza mostkiem)
         if (section >= 1 && section !== 4 && gr.perc) {
           const p = gr.perc[stepIdx];
           if (p > 0) playPerc(p, time, section === 5 ? 0.58 : 0.40);
         }
       } else {
         const gr = tr.groove;
-        // 1. Potężny bas riffowy (aktywny przez cały utwór, w mostku rzadziej)
         const bDeg = gr.bass[stepIdx];
         if (bDeg >= 0 && (section !== 4 || stepIdx % 4 === 0)) {
           const bf = scaleFreq(tr.root, tr.scale, chordDeg + bDeg, -2);
           playVoice('brass', bf, time, sd * 1.9, section === 5 ? 0.24 : 0.19);
         }
 
-        // 2. Bębny wojenne (dynamiczne — narastają z sekcją i combatIntensity!)
         const dPow = gr.drums[stepIdx] || 0;
         if (dPow > 0) {
           const pMult = section === 4 ? 0.65 : (section === 5 ? 1.15 : 0.95);
@@ -603,7 +580,6 @@
           playPerc(1, time, 0.72);
         }
 
-        // 3. Motyw bitewny (wchodzi mocno od A2, zmienia rejestr w B i kulminacji C)
         const lDeg = gr.lead[stepIdx];
         if (lDeg >= 0 && (section > 0 || stepIdx % 4 === 0)) {
           let deg = chordDeg + lDeg + motifShift;
@@ -615,7 +591,6 @@
           }
         }
 
-        // 4. Rogi wojenne / chór na początku taktów w B, mostku i przy wysokim natężeniu
         if (stepIdx === 0 && (section >= 2 || intensity > 0.45)) {
           const hornVol = 0.11 + intensity * 0.07 + (section === 5 ? 0.04 : 0);
           playVoice(tr.padVoice, scaleFreq(tr.root, tr.scale, chordDeg, -1), time, sd * 12.0, hornVol);
@@ -645,7 +620,6 @@
         if (stepIdx >= 16) {
           stepIdx = 0;
           barIdx += 1;
-          // Pełne 24 takty (~50-85s w zależności od tempa), potem płynne przejście do kolejnego utworu!
           if (barIdx >= 24) {
             pickNextTrack(true);
           }
@@ -662,7 +636,6 @@
       }
     }
 
-    // Wylosuj startowy utwór przy uruchomieniu gry
     pickNextTrack(false);
 
     return {
@@ -723,7 +696,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ, INSPEKTOR I LISTA ZADAŃ AI
+  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ, PRZEBIERALNIA SKÓREK I HUD
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -1051,7 +1024,7 @@
 
       .kol-inspector {
         position: absolute; top: 54px; right: 12px; z-index: 27;
-        width: 332px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
+        width: 344px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
         overflow-y: auto;
         padding: 12px 13px; border-radius: 4px;
         background: linear-gradient(180deg, rgba(12, 16, 26, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
@@ -1070,7 +1043,7 @@
       }
       .kol-inspector.is-enemy .kol-insp-head { border-bottom-color: rgba(248, 113, 113, 0.25); }
       .kol-insp-portrait {
-        width: 54px; height: 54px; flex-shrink: 0; border-radius: 3px;
+        width: 56px; height: 56px; flex-shrink: 0; border-radius: 3px;
         background: radial-gradient(circle, #1e293b 0%, #090c14 100%);
         border: 1px solid rgba(230, 184, 92, 0.36);
         display: flex; align-items: center; justify-content: center;
@@ -1079,7 +1052,7 @@
         background: radial-gradient(circle, #3b1020 0%, #0c070c 100%);
         border-color: rgba(248, 113, 113, 0.55);
       }
-      .kol-insp-portrait img { width: 48px; height: 48px; display: block; }
+      .kol-insp-portrait img { width: 50px; height: 50px; display: block; }
       .kol-insp-title-box { flex: 1; min-width: 0; }
       .kol-insp-badge {
         display: inline-block; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em;
@@ -1118,6 +1091,47 @@
       .kol-task-item.is-active .kol-task-dot { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.9); }
       .kol-task-item.is-standby { color: #94a3b8; opacity: 0.85; }
       .kol-task-item.is-standby .kol-task-dot { background: #475569; border: 1px solid #94a3b8; }
+
+      /* Galeria 10 Skórek (Przebieralnia) w Inspektorze */
+      .kol-skin-grid {
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
+      }
+      .kol-skin-btn {
+        position: relative; padding: 4px 2px 3px; border-radius: 3px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: radial-gradient(circle, #182136 0%, #090c14 100%);
+        color: #cbd5e1; cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; gap: 2px;
+        transition: all 0.13s ease;
+      }
+      .kol-skin-btn:hover:not(:disabled) {
+        border-color: var(--kol-gold);
+        transform: translateY(-1px);
+      }
+      .kol-skin-btn.is-active {
+        border-color: var(--kol-gold-hi);
+        background: linear-gradient(180deg, rgba(230, 184, 92, 0.26), rgba(180, 83, 9, 0.16));
+        box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.35);
+      }
+      .kol-skin-btn.is-locked {
+        opacity: 0.48; cursor: not-allowed;
+      }
+      .kol-skin-btn img { width: 40px; height: 40px; display: block; }
+      .kol-skin-lbl {
+        font-size: 0.58rem; font-weight: 700; line-height: 1.1; text-align: center;
+        max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .kol-skin-lock {
+        position: absolute; inset: 0; background: rgba(6, 9, 16, 0.68);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        color: #fbbf24; font-size: 0.58rem; font-weight: 800; border-radius: 2px;
+      }
+
+      .kol-perk-box {
+        font-size: 0.70rem; line-height: 1.35; color: #a7f3d0;
+        padding: 5px 8px; border-radius: 3px;
+        background: rgba(16, 185, 129, 0.12); border-left: 2px solid #34d399;
+      }
 
       .kol-insp-desc {
         font-size: 0.73rem; line-height: 1.42; color: #d6d0c4;
@@ -1421,13 +1435,13 @@
       g.fillStyle = '#14532d';
       g.fillRect(castleLeft - 14, ridgeY, w - castleLeft + 54, 6);
 
-      gfx.drawStructure(g, 'stairs_stone', castleLeft + s * 0.0, ridgeY - s * 2, s * 2, s * 2, { dir: 1, time });
-      gfx.drawStructure(g, 'wall_stone',   castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { time });
-      gfx.drawStructure(g, 'tower_archer', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { time });
-      gfx.drawStructure(g, 'bridge_wood',  castleLeft + s * 5.0, ridgeY - s * 2, s, s, { time });
-      gfx.drawStructure(g, 'barracks',     castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { time });
-      gfx.drawStructure(g, 'sawmill',      castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { time });
-      gfx.drawStructure(g, 'gate_wood',    castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { time, isOpen: false });
+      gfx.drawStructure(g, 'stairs_stone', castleLeft + s * 0.0, ridgeY - s * 2, s * 2, s * 2, { dir: 1, level: 4, time });
+      gfx.drawStructure(g, 'wall_stone',   castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { level: 5, time });
+      gfx.drawStructure(g, 'tower_archer', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { level: 5, time });
+      gfx.drawStructure(g, 'bridge_wood',  castleLeft + s * 5.0, ridgeY - s * 2, s, s, { level: 4, time });
+      gfx.drawStructure(g, 'barracks',     castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { level: 4, time });
+      gfx.drawStructure(g, 'sawmill',      castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { level: 4, time });
+      gfx.drawStructure(g, 'gate_wood',    castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { level: 5, time, isOpen: false });
       gfx.drawStructure(g, 'torch_post',   castleLeft + s * 2.0, ridgeY - s * 3, s, s, { time });
       gfx.drawStructure(g, 'torch_post',   castleLeft + s * 11.2, ridgeY - s, s, s, { time });
 
@@ -1474,8 +1488,8 @@
       }
     };
   }
-
-  // =========================================================================
+  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
+   // =========================================================================
   // 5. KONTROLER INSTANCJI KOLONII KRÓLA
   // =========================================================================
   function createController(ctx, initialSavedData) {
@@ -1539,6 +1553,7 @@
       panY: 0,
       panMoved: false,
       digDragging: false,
+      undigDragging: false,
       digStartX: 0,
       digStartY: 0
     };
@@ -1828,11 +1843,11 @@
               ${buildSettingsRowsHtml()}
               <div class="kol-sec-label">Sterowanie</div>
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
-                <span><strong>WASD / Strzałki / Przytrzymany PPM:</strong> przesuwanie kamery</span>
-                <span><strong>Kółko myszy:</strong> przybliżenie i oddalenie widoku</span>
-                <span><strong>Kliknięcie na postać / wroga / pojazd / most:</strong> Inspektor + Lista Zadań</span>
-                <span><strong>Krótki PPM (gdy zaznaczona jednostka):</strong> szybki rozkaz „Idź tu”</span>
-                <span><strong>Klawisze 1–5:</strong> wybór narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
+                <span><strong>WASD / Strzałki / Przytrzymany PPM lub ŚPM:</strong> przesuwanie kamery</span>
+                <span><strong>Narzędzie Kop [2]:</strong> LPM zaznacza bloki · <strong>PPM przeciągnięcie odznacza</strong></span>
+                <span><strong>Kliknięcie na postać:</strong> Inspektor, Przebieralnia 10 skórek, Awans (Poz. 1–7) i Rozkazy</span>
+                <span><strong>Krótki PPM (gdy zaznaczona postać):</strong> szybki rozkaz „Idź tu”</span>
+                <span><strong>Klawisze 1–5:</strong> narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
               </div>
             </div>
             <div class="kol-drawer-foot">
@@ -1898,7 +1913,7 @@
       menuStageEl.innerHTML = `
         <div class="kol-title-left">
           <div class="kol-brand-block">
-            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D</span>
+            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D HD</span>
             <div class="kol-brand-row">
               ${renderTitleCrestSvg()}
               <div>
@@ -1938,8 +1953,8 @@
           </nav>
 
           <div class="kol-title-foot">
-            <span>Silnik <strong>GameEngine v2.0</strong> · 12 klas gracza · 15 typów wrogów</span>
-            <span>Wersja 6.2 · 50 utworów · Fizyka + AI · Tartak · Mosty</span>
+            <span>Silnik <strong>GameEngine v2.0</strong> · 13 klas (z Dowódcą) · 15 typów wrogów</span>
+            <span>Wersja 7.0 · HD · 10 Skórek · Poz. 5/7 · 50 utworów</span>
           </div>
         </div>
 
@@ -2086,7 +2101,7 @@
         bounds: { minX: 0, minY: 0, maxX: worldW, maxY: worldH }
       });
 
-      particles = ctx.particles.create({ max: 460 });
+      particles = ctx.particles.create({ max: 520 });
       lighting = ctx.lighting.create({ width: initW, height: initH, scale: 0.5 });
 
       const handleResize = () => {
@@ -2189,6 +2204,8 @@
             prevWavePhase = session.defense.phase;
             if (prevWavePhase === 'active') {
               session.tool = 'units';
+              pointer.digDragging = false;
+              pointer.undigDragging = false;
               music.setMode('combat');
             } else {
               music.setMode('peace');
@@ -2230,12 +2247,27 @@
     const simCallbacks = {
       onToast(msg) { ctx.toast(msg, 'info'); },
       onShoot(isHeavy) { playSfx('playTile', isHeavy ? 2 : 5); },
-      onHit(x, y, dmg, color) {
+      onHit(x, y, dmg, color, isCrit) {
         const wx = x * ts + ts * 0.5;
         const wy = y * ts + ts * 0.3;
         if (particles) {
-          particles.burst(wx, wy, { count: 6, speedMin: 35, speedMax: 110, colors: [color, '#ffffff'], lifeMin: 0.2, lifeMax: 0.45, sizeMin: 2, sizeMax: 3.5 });
-          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 10, `-${dmg}`, { color, size: 13, life: 0.7 });
+          particles.burst(wx, wy, {
+            count: isCrit ? 12 : 6,
+            speedMin: 35,
+            speedMax: isCrit ? 150 : 110,
+            colors: isCrit ? ['#fb923c', '#fef08a', '#ffffff'] : [color, '#ffffff'],
+            lifeMin: 0.2,
+            lifeMax: 0.48,
+            sizeMin: 2,
+            sizeMax: isCrit ? 4.4 : 3.5
+          });
+          if (settings.showDamageNumbers) {
+            particles.floatingText(wx, wy - (isCrit ? 14 : 10), isCrit ? `-${dmg}!` : `-${dmg}`, {
+              color: isCrit ? '#fb923c' : color,
+              size: isCrit ? 15 : 13,
+              life: isCrit ? 0.85 : 0.7
+            });
+          }
         }
       },
       onDigComplete(x, y, tid, rewardTxt) {
@@ -2301,6 +2333,14 @@
           particles.burst(wx, wy, { count: 22, speedMin: 50, speedMax: 210, colors: ['#fef08a', '#f97316', '#94a3b8'], gravity: 190 });
         }
       },
+      onFireArrowImpact(x, y) {
+        const wx = x * ts;
+        const wy = y * ts;
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 4, endRadius: 42, color: '#fb923c', life: 0.28 });
+          particles.burst(wx, wy, { count: 14, speedMin: 40, speedMax: 150, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 160 });
+        }
+      },
       onBoulderImpact(x, y, isFire) {
         const wx = x * ts;
         const wy = y * ts;
@@ -2317,6 +2357,16 @@
         if (particles) {
           particles.ring(wx, wy, { startRadius: 10, endRadius: 104, color: '#fde047', life: 0.5 });
           particles.burst(wx, wy, { count: 12, speedMin: 20, speedMax: 75, colors: ['#fef08a', '#4ade80'], gravity: -40 });
+        }
+      },
+      onCommanderWarCry(x, y, radTiles) {
+        const wx = x * ts + ts * 0.5;
+        const wy = y * ts + ts * 0.2;
+        playSfx('playFlag', true);
+        if (particles) {
+          particles.ring(wx, wy, { startRadius: 14, endRadius: Math.min(200, (radTiles || 6.5) * ts), color: '#fbbf24', life: 0.55 });
+          particles.burst(wx, wy, { count: 18, speedMin: 35, speedMax: 125, colors: ['#fde047', '#f97316', '#ffffff'], gravity: -35 });
+          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 20, 'OKRZYK BOJOWY!', { color: '#fde047', size: 12, life: 1.0 });
         }
       },
       onShamanHeal(x, y) {
@@ -2345,7 +2395,7 @@
         updateTopBarValues();
         renderDock();
       },
-      onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked) {
+      onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked, newlyUnlockedSkins) {
         music.setMode('peace');
         music.setIntensity(0);
         playSfx('playWin');
@@ -2371,10 +2421,17 @@
             }
           }, 1200);
         }
+        if (Array.isArray(newlyUnlockedSkins) && newlyUnlockedSkins.length > 0) {
+          ctx.setTimeout(() => {
+            if (!destroyed && screen === 'play') {
+              ctx.toast(`Nowa skórka postaci odblokowana: ${newlyUnlockedSkins.join(', ')}! Przebierz jednostki w Inspektorze.`, 'ok');
+            }
+          }, 2300);
+        }
         if (adaptationNote) {
           ctx.setTimeout(() => {
             if (!destroyed && screen === 'play') ctx.toast(`Wywiad: ${adaptationNote}`, 'info');
-          }, 2900);
+          }, 3600);
         }
 
         updateTopBarValues();
@@ -2406,7 +2463,7 @@
     };
 
     // =======================================================================
-    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 15 WROGÓW, BUDOWLE)
+    // 8. GRAFICZNY INSPEKTOR (PRZEBIERALNIA 10 SKÓREK, DOWÓDCA, POZ. 1–5/7)
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
@@ -2520,31 +2577,50 @@
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA ---
+      // --- B. INSPEKCJA POSTACI GRACZA (Z PRZEBIERALNIĄ 10 SKÓREK I POZ. 1–7) ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
         const upgCost = sil.getUnitUpgradeCost(u);
+        const maxULvl = sil.MAX_UNIT_LEVEL || 7;
         const isCmdMove = session.commandingMoveUnitId === u.id;
+        const curSkin = u.skinId || 'default';
         const tasks = (u.tasks && u.tasks.length > 0) ? u.tasks : sil.buildUnitTaskQueue(session, u);
         const tasksFp = tasks.map((t) => `${t.status}:${t.label}`).join('|');
-        const key = `u_${u.id}_${u.role}_${u.level || 1}_${u.orderMode}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}_${session.defense.waveNumber}`;
+        const key = `u_${u.id}_${u.role}_${u.level || 1}_${curSkin}_${u.orderMode}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}_${session.defense.waveNumber}`;
 
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
           lastTasksFingerprint = tasksFp;
-          const portrait = gfx.getUnitPortrait(u.role, u.level || 1);
+          const portrait = gfx.getUnitPortrait(u.role, u.level || 1, curSkin);
           const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc').map((x) => {
             const unl = sil.isUnitUnlocked(session, x.id);
             const lbl = unl ? x.name : `${x.name} (Od Fali ${x.unlockWave})`;
             return `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''} ${!unl ? 'disabled' : ''}>${esc(lbl)}</option>`;
           }).join('');
 
+          const skinCardsHtml = sil.getAvailableSkins().map((sk) => {
+            const unl = sil.isSkinUnlocked(session, sk.id);
+            const isAct = curSkin === sk.id;
+            const skThumb = gfx.getUnitPortrait(u.role, u.level || 1, sk.id);
+            const tip = unl
+              ? `${sk.name}: ${sk.desc}`
+              : `${sk.name} — odblokuje się na Fali ${sk.unlockWave}`;
+            return `
+              <button type="button" class="kol-skin-btn ${isAct ? 'is-active' : ''} ${!unl ? 'is-locked' : ''}" data-pick-skin="${esc(sk.id)}" title="${esc(tip)}" ${!unl ? 'disabled' : ''}>
+                <img src="${skThumb}" alt="" />
+                <span class="kol-skin-lbl">${esc(sk.name.split(' ')[0])}</span>
+                ${!unl ? `<span class="kol-skin-lock">${gfx.renderIconSvg('lock', 12)}F${sk.unlockWave}</span>` : ''}
+              </button>
+            `;
+          }).join('');
+
+          const critPct = Math.round((uStats.critChance || 0) * 100);
           inspectorEl.innerHTML = `
             <div class="kol-insp-head">
               <div class="kol-insp-portrait"><img src="${portrait}" alt="" /></div>
               <div class="kol-insp-title-box">
-                <span class="kol-insp-badge">${esc(def.roleLabel)} · POZ. ${u.level || 1}</span>
+                <span class="kol-insp-badge">${esc(def.roleLabel)} · POZ. ${u.level || 1}/${maxULvl}</span>
                 <h4 class="kol-insp-name">${esc(u.name)} (${esc(def.name)})</h4>
                 <div class="kol-insp-sub" data-insp-state="1">${esc(u.falling ? 'Spada na podłoże' : (u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy')))}</div>
               </div>
@@ -2553,16 +2629,20 @@
 
             <div class="kol-stat-bars">
               ${statBarHtml('Zdrowie (HP)', `${Math.ceil(u.hp)} / ${u.maxHp}`, clampPct(u.hp, u.maxHp), '#22c55e', 'hp')}
-              ${statBarHtml('Siła ataku', `${uStats.dmg}${def.armorPierce ? ' (Przebicie)' : (def.splashRadius ? ' (Obszar)' : '')}`, clampPct(uStats.dmg, 65), '#f97316')}
-              ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 14), '#94a3b8')}
-              ${statBarHtml('Prędkość', `${uStats.speed}`, clampPct(uStats.speed, 6.2), '#38bdf8')}
-              ${statBarHtml('Zasięg', uStats.range > 3 ? `${uStats.range} pól` : `${uStats.range} (Wręcz)`, clampPct(uStats.range, 18), '#c084fc')}
+              ${statBarHtml('Siła ataku', `${uStats.dmg}${def.armorPierce ? ' (Przebicie)' : (def.splashRadius ? ' (Obszar)' : '')}`, clampPct(uStats.dmg, 85), '#f97316')}
+              ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 18), '#94a3b8')}
+              ${statBarHtml('Prędkość', `${uStats.speed}`, clampPct(uStats.speed, 6.8), '#38bdf8')}
+              ${statBarHtml('Zasięg', uStats.range > 3 ? `${uStats.range} pól` : `${uStats.range} (Wręcz)`, clampPct(uStats.range, 20), '#c084fc')}
+              ${critPct > 0 ? statBarHtml('Szansa na cios krytyczny', `${critPct}% (x1.65)`, critPct, '#fb923c') : ''}
             </div>
 
             <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:#cbd5e1;">
               <span>Pokonani wrogowie: <strong data-insp-kills="1" style="color:var(--kol-gold-hi);">${u.kills || 0}</strong></span>
               ${u.contractSec > 0 ? `<span data-insp-contract="1" style="color:#fda4af;">Kontrakt: ${Math.ceil(u.contractSec)}s</span>` : `<span>Wydajność: <strong>${Math.round(uStats.workMult * 100)}%</strong></span>`}
             </div>
+
+            <div class="kol-sec-label">${gfx.renderIconSvg('palette', 12)} Przebieralnia (10 skórek)</div>
+            <div class="kol-skin-grid">${skinCardsHtml}</div>
 
             <div class="kol-sec-label">${gfx.renderIconSvg('list', 12)} Lista Zadań AI</div>
             <ul class="kol-task-list" data-insp-tasks="1">${renderTasksListInner(tasks)}</ul>
@@ -2582,7 +2662,7 @@
                 <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-unit" data-insp-upg-btn="1">
                   ${gfx.renderIconSvg('upgrade', 13)} Awansuj na Poz. ${(u.level || 1) + 1} (${esc(costInlineText(upgCost))})
                 </button>
-              ` : (u.contractSec <= 0 ? `<div style="font-size:0.71rem;color:#6ee7b7;text-align:center;">Maksymalny poziom wyszkolenia (Poz. 5)</div>` : '')}
+              ` : (u.contractSec <= 0 ? `<div style="font-size:0.71rem;color:#6ee7b7;text-align:center;">Maksymalny poziom wyszkolenia (Poz. ${maxULvl})</div>` : '')}
 
               ${u.contractSec <= 0 ? `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -2618,19 +2698,22 @@
         return;
       }
 
-      // --- C. INSPEKCJA BUDOWLI (W TYM TARTAK, MOST GRACZA I MOST WROGA) ---
+      // --- C. INSPEKCJA BUDOWLI (Z PODGLĄDEM POZIOMÓW 1–5 I BONUSÓW) ---
       if (st) {
         const bDef = stDef || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
         const upgCost = sil.getStructureUpgradeCost(st);
-        const key = `s_${st.uid}_${st.level || 1}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
+        const nextPerk = sil.getStructureNextPerk(st);
+        const lvl = st.level || 1;
+        const key = `s_${st.uid}_${lvl}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
-          const thumb = gfx.getStructureThumbnail(st.defId, st.w, st.h, st.dir);
-          const lvl = st.level || 1;
+          const thumb = gfx.getStructureThumbnail(st.defId, st.w, st.h, st.dir, lvl);
           const towerDmg = bDef.isTower ? Math.round(bDef.damage * (1 + (lvl - 1) * 0.28)) : 0;
           const towerRng = bDef.isTower ? (bDef.range + (lvl - 1) * 1.5).toFixed(1) : 0;
-          const woodProd = bDef.woodPerMin ? Math.round(bDef.woodPerMin * (1 + (lvl - 1) * 0.45)) : 0;
+          const woodProd = bDef.woodPerMin ? Math.round(bDef.woodPerMin * (1 + (lvl - 1) * 0.50)) : 0;
           const foodProd = bDef.foodPerMin ? Math.round(bDef.foodPerMin * (1 + (lvl - 1) * 0.45)) : 0;
+          const spikeDps = bDef.isSpikes ? Math.round(bDef.dps * (1 + (lvl - 1) * 0.35)) : 0;
+          const effArmor = (bDef.armor || 0) + (bDef.solidForEnemy ? (lvl - 1) * 2 : 0);
 
           inspectorEl.innerHTML = `
             <div class="kol-insp-head">
@@ -2645,15 +2728,17 @@
 
             <div class="kol-stat-bars">
               ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(st.hp)} / ${st.maxHp}`, clampPct(st.hp, st.maxHp), bDef.isEnemyStruct ? '#ef4444' : '#22c55e', 'hp')}
-              ${statBarHtml('Pancerz', `${bDef.armor || 0}`, clampPct(bDef.armor || 0, 12), '#94a3b8')}
-              ${bDef.woodPerMin ? statBarHtml('Produkcja drewna', `+${woodProd}/min`, clampPct(woodProd, 65), '#d97706') : ''}
-              ${bDef.foodPerMin ? statBarHtml('Bazowe plony', `+${foodProd}/min`, clampPct(foodProd, 55), '#eab308') : ''}
-              ${bDef.isTower ? statBarHtml('Obrażenia wieży', `${towerDmg}`, clampPct(towerDmg, 55), '#f97316') : ''}
-              ${bDef.isTower ? statBarHtml('Zasięg ostrzału', `${towerRng} pól`, clampPct(Number(towerRng), 22), '#c084fc') : ''}
-              ${bDef.beds ? statBarHtml('Miejsca (Łóżka)', `${bDef.beds + (lvl - 1) * 2}`, clampPct(bDef.beds + (lvl - 1) * 2, 10), '#38bdf8') : ''}
+              ${statBarHtml('Pancerz', `${effArmor}`, clampPct(effArmor, 18), '#94a3b8')}
+              ${bDef.woodPerMin ? statBarHtml('Produkcja drewna', `+${woodProd}/min`, clampPct(woodProd, 90), '#d97706') : ''}
+              ${bDef.foodPerMin ? statBarHtml('Bazowe plony', `+${foodProd}/min`, clampPct(foodProd, 65), '#eab308') : ''}
+              ${bDef.isSpikes ? statBarHtml('Obrażenia kolców', `${spikeDps}/s${lvl >= 4 ? ' + spowolnienie' : ''}`, clampPct(spikeDps, 60), '#4ade80') : ''}
+              ${bDef.isTower ? statBarHtml('Obrażenia wieży', `${towerDmg}${lvl >= 5 ? ' (Ogniste AOE)' : (lvl >= 4 ? ' (x2 cele)' : '')}`, clampPct(towerDmg, 65), '#f97316') : ''}
+              ${bDef.isTower ? statBarHtml('Zasięg ostrzału', `${towerRng} pól`, clampPct(Number(towerRng), 25), '#c084fc') : ''}
+              ${bDef.beds ? statBarHtml('Miejsca (Łóżka)', `${bDef.beds + (lvl - 1) * 2}`, clampPct(bDef.beds + (lvl - 1) * 2, 12), '#38bdf8') : ''}
             </div>
 
             <div class="kol-insp-desc">${esc(bDef.desc)}</div>
+            ${nextPerk && !isWave ? `<div class="kol-perk-box"><strong>Poz. ${lvl + 1} odblokuje:</strong> ${esc(nextPerk)}</div>` : ''}
             ${bDef.tip ? `<div class="kol-insp-tip"><strong>${bDef.isEnemyStruct ? 'Jak usunąć:' : 'Wskazówka:'}</strong> ${esc(bDef.tip)}</div>` : ''}
 
             ${!bDef.isEnemyStruct ? `
@@ -2662,7 +2747,7 @@
                   <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">
                     ${gfx.renderIconSvg('upgrade', 13)} Ulepsz na Poz. ${lvl + 1} (${esc(costInlineText(upgCost))})
                   </button>
-                ` : ''}
+                ` : (bDef.maxLevel > 1 && lvl >= bDef.maxLevel ? `<div style="font-size:0.71rem;color:#6ee7b7;text-align:center;">Maksymalny poziom budowli (Poz. ${bDef.maxLevel})</div>` : '')}
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
                   ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">${gfx.renderIconSvg('rotate', 13)} Obróć</button>` : ''}
@@ -2770,9 +2855,9 @@
         </div>
         <ul class="kol-quest-list">
           <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw Tartak (Kolonia) lub fortyfikację</li>
-          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (maks. 16 pól naraz)</li>
+          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (LPM zaznacz · PPM odznacz)</li>
           <li class="${g.steps.startedWave ? 'is-done' : ''}">Rozpocznij walkę przyciskiem „Szturm”</li>
-          <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera</li>
+          <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera + skórkę</li>
         </ul>
       `;
       const closeBtn = guideEl.querySelector('[data-guide-close]');
@@ -2817,7 +2902,7 @@
         const list = sil.BLOCKS.filter((b) => b.cat === session.buildCat && !b.autoOnly);
         contentHtml = `<div class="kol-cards-row">${list.map((b) => {
           const unlocked = sil.isDlcUnlocked(session, b.dlcKey);
-          const thumb = gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir);
+          const thumb = gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir, 1);
           const sel = session.selectedBlockId === b.id;
           return `
             <button type="button" class="kol-slot ${sel ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}" data-pick-block="${b.id}" data-tip="${esc(`${b.name}: ${b.desc}`)}" ${!unlocked ? 'disabled' : ''}>
@@ -2833,13 +2918,13 @@
         const activeDef = sil.BLOCK_MAP.get(session.selectedBlockId);
         defaultHint = activeDef && !activeDef.autoOnly
           ? `<strong>${esc(activeDef.name)}:</strong> ${esc(activeDef.desc)}`
-          : 'Wybierz obiekt i kliknij na siatce. Postaw Tartak z zakładki Kolonia, aby zwiększyć produkcję drewna!';
+          : 'Wybierz obiekt i kliknij na siatce. Kliknij postawioną budowlę, aby ulepszyć ją do Poz. 4–5!';
       } else if (tool === 'units') {
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
           const isMerc = u.group === 'merc';
           const unlocked = sil.isUnitUnlocked(session, u.id);
-          const port = gfx.getUnitPortrait(u.id, 1);
+          const port = gfx.getUnitPortrait(u.id, 1, 'default');
           return `
             <button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" style="${isMerc ? 'border-color:rgba(244,63,94,0.45);' : ''}" ${!unlocked ? 'disabled' : ''}>
               <div class="kol-slot-thumb">
@@ -2855,14 +2940,14 @@
         }).join('')}</div>`;
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
         defaultHint = isWave
-          ? 'Kliknij wroga, pojazd lub most, aby sprawdzić statystyki i kontrę. Najemnicy wchodzą od razu!'
-          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe klasy (Pikinier, Kusznik, Inżynier, Paladyn, Kanonier) odblokowują się wraz z falami.');
+          ? 'Kliknij wroga, pojazd lub most, aby sprawdzić kontrę. Najemnicy wchodzą od razu!'
+          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe klasy (m.in. Dowódca od Fali 4!) oraz skórki postaci odblokowują się wraz z falami.');
       } else if (tool === 'dig') {
         const maxDig = sil.MAX_MANUAL_DIG_ORDERS || 16;
-        defaultHint = `Przeciągnij LPM prostokąt (maks. ${maxDig} ręcznych pól naraz — priorytet górników). Bez zleceń górnicy sami drążą głębokie warstwy rud!`;
+        defaultHint = `<strong>LPM przeciągnij:</strong> zaznacz do wykopania (maks. ${maxDig} pól) · <strong>PPM przeciągnij:</strong> odznacz zaznaczone bloki!`;
       } else if (tool === 'inspect') {
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
-        defaultHint = `Kliknij postać, wroga, pojazd lub budowlę, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
+        defaultHint = `Kliknij postać (Przebieralnia 10 skórek + awans do Poz. 7) lub budowlę (ulepszenia do Poz. 5). ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
         defaultHint = 'Kliknij swoją budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
       }
@@ -2872,7 +2957,7 @@
         ${contentHtml}
         <div class="kol-dock-status">
           <span data-dock-tip="1">${defaultHint}</span>
-          <span>WASD / PPM: kamera · Kółko: zoom · R: obrót</span>
+          <span>${tool === 'dig' ? 'WASD / ŚPM: kamera · PPM: odznacz kopanie' : 'WASD / PPM: kamera · Kółko: zoom · R: obrót'}</span>
         </div>
       `;
       updateDockAffordability();
@@ -2952,7 +3037,7 @@
     }
 
     // =======================================================================
-    // 10. ZDARZENIA HUD, INSPEKTORA, KAMERY, MYSZY I KLAWIATURY
+    // 10. ZDARZENIA HUD, INSPEKTORA (SKÓRKI), KAMERY, MYSZY (PPM ODZNACZANIE)
     // =======================================================================
     function bindTopBarEvents(el) {
       el.addEventListener('click', (e) => {
@@ -3030,6 +3115,8 @@
         if (toolBtn) {
           session.tool = toolBtn.dataset.setTool;
           session.commandingMoveUnitId = null;
+          pointer.digDragging = false;
+          pointer.undigDragging = false;
           playSfx('playClick');
           renderDock();
           syncInspector(true);
@@ -3105,8 +3192,30 @@
       });
 
       el.addEventListener('click', (e) => {
+        if (!session) return;
+
+        // Wybór skórki w Przebieralni
+        const skinBtn = e.target.closest('[data-pick-skin]');
+        if (skinBtn && session.selectedUnitId) {
+          const r = sil.setUnitSkin(session, session.selectedUnitId, skinBtn.dataset.pickSkin);
+          if (r.ok) {
+            playSfx('playTile', 5);
+            if (particles) {
+              particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts + ts * 0.3, {
+                count: 14, colors: ['#fde047', '#38bdf8', '#f8fafc'], gravity: -20
+              });
+            }
+            ctx.toast(`${r.unit.name} założył skórkę: ${r.skinName}`, 'ok');
+            syncInspector(true);
+          } else {
+            playSfx('playError');
+            ctx.toast(r.reason, 'warn');
+          }
+          return;
+        }
+
         const btn = e.target.closest('[data-insp-act]');
-        if (!btn || !session) return;
+        if (!btn) return;
         const act = btn.dataset.inspAct;
 
         if (act === 'close') {
@@ -3143,7 +3252,7 @@
           const r = sil.upgradeUnit(session, session.selectedUnitId);
           if (r.ok) {
             playSfx('playWin');
-            if (particles) particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts, { count: 18, colors: ['#fef08a', '#38bdf8'] });
+            if (particles) particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts, { count: 20, colors: ['#fef08a', '#38bdf8'] });
             ctx.toast(`${r.unit.name} awansuje na Poziom ${r.level}!`, 'ok');
             updateTopBarValues();
             syncInspector(true);
@@ -3155,7 +3264,12 @@
           const r = sil.upgradeStructure(session, session.selectedStructId);
           if (r.ok) {
             playSfx('playTile', 5);
-            ctx.toast(`Ulepszono budowlę na Poziom ${r.level}!`, 'ok');
+            if (particles && r.structure) {
+              particles.burst((r.structure.x + r.structure.w * 0.5) * ts, (r.structure.y - r.structure.h * 0.5 + 0.5) * ts, {
+                count: 20, colors: ['#fde047', '#f8fafc'], gravity: 120
+              });
+            }
+            ctx.toast(r.perk ? `Poz. ${r.level}: ${r.perk}` : `Ulepszono budowlę na Poziom ${r.level}!`, 'ok');
             updateTopBarValues();
             syncInspector(true);
           } else {
@@ -3271,6 +3385,19 @@
         updatePointerTile(canvas, e);
         pointer.inside = true;
 
+        const gx = Math.floor(pointer.worldX);
+        const gy = Math.floor(pointer.worldY);
+        const isWave = session.defense.phase === 'active';
+
+        // PPM w narzędziu Kop [2] -> przeciąganie odznaczania bloków do wykopania!
+        if (e.button === 2 && session.tool === 'dig' && !isWave && !session.commandingMoveUnitId) {
+          pointer.undigDragging = true;
+          pointer.digDragging = false;
+          pointer.digStartX = gx;
+          pointer.digStartY = gy;
+          return;
+        }
+
         if (e.button === 2 || e.button === 1) {
           pointer.panning = true;
           pointer.panStartX = e.clientX;
@@ -3282,9 +3409,6 @@
         }
         if (e.button !== 0) return;
 
-        const gx = Math.floor(pointer.worldX);
-        const gy = Math.floor(pointer.worldY);
-
         if (session.commandingMoveUnitId) {
           const r = sil.issueUnitOrder(session, session.commandingMoveUnitId, 'move', { x: gx, y: gy });
           session.commandingMoveUnitId = null;
@@ -3294,7 +3418,6 @@
           return;
         }
 
-        const isWave = session.defense.phase === 'active';
         if (isWave || session.tool === 'inspect' || session.tool === 'units') {
           if (!inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy)) clearSelection();
           return;
@@ -3334,6 +3457,7 @@
 
         if (session.tool === 'dig') {
           pointer.digDragging = true;
+          pointer.undigDragging = false;
           pointer.digStartX = gx;
           pointer.digStartY = gy;
           return;
@@ -3370,6 +3494,16 @@
       });
 
       const finishPointer = (e) => {
+        if (pointer.undigDragging && session) {
+          pointer.undigDragging = false;
+          const r = sil.removeDigRect(session, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
+          if (r.ok && r.removed > 0) {
+            playSfx('playClick');
+            ctx.toast(`Odznaczono z kopania: ${r.removed} pól.`, 'info');
+          }
+          return;
+        }
+
         if (pointer.panning && !pointer.panMoved && e && e.button === 2 && session) {
           if (session.commandingMoveUnitId) {
             session.commandingMoveUnitId = null;
@@ -3406,6 +3540,7 @@
         pointer.inside = false;
         pointer.panning = false;
         pointer.digDragging = false;
+        pointer.undigDragging = false;
       });
 
       canvas.addEventListener('wheel', (e) => {
