@@ -1,9 +1,9 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Etap 2/4 — Fizyka + LOS + Mosty + Auto-Drabiny)
+   Plik: gra-kolonia-silnik.js (Krok 2/2 — Fix fizyki + Tartak + Limit 16)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
-     - gra-kolonia-ai.js      (window.KoloniaAI — Etap 3/4)
+     - gra-kolonia-ai.js      (window.KoloniaAI)
      - gra-kolonia-dlc.js     (window.KoloniaDLC)
    Wykorzystuje GameEngine v2.0: RNG, ProcGen (Simplex Noise), Math2D, Storage.
    Eksport globalny: window.KoloniaSilnik
@@ -14,6 +14,7 @@
   const SAVE_SIG = 'MECEPY_KOLONIA_V6';
   const SETTINGS_KEY = 'mecepy_kolonia_settings_v2';
   const AUTOSAVE_KEY = 'mecepy_kolonia_autosave_v2';
+  const MAX_MANUAL_DIG_ORDERS = 16;
 
   const TILES = Object.freeze({
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, ORE_IRON: 4, ORE_GOLD: 5, WATER: 6, BEDROCK: 7
@@ -119,7 +120,7 @@
       id: 'easy',
       label: 'Relaks (Łatwy)',
       desc: 'Więcej surowców na start, łagodniejsze fale i pełne 2:00 między atakami.',
-      startRes: { gold: 320, wood: 240, stone: 155, iron: 50, food: 165 },
+      startRes: { gold: 320, wood: 140, stone: 155, iron: 50, food: 165 },
       enemyHpMult: 0.82,
       enemyDmgMult: 0.80,
       prepSec: 120,
@@ -129,7 +130,7 @@
       id: 'normal',
       label: 'Standardowy',
       desc: 'Zbalansowane tempo fal (1:45 przerwy), uczciwa ekonomia i adaptacja wroga.',
-      startRes: { gold: 235, wood: 175, stone: 105, iron: 30, food: 130 },
+      startRes: { gold: 235, wood: 100, stone: 105, iron: 30, food: 130 },
       enemyHpMult: 1.0,
       enemyDmgMult: 1.0,
       prepSec: 105,
@@ -139,7 +140,7 @@
       id: 'hard',
       label: 'Oblężenie (Trudny)',
       desc: 'Silniejsi najeźdźcy, 1:30 na przygotowanie i wymagające oblężenia.',
-      startRes: { gold: 185, wood: 140, stone: 85, iron: 22, food: 110 },
+      startRes: { gold: 185, wood: 80, stone: 85, iron: 22, food: 110 },
       enemyHpMult: 1.24,
       enemyDmgMult: 1.20,
       prepSec: 90,
@@ -189,7 +190,7 @@
   }
 
   // =========================================================================
-  // 2. KATALOG 16 KONSTRUKCJI (Z MOSTEM DREWNIANYM, MOSTEM WROGA I LOS)
+  // 2. KATALOG 17 KONSTRUKCJI (W TYM TARTAK ZA SAMO ZŁOTO!)
   // =========================================================================
   const BLOCKS = Object.freeze([
     {
@@ -262,6 +263,12 @@
       tip: 'Twoi żołnierze nie polują na ten most, ale jeśli podejdą bardzo blisko (lub wyślesz ich rozkazem „Idź tu”), rozbiją go przy okazji.'
     },
     {
+      id: 'sawmill', name: 'Tartak', cat: 'kolonia', roleLabel: 'Produkcja drewna', w: 3, h: 2, hp: 260, armor: 2, maxLevel: 3,
+      cost: { gold: 85 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, woodPerMin: 28,
+      desc: 'Zmechanizowana piła i skład bali napędzający gospodarkę drzewną (+28 drewna/min, z każdym poziomem +45%). Kosztuje wyłącznie złoto!',
+      tip: 'Bez Tartaku drewno przyrasta bardzo wolno — postaw go jako jedną z pierwszych budowli.'
+    },
+    {
       id: 'house_cottage', name: 'Chata osadników', cat: 'kolonia', roleLabel: 'Mieszkalnictwo', w: 3, h: 2, hp: 280, armor: 2, maxLevel: 3,
       cost: { wood: 35, stone: 12 }, solidForEnemy: false, solidForAlly: false, standOnTop: true, blocksSight: true, beds: 4, lightRadius: 4.0,
       desc: 'Ciepła chata z muru pruskiego zapewniająca 4 łóżka (+2 na każdy wyższy poziom) i przyciągająca nowych osadników.',
@@ -298,14 +305,14 @@
   const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 
   // =========================================================================
-  // 3. KATALOG 12 JEDNOSTEK GRACZA (Z INŻYNIEREM OBLĘŻNICZYM OD FALI 4)
+  // 3. KATALOG 12 JEDNOSTEK GRACZA
   // =========================================================================
   const UNITS = Object.freeze([
     {
       id: 'worker', name: 'Robotnik', group: 'civil', roleLabel: 'Cywil · Budowniczy', unlockWave: 1,
       weaponName: 'młot', hp: 105, dmg: 9, armor: 1, range: 1.5, speed: 4.5,
       cost: { gold: 25, food: 15 },
-      desc: 'Ścina drewno, naprawia uszkodzone mury i pomaga przy ręcznych wykopach. W ostateczności broni wioski młotem.',
+      desc: 'Naprawia uszkodzone mury, wspiera Tartak i pomaga przy ręcznych wykopach. W ostateczności broni wioski młotem.',
       tip: 'Podczas fali chowa się przy Zamku, ale jeśli padnie wojsko lub wróg się przedrze — stanie do walki.'
     },
     {
@@ -319,8 +326,8 @@
       id: 'miner', name: 'Górnik', group: 'civil', roleLabel: 'Cywil · Wydobycie', unlockWave: 1,
       weaponName: 'kilof', hp: 135, dmg: 12, armor: 2, range: 1.5, speed: 4.2,
       cost: { gold: 35, food: 15 },
-      desc: 'Sam stawia wymagane drabiny i pochodnie w ciemnych tunelach, autonomicznie szuka rud złota i żelaza oraz kopie 2x szybciej.',
-      tip: 'Twoje ręczne zaznaczenia kopania mają dla niego zawsze najwyższy priorytet.'
+      desc: 'Sam stawia drabiny i pochodnie w ciemnych tunelach, drąży głębokie warstwy z 1 kratką podłogi i wydobywa rudy 2x szybciej.',
+      tip: 'Twoje ręczne zaznaczenia kopania (do 16 pól naraz) mają dla niego zawsze najwyższy priorytet.'
     },
     {
       id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Ciężka piechota', unlockWave: 1,
@@ -395,7 +402,7 @@
   ]);
 
   // =========================================================================
-  // 4. KATALOG 15 TYPÓW WROGÓW I POJAZDÓW (Z BUDOWNICZYM I CIĘŻKIM KUSZNIKIEM)
+  // 4. KATALOG 15 TYPÓW WROGÓW I POJAZDÓW
   // =========================================================================
   const ENEMY_CATALOG = Object.freeze([
     {
@@ -474,7 +481,7 @@
       id: 'pyromancer', name: 'Podpalacz', categoryLabel: 'Miotacz ognia',
       hp: 96, dmg: 19, armor: 1, arrowResist: 0, speed: 3.1, range: 9.5, structMult: 2.0, reward: 26,
       isVehicle: false, minWave: 4,
-      desc: 'Rzuca płonące butelki z oliwą o obrażeniach obszarowych — błyskawicznie pali drewniane palisady, mosty i stłoczoną piechotę!',
+      desc: 'Rzuca płonące butelki z oliwą o obrażeniach obszarowych — błyskawicznie pali drewniane palisady, tartaki, mosty i stłoczoną piechotę!',
       roleTip: 'Niszczy drewniane umocnienia i rani grupy obrońców ogniem.',
       counterTip: 'Zastąp palisady kamiennymi murami i zdejmuj Podpalaczy Kusznikami z dystansu.'
     },
@@ -697,7 +704,6 @@
       },
       getFog(x, y) { return (x >= 0 && x < width && y >= 0 && y < height) ? fog[y * width + x] : FOG.HIDDEN; },
       setFog(x, y, val) {
-        if (x < 0 || x >= width && y < 0 || y >= height) return;
         if (x < 0 || x >= width || y < 0 || y >= height) return;
         if (val > fog[y * width + x]) fog[y * width + x] = val;
       }
@@ -753,7 +759,7 @@
   }
 
   // =========================================================================
-  // 6. OPTYMALNE DRABINY GÓRNICZE (ZERO SPAMU!) + AUTO-POCHODNIE W CIEMNOŚCI
+  // 6. OPTYMALNE DRABINY GÓRNICZE + AUTO-POCHODNIE W CIEMNYCH TUNELACH
   // =========================================================================
   function ensureAutoLadderAt(world, gx, gy) {
     if (!world.inBounds(gx, gy)) return null;
@@ -786,7 +792,6 @@
     return false;
   }
 
-  // Lekki BFS sprawdzający, czy pole (gx, gy) ma już naturalną drogę wyjścia do szybu lub na powierzchnię
   function canReachShaftOrSurface(world, gx, gy) {
     const queue = [{ x: gx, y: gy }];
     const visited = new Set([`${gx},${gy}`]);
@@ -804,7 +809,6 @@
         const nx = cur.x + dir;
         if (!world.inBounds(nx, cur.y)) continue;
 
-        // Krok poziomy lub 1 kafelek w górę (schodek w tunelu)
         const ys = [cur.y, cur.y - 1, cur.y + 1];
         for (let k = 0; k < ys.length; k++) {
           const ny = ys[k];
@@ -830,12 +834,10 @@
     const isUnderShaft = Boolean(aboveSt && aboveSt.defId === 'mine_shaft');
     const isAboveShaft = Boolean(belowSt && belowSt.defId === 'mine_shaft');
 
-    // 1. Przedłużanie istniejącego szybu dokładnie w tej samej kolumnie w dół (albo domknięcie luki)
     if (isUnderShaft || isAboveShaft) {
       ensureAutoLadderAt(world, gx, gy);
       let ny = gy + 1;
       while (ny < world.height - 2 && world.getTile(gx, ny) === TILES.AIR && !getStructureAt(world, gx, ny)) {
-        // Przedłuż tylko jeśli pod spodem nie ma już innego szybu obok
         if (hasAnyShaftWithin(world, gx, ny, 1, 0)) break;
         ensureAutoLadderAt(world, gx, ny);
         ny++;
@@ -843,7 +845,6 @@
       return;
     }
 
-    // 2. Pierwsze wejście z powierzchni w dół — tylko jeśli w promieniu ±6 kafelków nie ma już szybu!
     if (gy === world.surfaceY[gx]) {
       const hasVerticalIntent = world.digOrders.has(`${gx},${gy + 1}`) || world.getTile(gx, gy + 1) === TILES.AIR;
       if (!hasAnyShaftWithin(world, gx, gy, 6, 2) && (hasVerticalIntent || !canReachShaftOrSurface(world, gx, gy))) {
@@ -852,11 +853,9 @@
       return;
     }
 
-    // 3. Pod ziemią: stawiaj drabinę TYLKO jeśli to miejsce naprawdę NIE MA drogi do żadnego szybu ani powierzchni!
     if (hasAnyShaftWithin(world, gx, gy, 4, 1)) return;
     if (canReachShaftOrSurface(world, gx, gy)) return;
 
-    // Brak wyjścia -> pociągnij pojedynczą czystą kolumnę drabin w górę aż do sufitu/powierzchni
     let cy = gy;
     while (cy >= world.surfaceY[gx] && world.getTile(gx, cy) === TILES.AIR) {
       if (hasAnyShaftWithin(world, gx, cy, 1, 0)) break;
@@ -865,20 +864,16 @@
     }
   }
 
-  // Automatyczne stawianie pochodni przez górników w ciemnych korytarzach kopalni
   function maybePlaceAutoTorch(world, gx, gy) {
     if (!world.inBounds(gx, gy)) return null;
-    if (gy < world.surfaceY[gx] + 2) return null; // tylko pod ziemią
+    if (gy < world.surfaceY[gx] + 2) return null;
     if (world.getTile(gx, gy) !== TILES.AIR) return null;
     if (!isSolidTerrain(world.getTile(gx, gy + 1))) return null;
-    if (getStructureAt(world, gx, gy)) return null; // nie nadpisuj drabiny ani innej budowli
+    if (getStructureAt(world, gx, gy)) return null;
 
-    // Sprawdź czy w promieniu 6.5 pola istnieje już jakakolwiek pochodnia
     let nearTorch = false;
     world.structures.forEach((st) => {
-      if (st.defId === 'torch_post' && Math.hypot(st.x - gx, st.y - gy) <= 6.5) {
-        nearTorch = true;
-      }
+      if (st.defId === 'torch_post' && Math.hypot(st.x - gx, st.y - gy) <= 6.5) nearTorch = true;
     });
     if (nearTorch) return null;
 
@@ -940,7 +935,7 @@
   }
 
   // =========================================================================
-  // 7. FIZYKA GRAWITACJI, PODPARCIE BEZ LEWITOWANIA, LINIA WZROKU (LOS) I A*
+  // 7. FIZYKA GRAWITACJI (BEZ BLOKOWANIA KROKÓW I DRABIN!), LOS I A*
   // =========================================================================
   function isCellBlockedFor(world, gx, gy, faction) {
     if (!world.inBounds(gx, gy)) return true;
@@ -951,9 +946,7 @@
     const def = st ? BLOCK_MAP.get(st.defId) : null;
 
     if (tid === TILES.WATER) {
-      // Jeśli na wodzie leży już most (gracza lub wroga), tafla jest przykryta — chodzimy po moście (gy - 1)!
       if (def && def.isBridge) return true;
-      // Woda poniżej tafli jest niedostępna (pływanie wyłącznie po powierzchni)
       if (!isWaterSurface(world, gx, gy)) return true;
     }
 
@@ -973,11 +966,6 @@
     return Boolean(def && (def.isStairs || def.isLadder));
   }
 
-  /**
-   * NAPRAWA LEWITOWANIA W BRAMACH I WIEŻACH:
-   * Budowla o wysokości `h` (np. Brama 1×2 albo Mur 1×2) zapewnia podparcie
-   * WYŁĄCZNIE nad swoim dachem (`gy + 1 === st.y - st.h + 1`), nigdy w połowie kraty!
-   */
   function hasSolidSupportBelow(world, gx, gy) {
     if (!world.inBounds(gx, gy + 1)) return true;
     if (isSolidTerrain(world.getTile(gx, gy + 1))) return true;
@@ -1011,11 +999,6 @@
     return null;
   }
 
-  /**
-   * RAYCAST LINII WZROKU (LOS):
-   * Blokuje strzelanie przez ściany, podłogi, zbocza i zamknięte bramy.
-   * Pozwala strzelcom stojącym na murze/wieży strzelać ponad własnym dachem.
-   */
   function hasLineOfSight(world, x1, y1, x2, y2, opts = {}) {
     const sx = x1 + 0.5;
     const sy = y1 + (opts.startYOffset !== undefined ? opts.startYOffset : 0.28);
@@ -1040,15 +1023,10 @@
       const cx = Math.floor(rx);
       const cy = Math.floor(ry);
 
-      if ((cx === startCellX && cy === startCellY) || (cx === endCellX && cy === endCellY)) {
-        continue;
-      }
+      if ((cx === startCellX && cy === startCellY) || (cx === endCellX && cy === endCellY)) continue;
       if (!world.inBounds(cx, cy)) return false;
-
-      // Pełny teren (ziemia, trawa, kamień, rudy) zawsze blokuje linię wzroku
       if (isSolidTerrain(world.getTile(cx, cy))) return false;
 
-      // Mury, zamknięte bramy i budynki blokują wzrok (poza dachem, na którym stoi sam strzelec)
       const st = getStructureAt(world, cx, cy);
       if (st) {
         const def = BLOCK_MAP.get(st.defId);
@@ -1179,7 +1157,6 @@
 
         const waterPenalty = world.getTile(nx, cur.y) === TILES.WATER ? 2.1 : 0;
 
-        // A. Równy poziom (w tym wejście na most lub wyjście z drabiny w bok)
         if (isStandable(world, nx, cur.y, faction)) {
           pushNeighbor(cur.id, curG, nx, cur.y, 1.0 + waterPenalty);
         } else if (!isCellBlockedFor(world, nx, cur.y, faction)) {
@@ -1190,13 +1167,11 @@
           }
         }
 
-        // B. Wejście o 1 kafelek w górę (stok, schody, wyjście na powierzchnię z szybu)
         if (!isCellBlockedFor(world, cur.x, cur.y - 1, faction) && isStandable(world, nx, cur.y - 1, faction)) {
           const destClimb = hasClimbableAt(world, nx, cur.y - 1);
           pushNeighbor(cur.id, curG, nx, cur.y - 1, (onClimb || destClimb) ? 1.08 : 1.38);
         }
 
-        // C. Wspinaczka drabiniarza na mury do 3 kafelków
         if (canClimbWalls && isCellBlockedFor(world, nx, cur.y, faction)) {
           let clearAbove = true;
           for (let up = 1; up <= 3; up++) {
@@ -1210,7 +1185,6 @@
         }
       }
 
-      // D. Ruch pionowy w szybie górniczym i na schodach
       if (onClimb) {
         if (!isCellBlockedFor(world, cur.x, cur.y - 1, faction) && (onLadder || hasClimbableAt(world, cur.x, cur.y - 1) || hasSolidSupportBelow(world, cur.x, cur.y - 1))) {
           pushNeighbor(cur.id, curG, cur.x, cur.y - 1, 1.04);
@@ -1247,7 +1221,6 @@
     const gx = clamp(Math.round(entity.x), 0, world.width - 1);
     let gy = clamp(Math.round(entity.y), 0, world.height - 1);
 
-    // Jeśli jednostka znalazła się w pełnej ziemi, pod taflą wody albo w kafelku mostu na wodzie -> wypchnij nad powierzchnię
     const tid = world.getTile(gx, gy);
     const stHere = getStructureAt(world, gx, gy);
     const bridgeOnWater = Boolean(tid === TILES.WATER && stHere && BLOCK_MAP.get(stHere.defId) && BLOCK_MAP.get(stHere.defId).isBridge);
@@ -1267,71 +1240,84 @@
     entity.inWater = world.getTile(gx, gy) === TILES.WATER && !bridgeOnWater;
   }
 
-  /**
-   * PRAWDZIWA FIZYKA GRAWITACJI (ZERO LEWITOWANIA!):
-   * Wywoływana na początku tiku dla każdej jednostki i wroga.
-   * Jeśli pod stopami zniknęło podparcie (zniszczony mur, most, wykopana ziemia),
-   * postać natychmiast płynnie spada w dół aż dotknie pewnego gruntu/dachu/drabiny/wody.
-   */
+  function isFollowingValidPathStep(entity, world, faction) {
+    if (entity.falling || !entity.path || entity.path.length === 0) return false;
+    const wp = entity.path[0];
+    if (!world.inBounds(wp.x, wp.y)) return false;
+    if (!isStandable(world, wp.x, wp.y, faction)) return false;
+
+    const dx = Math.abs(wp.x - entity.x);
+    const dy = wp.y - entity.y;
+    if (dx > 1.35 || dy < -3.6 || dy > 4.2) return false;
+
+    const gx = clamp(Math.round(entity.x), 0, world.width - 1);
+    const gy = clamp(Math.round(entity.y), 0, world.height - 1);
+
+    if (dy < -0.04) return !isCellBlockedFor(world, gx, Math.floor(entity.y), faction);
+    if (dy > 0.04) return true;
+    if (isStandable(world, gx, gy, faction)) return true;
+
+    if (
+      dx <= 1.15 && (
+        isStandable(world, gx, gy + 1, faction) ||
+        isStandable(world, gx, gy + 2, faction) ||
+        isStandable(world, gx, gy + 3, faction)
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function stepEntityGravity(entity, world, dt, faction) {
     enforceEntitySurface(entity, world, faction);
 
-    const gx = clamp(Math.round(entity.x), 0, world.width - 1);
-    const gy = clamp(Math.round(entity.y), 0, world.height - 2);
-
-    // Jeśli postać właśnie świadomie wspina się w górę po poprawnej ścieżce A* (np. stopień lub drabina), nie przerywaj
-    const activelySteppingUp = Boolean(
-      !entity.falling &&
-      entity.path &&
-      entity.path.length > 0 &&
-      entity.path[0].y < entity.y - 0.04 &&
-      !isCellBlockedFor(world, gx, Math.floor(entity.y), faction)
-    );
-    if (activelySteppingUp) return false;
-
-    const supported = isStandable(world, gx, gy, faction);
-    if (supported && Math.abs(entity.y - gy) < 0.16 && !entity.falling) {
-      entity.y = gy;
+    if (isFollowingValidPathStep(entity, world, faction)) {
       entity.vy = 0;
       entity.falling = false;
       return false;
     }
 
-    // Jeśli postać nie stoi na podparciu -> aktywuj fizykę grawitacji!
-    if (!supported || entity.falling) {
-      entity.falling = true;
-      entity.vx = 0;
-      entity.path = [];
-      entity.vy = Math.min(26, (entity.vy || 0) + 40 * dt);
+    const gx = clamp(Math.round(entity.x), 0, world.width - 1);
+    const gy = clamp(Math.round(entity.y), 0, world.height - 2);
+    const supported = isStandable(world, gx, gy, faction);
 
-      const prevY = entity.y;
-      const nextY = Math.min(world.height - 3, prevY + entity.vy * dt);
-
-      const startRow = Math.max(0, Math.floor(prevY));
-      const endRow = Math.min(world.height - 3, Math.ceil(nextY));
-
-      for (let ry = startRow; ry <= endRow; ry++) {
-        if (isCellBlockedFor(world, gx, ry, faction)) {
-          entity.y = Math.max(0, ry - 1);
-          entity.vy = 0;
-          entity.falling = false;
-          enforceEntitySurface(entity, world, faction);
-          return false;
-        }
-        if (ry >= prevY - 0.05 && isStandable(world, gx, ry, faction) && nextY >= ry) {
-          entity.y = ry;
-          entity.vy = 0;
-          entity.falling = false;
-          enforceEntitySurface(entity, world, faction);
-          return false;
-        }
-      }
-
-      entity.y = nextY;
-      return true; // nadal spada w tej klatce
+    if (supported && !entity.falling) {
+      if (Math.abs(entity.y - gy) < 0.22) entity.y = gy;
+      entity.vy = 0;
+      entity.falling = false;
+      return false;
     }
 
-    return false;
+    entity.falling = true;
+    entity.vx = 0;
+    entity.path = [];
+    entity.vy = Math.min(26, (entity.vy || 0) + 42 * dt);
+
+    const prevY = entity.y;
+    const nextY = Math.min(world.height - 3, prevY + entity.vy * dt);
+    const startRow = Math.max(0, Math.floor(prevY));
+    const endRow = Math.min(world.height - 3, Math.ceil(nextY));
+
+    for (let ry = startRow; ry <= endRow; ry++) {
+      if (isCellBlockedFor(world, gx, ry, faction)) {
+        entity.y = Math.max(0, ry - 1);
+        entity.vy = 0;
+        entity.falling = false;
+        enforceEntitySurface(entity, world, faction);
+        return false;
+      }
+      if (ry >= prevY - 0.05 && isStandable(world, gx, ry, faction) && nextY >= ry) {
+        entity.y = ry;
+        entity.vy = 0;
+        entity.falling = false;
+        enforceEntitySurface(entity, world, faction);
+        return false;
+      }
+    }
+
+    entity.y = nextY;
+    return true;
   }
 
   function moveEntityAlongPath(entity, world, dt, speed, faction) {
@@ -1361,7 +1347,7 @@
     const effSpeed = speed * (inWater ? 0.56 : 1.0);
     const maxStep = effSpeed * dt;
 
-    if (Math.abs(dx) < 0.07 && Math.abs(dy) < 0.07) {
+    if (Math.abs(dx) <= 0.06 && Math.abs(dy) <= 0.06) {
       entity.x = wp.x;
       entity.y = wp.y;
       entity.path.shift();
@@ -1369,45 +1355,45 @@
       return entity.path.length > 0;
     }
 
-    if (dy < -0.05) {
-      // Wchodzenie w górę (drabina / stopień / schody): najpierw pionowo na poziom wp.y, potem poziomo
-      const stepY = Math.min(Math.abs(dy), maxStep * 1.2);
+    if (dy < -0.04) {
+      const stepY = Math.min(Math.abs(dy), maxStep * 1.25);
       const nextY = entity.y - stepY;
       if (!isCellBlockedFor(world, curGx, Math.floor(nextY + 0.08), faction)) {
-        entity.y = nextY;
+        entity.y = Math.abs(wp.y - nextY) <= 0.04 ? wp.y : nextY;
         entity.vx = 0;
       } else {
         entity.path = [];
       }
       if (Math.abs(dx) > 0.03) entity.facing = dx > 0 ? 1 : -1;
-    } else if (dy > 0.05 && Math.abs(dx) > 0.06) {
-      // Schodzenie w dół ze stopnia: najpierw poziomo nad krawędź wp.x, potem w dół
+    } else if (dy > 0.04 && Math.abs(dx) > 0.05) {
       const stepX = Math.min(Math.abs(dx), maxStep);
       const nextX = entity.x + Math.sign(dx) * stepX;
       const checkCol = dx > 0 ? Math.ceil(nextX - 0.1) : Math.floor(nextX + 0.1);
       if (!isCellBlockedFor(world, checkCol, curGy, faction)) {
-        entity.x = nextX;
+        entity.x = Math.abs(wp.x - nextX) <= 0.05 ? wp.x : nextX;
         entity.vx = Math.sign(dx) * effSpeed;
         entity.facing = dx > 0 ? 1 : -1;
       } else {
         entity.path = [];
         entity.vx = 0;
       }
-    } else if (dy > 0.05) {
+    } else if (dy > 0.04) {
+      entity.x = wp.x;
       const stepY = Math.min(Math.abs(dy), maxStep * 1.5);
       const nextY = entity.y + stepY;
-      if (!isCellBlockedFor(world, Math.round(entity.x), Math.ceil(nextY - 0.1), faction)) {
-        entity.y = nextY;
+      if (!isCellBlockedFor(world, wp.x, Math.ceil(nextY - 0.08), faction)) {
+        entity.y = Math.abs(wp.y - nextY) <= 0.04 ? wp.y : nextY;
         entity.vx = 0;
       } else {
         entity.path = [];
       }
     } else {
+      entity.y = wp.y;
       const stepX = Math.min(Math.abs(dx), maxStep);
       const nextX = entity.x + Math.sign(dx) * stepX;
       const checkCol = dx > 0 ? Math.ceil(nextX - 0.1) : Math.floor(nextX + 0.1);
-      if (!isCellBlockedFor(world, checkCol, curGy, faction)) {
-        entity.x = nextX;
+      if (!isCellBlockedFor(world, checkCol, wp.y, faction)) {
+        entity.x = Math.abs(wp.x - nextX) <= 0.05 ? wp.x : nextX;
         entity.vx = Math.sign(dx) * effSpeed;
         entity.facing = dx > 0 ? 1 : -1;
       } else {
@@ -1452,7 +1438,7 @@
   }
 
   // =========================================================================
-  // 8. FABRYKA JEDNOSTEK, SESJI, EKONOMII I ULEPSZEŃ
+  // 8. FABRYKA JEDNOSTEK, SESJI, EKONOMII (TARTAK!) I ULEPSZEŃ
   // =========================================================================
   function isUnitUnlocked(session, unitId) {
     const def = UNIT_MAP.get(unitId);
@@ -1516,9 +1502,7 @@
 
   function buildUnitTaskQueue(session, u) {
     const ai = aiMod();
-    if (ai && typeof ai.buildUnitTaskQueue === 'function') {
-      return ai.buildUnitTaskQueue(session, u);
-    }
+    if (ai && typeof ai.buildUnitTaskQueue === 'function') return ai.buildUnitTaskQueue(session, u);
     return [{ label: u.stateLabel || 'Gotowy', status: 'active' }];
   }
 
@@ -1714,6 +1698,7 @@
         delaysUsed: 0,
         maxDelaysPerWave: 2,
         isBreatherWave: false,
+        combatIntensity: 0,
         throne: { hp: 1500, maxHp: 1500 },
         enemies: [],
         spawnQueue: [],
@@ -1847,6 +1832,7 @@
   function recomputeRates(session) {
     const aura = getAuraMultiplier(session);
     let farmPower = 0;
+    let sawmillPower = 0;
     let farmers = 0;
     let workersPower = 0;
     let shaftLevels = 0;
@@ -1854,6 +1840,7 @@
 
     session.world.structures.forEach((st) => {
       if (st.defId === 'farm_wheat') farmPower += 1 + ((st.level || 1) - 1) * 0.45;
+      if (st.defId === 'sawmill') sawmillPower += 1 + ((st.level || 1) - 1) * 0.45;
       if (st.defId === 'mine_shaft') shaftLevels += 0.35;
     });
 
@@ -1869,15 +1856,19 @@
     const activeFarms = Math.min(farmPower, farmers);
     const passiveFarms = Math.max(0, farmPower - activeFarms);
 
+    // Drewno: bardzo niska produkcja bazowa bez Tartaku, duży skok dopiero po postawieniu Tartaku!
+    const baseWood = 2 + workersPower * 2;
+    const sawmillWood = sawmillPower > 0 ? (sawmillPower * 28 + Math.min(sawmillPower, workersPower) * 10) : 0;
+
     session.ratesPerMin.food = Math.round((activeFarms * 36 + passiveFarms * 16) * aura.workMult - pop * 3);
-    session.ratesPerMin.wood = Math.round((8 + workersPower * 12) * aura.workMult);
+    session.ratesPerMin.wood = Math.round((baseWood + sawmillWood) * aura.workMult);
     session.ratesPerMin.stone = Math.round((5 + Math.min(18, shaftLevels * 4)) * aura.workMult);
     session.ratesPerMin.iron = Math.round(Math.min(10, shaftLevels * 1.8) * aura.workMult);
     session.ratesPerMin.gold = Math.round((14 + pop * 3) * aura.workMult);
   }
 
   // =========================================================================
-  // 9. BUDOWANIE NA SIATCE (W TYM MOST W POWIETRZU / NAD WODĄ) I KOPANIE
+  // 9. BUDOWANIE NA SIATCE I KOPANIE (LIMIT 16 RĘCZNYCH PÓL NARAZ)
   // =========================================================================
   function isDlcUnlocked(session, dlcKey) {
     if (!dlcKey) return true;
@@ -1893,7 +1884,6 @@
     return Boolean(def && (def.standOnTop || def.isStairs || def.isBridge));
   }
 
-  // Sprawdza czy most ma stałe zakotwiczenie (teren lub nie-most) w odległości max 10 pól w lewo lub prawo
   function isBridgeAnchoredWithinSpan(world, gx, gy, maxSpan = 10) {
     for (let dir = -1; dir <= 1; dir += 2) {
       for (let step = 1; step <= maxSpan; step++) {
@@ -1923,7 +1913,6 @@
       return { ok: false, reason: 'Za blisko Warowni Króla lub Obozu Wroga.' };
     }
 
-    // Specjalna zasada dla Mostu drewnianego (stawiany w powietrzu lub na tafli wody, musi przylegać z boku!)
     if (def.isBridge) {
       if (!world.inBounds(gx, gy)) return { ok: false, reason: 'Poza mapą.' };
       if (world.getFog(gx, gy) === FOG.HIDDEN) return { ok: false, reason: 'Najpierw wykop ten obszar.' };
@@ -2034,6 +2023,15 @@
   function addDigRect(session, x1, y1, x2, y2) {
     if (session.defense.phase === 'active') return { ok: false, reason: 'Kopanie wstrzymane podczas fali.' };
     const world = session.world;
+    const now = session.economy.progress.playTimeSec;
+
+    // Policz obecne ręczne zlecenia (limit: maks. 16 pól naraz)
+    let currentManual = 0;
+    world.digOrders.forEach((o) => { if (!o.auto) currentManual++; });
+    if (currentManual >= MAX_MANUAL_DIG_ORDERS) {
+      return { ok: false, added: 0, reason: `Limit ręcznych wykopów (${MAX_MANUAL_DIG_ORDERS}/${MAX_MANUAL_DIG_ORDERS}). Poczekaj aż górnicy wykopią obecne.` };
+    }
+
     const minX = clamp(Math.min(x1, x2), 13, world.spawnX - 6);
     const maxX = clamp(Math.max(x1, x2), 13, world.spawnX - 6);
     const minY = clamp(Math.min(y1, y2), 1, world.height - 3);
@@ -2042,6 +2040,7 @@
     let added = 0;
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
+        if (currentManual >= MAX_MANUAL_DIG_ORDERS) break;
         if (world.getFog(x, y) === FOG.HIDDEN) continue;
         const tid = world.getTile(x, y);
         if (!isSolidTerrain(tid) || tid === TILES.BEDROCK) continue;
@@ -2053,17 +2052,21 @@
         const key = `${x},${y}`;
         const existing = world.digOrders.get(key);
         if (!existing) {
-          world.digOrders.set(key, { x, y, progress: 0, auto: false, skipUntil: 0 });
+          world.digOrders.set(key, { x, y, progress: 0, auto: false, skipUntil: 0, createdAt: now });
           added++;
+          currentManual++;
         } else if (existing.auto) {
           existing.auto = false;
           existing.skipUntil = 0;
+          existing.createdAt = now;
           added++;
+          currentManual++;
         }
       }
+      if (currentManual >= MAX_MANUAL_DIG_ORDERS) break;
     }
     if (added > 0) session.guide.steps.dugTile = true;
-    return { ok: true, added };
+    return { ok: true, added, remaining: Math.max(0, MAX_MANUAL_DIG_ORDERS - currentManual) };
   }
 
   function finishDigOrder(session, order, unit, callbacks = {}) {
@@ -2072,16 +2075,13 @@
     world.digOrders.delete(`${order.x},${order.y}`);
     world.setTile(order.x, order.y, TILES.AIR);
 
-    // Jeśli nad wykopanym kafelkiem stała automatyczna pochodnia -> usuń ją (by nie lewitowała!)
     const aboveSt = getStructureAt(world, order.x, order.y - 1);
     if (aboveSt && aboveSt.defId === 'torch_post' && aboveSt.autoPlaced) {
       unregisterStructure(world, aboveSt.uid);
     }
 
-    // 1. Przelicz i postaw drabinę wyłącznie jeśli jest naprawdę wymagana
     maintainAutoMineShaft(world, order.x, order.y);
 
-    // 2. Jeśli w tunelu pod ziemią jest ciemno, górnik sam stawia pochodnię!
     if (unit && unit.role === 'miner') {
       maybePlaceAutoTorch(world, order.x, order.y);
     }
@@ -2195,7 +2195,7 @@
   }
 
   // =========================================================================
-  // 10. GŁÓWNA PĘTLA SYMULACJI (EKONOMIA + DELEGACJA AI DO KoloniaAI)
+  // 10. GŁÓWNA PĘTLA SYMULACJI
   // =========================================================================
   function tickSimulation(session, dt, callbacks = {}) {
     if (!session || session.defense.phase === 'defeat') return;
@@ -2205,7 +2205,6 @@
 
     const ai = aiMod();
 
-    // Co 2.5s w czasie pokoju: autonomiczne planowanie kopalni przez górników
     if (session.defense.phase === 'prep' && ai && typeof ai.planAutonomousMinerDig === 'function') {
       session.autoMineTimer = (session.autoMineTimer || 0) + dt;
       if (session.autoMineTimer >= 2.5) {
@@ -2316,7 +2315,7 @@
     w.occMap.clear();
     (raw.world.structures || []).forEach((st) => registerStructure(w, Object.assign({ level: 1 }, st)));
     w.digOrders.clear();
-    (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, Object.assign({ auto: false, skipUntil: 0 }, o)));
+    (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, Object.assign({ auto: false, skipUntil: 0, createdAt: 0 }, o)));
 
     base.resources = Object.assign(base.resources, raw.resources || {});
     base.economy.progress = Object.assign(base.economy.progress, raw.progress || {});
@@ -2421,6 +2420,7 @@
   window.KoloniaSilnik = Object.freeze({
     TILES,
     FOG,
+    MAX_MANUAL_DIG_ORDERS,
     WORLD_SIZES,
     WORLD_PRESETS,
     DIFFICULTIES,
