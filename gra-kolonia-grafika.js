@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki HD i Renderera 2D
-   Plik: gra-kolonia-grafika.js (Etap 1/4 — 15 Bloków Naturalnych, Rusztowania
-   Placów Budowy, Formacje Zbrojne, 10 Skórek HD, Dowódca, Poz. 1-5/7)
+   Plik: gra-kolonia-grafika.js (Etap 1/4 v9.0 — 36 Wrogów, Kopuły, Lotnictwo,
+   Podkopywacze, Rangi T2-T4, 17 Klas Gracza, 19 Budowli Poz. 1-7, Finał 30)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -63,41 +63,41 @@
       desc: 'Szkarłatny pancerz rycerski ze złotym wykończeniem i karmazynową peleryną.'
     },
     {
-      id: 'frost', name: 'Mroźna Północ', unlockWave: 4, accent: '#7dd3fc',
+      id: 'frost', name: 'Mroźna Północ', unlockWave: 5, accent: '#7dd3fc',
       tunic: '#0c4a6e', tunicHi: '#0284c7', trim: '#e0f2fe', hat: '#cbd5e1',
       cape: '#bae6fd', shoulder: '#e2e8f0', belt: '#334155', plume: '#e0f2fe',
       glow: 'rgba(125, 211, 252, 0.34)',
       desc: 'Białe futra, lodowy błękit zbroi i chłodna poświata wojowników północy.'
     },
     {
-      id: 'desert', name: 'Złota Pustynia', unlockWave: 5, accent: '#fbbf24',
+      id: 'desert', name: 'Złota Pustynia', unlockWave: 7, accent: '#fbbf24',
       tunic: '#92400e', tunicHi: '#d97706', trim: '#2dd4bf', hat: '#fef3c7',
       cape: '#0f766e', shoulder: '#f59e0b', belt: '#78350f', plume: '#5eead4',
       desc: 'Piaskowo-turkusowe szaty z mosiężnymi naramiennikami gwardii południa.'
     },
     {
-      id: 'ember', name: 'Kuźnia Płomieni', unlockWave: 6, accent: '#fb923c',
+      id: 'ember', name: 'Kuźnia Płomieni', unlockWave: 10, accent: '#fb923c',
       tunic: '#27272a', tunicHi: '#451a03', trim: '#f97316', hat: '#18181b',
       cape: '#9a3412', shoulder: '#ea580c', belt: '#7c2d12', plume: '#fde047',
       glow: 'rgba(249, 115, 22, 0.36)',
       desc: 'Obsydianowy pancerz kuty w żarze z płomiennym pióropuszem.'
     },
     {
-      id: 'royal_gold', name: 'Królewska Gwardia', unlockWave: 7, accent: '#fde047',
+      id: 'royal_gold', name: 'Królewska Gwardia', unlockWave: 14, accent: '#fde047',
       tunic: '#b45309', tunicHi: '#eab308', trim: '#fef08a', hat: '#facc15',
       cape: '#991b1b', shoulder: '#fde047', belt: '#78350f', plume: '#ffffff',
       glow: 'rgba(253, 224, 71, 0.36)',
       desc: 'Pozłacana zbroja płytowa i królewski szkarłatny płaszcz elity dworu.'
     },
     {
-      id: 'shadow', name: 'Straż Cienia', unlockWave: 9, accent: '#c084fc',
+      id: 'shadow', name: 'Straż Cienia', unlockWave: 19, accent: '#c084fc',
       tunic: '#111827', tunicHi: '#1f2937', trim: '#a855f7', hat: '#090d16',
       cape: '#3b0764', shoulder: '#4c1d95', belt: '#1e1b4b', plume: '#d8b4fe',
       glow: 'rgba(168, 85, 247, 0.34)',
       desc: 'Matowa czerń i ametystowe runy nocnych strażników warowni.'
     },
     {
-      id: 'celestial', name: 'Niebiański Czempion', unlockWave: 11, accent: '#fef08a',
+      id: 'celestial', name: 'Niebiański Czempion', unlockWave: 24, accent: '#fef08a',
       tunic: '#e2e8f0', tunicHi: '#f8fafc', trim: '#fbbf24', hat: '#f8fafc',
       cape: '#38bdf8', shoulder: '#fef08a', belt: '#d97706', plume: '#7dd3fc',
       glow: 'rgba(254, 240, 138, 0.44)',
@@ -179,7 +179,8 @@
     list:     '<line x1="8" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><line x1="8" y1="18" x2="20" y2="18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/>',
     lock:     '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.9"/>',
     palette:  '<path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.2-3.7c-.4-.8.1-1.8 1-1.8h1.3A4 4 0 0 0 22 11.5C22 6.8 17.5 3 12 3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="10" r="1.2" fill="#f87171"/><circle cx="11.5" cy="7.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="9.5" r="1.2" fill="#38bdf8"/>',
-    hammer:   '<path d="M14 4l6 6-3 3-6-6 3-3Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12.5 8.5L4.5 16.5l3 3 8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+    hammer:   '<path d="M14 4l6 6-3 3-6-6 3-3Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12.5 8.5L4.5 16.5l3 3 8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    bolt:     '<polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'
   });
 
   function renderIconSvg(name, size = 16) {
@@ -431,7 +432,7 @@
   }
 
   // =========================================================================
-  // 3. SZCZEGÓŁOWE RYSOWANIE HD 17 KONSTRUKCJI + PLACE BUDOWY (RUSZTOWANIA)
+  // 3. SZCZEGÓŁOWE RYSOWANIE HD 19 KONSTRUKCJI (W TYM BALISTA + OBELISK, POZ. 1-7)
   // =========================================================================
   function drawBannerFlag(ctx, fx, fy, len, col, trimCol, time) {
     const wave = Math.sin(time * 5.2 + fx * 0.12) * 2.2;
@@ -452,13 +453,10 @@
     const buildersNow = Number(st.activeBuilders) || 0;
 
     ctx.save();
-
-    // 1. Przezroczysty obrys docelowego budynku (blueprint)
     drawStructure(ctx, st.defId, bx, by, bw, bh, {
       dir: st.dir, isOpen: st.isOpen, level: st.level || 1, time, isGhost: true, ghostAlpha: 0.28
     });
 
-    // 2. Wznosząca się gotowa część od fundamentu w górę zgodnie z postępem
     if (prog > 0.02) {
       const builtH = bh * prog;
       ctx.save();
@@ -471,12 +469,10 @@
       ctx.restore();
     }
 
-    // 3. Drewniane rusztowanie budowlane wokół placu
     ctx.strokeStyle = '#d99b52';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
 
-    // Poprzeczne deski rusztowania i zastrzały
     ctx.strokeStyle = '#92400e';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -487,11 +483,9 @@
     }
     ctx.stroke();
 
-    // Dolna belka fundamentowa
     ctx.fillStyle = '#78350f';
     ctx.fillRect(bx, by + bh - 3.5, bw, 3.5);
 
-    // 4. Pasek postępu budowy + pulsacja, gdy robotnik aktywnie buduje
     const barCol = buildersNow > 0 ? '#fbbf24' : '#94a3b8';
     drawHpBar(ctx, bx + 2, by - 9, Math.max(18, bw - 4), 5, prog, barCol);
 
@@ -502,7 +496,6 @@
       ctx.arc(bx + bw * 0.5, by + bh * (1 - prog * 0.8), 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
-
     ctx.restore();
   }
 
@@ -517,6 +510,116 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
+      // --- NOWA WIEŻA ENDGAME: BALISTA PRZECIWLOTNICZA / PRZECIWPANCERNA ---
+      case 'tower_ballista': {
+        const platY = y + Math.round(h * 0.34);
+        const bodyH = h - Math.round(h * 0.34);
+
+        const baseG = ctx.createLinearGradient(x + 3, platY, x + w - 3, platY);
+        baseG.addColorStop(0, level >= 6 ? '#cbd5e1' : '#64748b');
+        baseG.addColorStop(0.5, '#475569');
+        baseG.addColorStop(1, '#1e293b');
+        ctx.fillStyle = baseG;
+        ctx.fillRect(x + 3, platY, w - 6, bodyH);
+        ctx.strokeStyle = level >= 4 ? '#38bdf8' : (level >= 2 ? '#fbbf24' : '#0f172a');
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x + 3, platY, w - 6, bodyH);
+
+        // Stalowa platforma obrotowa
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(x, platY - 4, w, 6);
+        ctx.fillStyle = level >= 5 ? '#38bdf8' : '#94a3b8';
+        ctx.fillRect(x + 1, platY - 4, w - 2, 2);
+
+        // Wielka Balista skierowana ukośnie w górę (przeciwlotnicza!)
+        const bx = x + w * 0.46;
+        const by = platY - 12;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(-0.28 + Math.sin(time * 1.4 + x) * 0.08);
+        // Łoże
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-10, -2.5, 22, 5);
+        // Stalowe ramiona łuczyska
+        ctx.strokeStyle = level >= 5 ? '#7dd3fc' : '#cbd5e1';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(4, -12); ctx.quadraticCurveTo(11, 0, 4, 12);
+        ctx.stroke();
+        // Cięciwa
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(4, -12); ctx.lineTo(-8, 0); ctx.lineTo(4, 12); ctx.stroke();
+        // Ciężki grot przeciwlotniczy
+        ctx.strokeStyle = level >= 6 ? '#38bdf8' : '#fef08a';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(18, 0); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.moveTo(15, -3); ctx.lineTo(22, 0); ctx.lineTo(15, 3); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        if (level >= 6) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(bx, by, 14, 0, Math.PI * 2); ctx.stroke();
+        }
+        break;
+      }
+
+      // --- NOWA WIEŻA ENDGAME: OBELISK RUNICZNY (KRUSZY KOPUŁY WROGÓW!) ---
+      case 'tower_arcane': {
+        const cx = x + w * 0.5;
+        // Kamienny postument z runami
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(x + 4, y + h - 14, w - 8, 14);
+        ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.4;
+        ctx.strokeRect(x + 4, y + h - 14, w - 8, 14);
+
+        // Smukły kryształowy obelisk
+        const obG = ctx.createLinearGradient(cx - 10, y, cx + 10, y + h);
+        obG.addColorStop(0, level >= 5 ? '#e879f9' : '#c084fc');
+        obG.addColorStop(0.5, '#581c87');
+        obG.addColorStop(1, '#1e1b4b');
+        ctx.fillStyle = obG;
+        ctx.beginPath();
+        ctx.moveTo(cx, y + 6);
+        ctx.lineTo(cx + 11, y + 20);
+        ctx.lineTo(cx + 8, y + h - 14);
+        ctx.lineTo(cx - 8, y + h - 14);
+        ctx.lineTo(cx - 11, y + 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = level >= 6 ? '#fde047' : '#d8b4fe';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Lewitujący kryształ mocy na szczycie
+        const bob = Math.sin(time * 4.5 + x) * 3;
+        const orbY = y - 2 + bob;
+        const pulse = 6 + Math.sin(time * 7) * 1.4;
+        const rg = ctx.createRadialGradient(cx, orbY, 1, cx, orbY, pulse * 2.2);
+        rg.addColorStop(0, '#ffffff');
+        rg.addColorStop(0.35, level >= 6 ? '#38bdf8' : '#e879f9');
+        rg.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(cx, orbY, pulse * 2.2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.moveTo(cx, orbY - 7); ctx.lineTo(cx + 5, orbY);
+        ctx.lineTo(cx, orbY + 7); ctx.lineTo(cx - 5, orbY);
+        ctx.closePath(); ctx.fill();
+
+        // Świecące runy na trzonie
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cx - 1.5, y + 24, 3, 6);
+        ctx.fillRect(cx - 1.5, y + 35, 3, 6);
+        if (level >= 4) {
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(cx - 6, y + 28, 2.5, 4);
+          ctx.fillRect(cx + 3.5, y + 28, 2.5, 4);
+        }
+        break;
+      }
+
       case 'bridge_wood': {
         const railCol = level >= 4 ? '#fde047' : (level >= 3 ? '#cbd5e1' : (level >= 2 ? '#94a3b8' : '#d99b52'));
         ctx.strokeStyle = railCol;
@@ -710,12 +813,13 @@
       }
 
       case 'wall_stone': {
+        const isMythic = level >= 6;
         const isRoyal = level >= 5;
         const isElite = level >= 4;
-        ctx.fillStyle = isRoyal ? '#e2e8f0' : (level >= 3 ? '#94a3b8' : '#64748b');
+        ctx.fillStyle = isMythic ? '#f8fafc' : (isRoyal ? '#e2e8f0' : (level >= 3 ? '#94a3b8' : '#64748b'));
         ctx.fillRect(x + 1, y - 4.5, w * 0.35, 5.5);
         ctx.fillRect(x + w * 0.65 - 1, y - 4.5, w * 0.35, 5.5);
-        ctx.fillStyle = level >= 3 ? '#fde047' : '#cbd5e1';
+        ctx.fillStyle = isMythic ? '#38bdf8' : (level >= 3 ? '#fde047' : '#cbd5e1');
         ctx.fillRect(x + 1, y - 4.5, w * 0.35, 2.0);
         ctx.fillRect(x + w * 0.65 - 1, y - 4.5, w * 0.35, 2.0);
 
@@ -728,7 +832,8 @@
         ctx.lineWidth = 1;
         for (let r = 0; r < rows; r++) {
           const ry = y + 0.5 + r * rh;
-          if (isRoyal) ctx.fillStyle = r % 2 === 0 ? '#cbd5e1' : '#94a3b8';
+          if (isMythic) ctx.fillStyle = r % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
+          else if (isRoyal) ctx.fillStyle = r % 2 === 0 ? '#cbd5e1' : '#94a3b8';
           else if (isElite) ctx.fillStyle = r % 2 === 0 ? '#78889e' : '#64748b';
           else ctx.fillStyle = r % 2 === 0 ? '#64748b' : '#526277';
           ctx.fillRect(x + 1.5, ry + 0.8, w - 3, rh - 1.4);
@@ -741,18 +846,18 @@
           ctx.stroke();
         }
         if (level >= 2) {
-          ctx.fillStyle = isElite ? '#eab308' : '#334155';
+          ctx.fillStyle = isMythic ? '#38bdf8' : (isElite ? '#eab308' : '#334155');
           ctx.fillRect(x + 0.5, y + h * 0.48, w - 1, 3.2);
         }
         if (level >= 3) {
-          ctx.fillStyle = isRoyal ? '#fef08a' : '#e2e8f0';
+          ctx.fillStyle = isMythic ? '#7dd3fc' : (isRoyal ? '#fef08a' : '#e2e8f0');
           ctx.beginPath();
           ctx.moveTo(x + w, y + h * 0.32); ctx.lineTo(x + w + 5.5, y + h * 0.29); ctx.lineTo(x + w, y + h * 0.39);
           ctx.moveTo(x + w, y + h * 0.66); ctx.lineTo(x + w + 5.5, y + h * 0.63); ctx.lineTo(x + w, y + h * 0.73);
           ctx.closePath(); ctx.fill();
         }
         if (isElite) {
-          ctx.fillStyle = isRoyal ? '#b91c1c' : '#1d4ed8';
+          ctx.fillStyle = isMythic ? '#6d28d9' : (isRoyal ? '#b91c1c' : '#1d4ed8');
           ctx.beginPath();
           ctx.moveTo(x + w * 0.5, y + 10);
           ctx.lineTo(x + w * 0.5 + 5.5, y + 13);
@@ -761,22 +866,22 @@
           ctx.lineTo(x + w * 0.5 - 4, y + 21);
           ctx.lineTo(x + w * 0.5 - 5.5, y + 13);
           ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
+          ctx.strokeStyle = isMythic ? '#38bdf8' : '#fde047'; ctx.lineWidth = 1.2; ctx.stroke();
         }
-        if (isRoyal) drawBannerFlag(ctx, x + w * 0.5, y - 4, 11, '#b91c1c', '#fde047', time);
-        ctx.strokeStyle = level >= 3 ? '#fbbf24' : '#0f172a';
+        if (isRoyal) drawBannerFlag(ctx, x + w * 0.5, y - 4, 11, isMythic ? '#38bdf8' : '#b91c1c', '#fde047', time);
+        ctx.strokeStyle = isMythic ? '#38bdf8' : (level >= 3 ? '#fbbf24' : '#0f172a');
         ctx.lineWidth = level >= 4 ? 1.4 : 1.0;
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
         break;
       }
 
       case 'gate_wood': {
-        ctx.fillStyle = level >= 5 ? '#94a3b8' : (level >= 3 ? '#64748b' : '#475569');
+        ctx.fillStyle = level >= 6 ? '#cbd5e1' : (level >= 5 ? '#94a3b8' : (level >= 3 ? '#64748b' : '#475569'));
         ctx.fillRect(x + 0.5, y, w - 1, h);
         ctx.fillStyle = '#334155';
         ctx.fillRect(x + 1, y + 2, 4, h - 2);
         ctx.fillRect(x + w - 5, y + 2, 4, h - 2);
-        ctx.fillStyle = level >= 4 ? '#fde047' : (level >= 2 ? '#e2e8f0' : '#94a3b8');
+        ctx.fillStyle = level >= 6 ? '#38bdf8' : (level >= 4 ? '#fde047' : (level >= 2 ? '#e2e8f0' : '#94a3b8'));
         ctx.fillRect(x + 0.5, y, w - 1, 4);
 
         ctx.fillStyle = '#090d16';
@@ -786,7 +891,7 @@
         const grateH = isOpen ? Math.max(5, h * 0.22) : (h - 6);
         ctx.fillStyle = level >= 4 ? '#475569' : '#78350f';
         ctx.fillRect(x + 5, y + 5, w - 10, grateH);
-        ctx.strokeStyle = level >= 5 ? '#fde047' : '#cbd5e1';
+        ctx.strokeStyle = level >= 6 ? '#7dd3fc' : (level >= 5 ? '#fde047' : '#cbd5e1');
         ctx.lineWidth = level >= 3 ? 1.6 : 1.3;
         for (let gx = x + 7.5; gx < x + w - 6; gx += 4) {
           ctx.beginPath(); ctx.moveTo(gx, y + 5); ctx.lineTo(gx, y + 5 + grateH); ctx.stroke();
@@ -795,14 +900,14 @@
           ctx.beginPath(); ctx.moveTo(x + 5, gy); ctx.lineTo(x + w - 5, gy); ctx.stroke();
         }
         if (level >= 3) {
-          ctx.fillStyle = level >= 4 ? '#fbbf24' : '#e2e8f0';
+          ctx.fillStyle = level >= 6 ? '#38bdf8' : (level >= 4 ? '#fbbf24' : '#e2e8f0');
           ctx.fillRect(x + w * 0.5 - 3, y + 0.5, 6, 4.5);
         }
         if (level >= 5) {
-          ctx.fillStyle = '#fb923c';
+          ctx.fillStyle = level >= 6 ? '#38bdf8' : '#fb923c';
           ctx.beginPath(); ctx.arc(x + 3, y + 8, 2.2, 0, Math.PI * 2); ctx.arc(x + w - 3, y + 8, 2.2, 0, Math.PI * 2); ctx.fill();
         }
-        ctx.strokeStyle = level >= 4 ? '#fbbf24' : '#1e293b';
+        ctx.strokeStyle = level >= 6 ? '#38bdf8' : (level >= 4 ? '#fbbf24' : '#1e293b');
         ctx.lineWidth = 1.2;
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 0.5);
         break;
@@ -814,18 +919,18 @@
         const bodyH = h - roofH;
 
         const bodyG = ctx.createLinearGradient(x + 4, bodyY, x + w - 4, bodyY);
-        bodyG.addColorStop(0, level >= 5 ? '#cbd5e1' : '#64748b');
+        bodyG.addColorStop(0, level >= 6 ? '#e2e8f0' : (level >= 5 ? '#cbd5e1' : '#64748b'));
         bodyG.addColorStop(0.5, level >= 5 ? '#94a3b8' : '#475569');
         bodyG.addColorStop(1, '#334155');
         ctx.fillStyle = bodyG;
         ctx.fillRect(x + 4, bodyY, w - 8, bodyH);
-        ctx.strokeStyle = level >= 3 ? '#fbbf24' : '#1e293b';
+        ctx.strokeStyle = level >= 6 ? '#38bdf8' : (level >= 3 ? '#fbbf24' : '#1e293b');
         ctx.lineWidth = level >= 4 ? 1.8 : 1.4;
         ctx.strokeRect(x + 4, bodyY, w - 8, bodyH);
 
         ctx.fillStyle = level >= 4 ? '#475569' : '#78350f';
         ctx.fillRect(x + 1, bodyY - 2, w - 2, 6);
-        ctx.fillStyle = level >= 4 ? '#fbbf24' : '#92400e';
+        ctx.fillStyle = level >= 6 ? '#38bdf8' : (level >= 4 ? '#fbbf24' : '#92400e');
         ctx.fillRect(x + 2, bodyY - 6, 8, 5);
         ctx.fillRect(x + w - 10, bodyY - 6, 8, 5);
 
@@ -833,7 +938,7 @@
         if (level >= 4) {
           ctx.fillRect(x + w * 0.5 - 9, bodyY + 10, 5, 13);
           ctx.fillRect(x + w * 0.5 + 4, bodyY + 10, 5, 13);
-          ctx.fillStyle = level >= 5 ? '#f97316' : '#fbbf24';
+          ctx.fillStyle = level >= 6 ? '#38bdf8' : (level >= 5 ? '#f97316' : '#fbbf24');
           ctx.fillRect(x + w * 0.5 - 7.5, bodyY + 12, 2, 4);
           ctx.fillRect(x + w * 0.5 + 5.5, bodyY + 12, 2, 4);
         } else {
@@ -844,16 +949,16 @@
         ctx.fillStyle = '#090d16';
         ctx.fillRect(x + w * 0.5 - 2.5, bodyY + 30, 5, 11);
 
-        ctx.fillStyle = level >= 5 ? '#ca8a04' : (level >= 3 ? '#b91c1c' : '#991b1b');
+        ctx.fillStyle = level >= 6 ? '#1d4ed8' : (level >= 5 ? '#ca8a04' : (level >= 3 ? '#b91c1c' : '#991b1b'));
         ctx.beginPath();
         ctx.moveTo(x - 2, bodyY - 2); ctx.lineTo(x + w * 0.5, y - 4); ctx.lineTo(x + w + 2, bodyY - 2);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = level >= 2 ? '#fde68a' : '#fca5a5';
+        ctx.strokeStyle = level >= 6 ? '#7dd3fc' : (level >= 2 ? '#fde68a' : '#fca5a5');
         ctx.lineWidth = level >= 4 ? 1.6 : 1.1; ctx.stroke();
 
         if (level >= 5) {
           const flick = Math.sin(time * 12 + x) * 1.8;
-          ctx.fillStyle = '#f97316';
+          ctx.fillStyle = level >= 6 ? '#38bdf8' : '#f97316';
           ctx.beginPath();
           ctx.moveTo(x + w * 0.5 - 6, y - 4);
           ctx.quadraticCurveTo(x + w * 0.5 + flick, y - 18, x + w * 0.5 + 6, y - 4);
@@ -983,7 +1088,7 @@
         ctx.moveTo(x + w - 24, wallY + 11); ctx.lineTo(x + w - 13, wallY + 11);
         ctx.stroke();
 
-        ctx.fillStyle = level >= 5 ? '#1d4ed8' : (level >= 3 ? '#991b1b' : '#b45309');
+        ctx.fillStyle = level >= 6 ? '#6d28d9' : (level >= 5 ? '#1d4ed8' : (level >= 3 ? '#991b1b' : '#b45309'));
         ctx.beginPath();
         ctx.moveTo(x - 2, wallY + 2); ctx.lineTo(x + w * 0.5, y + 1); ctx.lineTo(x + w + 2, wallY + 2);
         ctx.closePath(); ctx.fill();
@@ -1062,7 +1167,7 @@
 
         ctx.fillStyle = level >= 4 ? '#475569' : '#334155';
         ctx.fillRect(x + 2, bodyY, w - 4, bodyH);
-        ctx.strokeStyle = level >= 4 ? '#fbbf24' : '#94a3b8';
+        ctx.strokeStyle = level >= 6 ? '#38bdf8' : (level >= 4 ? '#fbbf24' : '#94a3b8');
         ctx.lineWidth = level >= 4 ? 1.8 : 1.5;
         ctx.strokeRect(x + 2, bodyY, w - 4, bodyH);
 
@@ -1070,7 +1175,7 @@
           ctx.fillStyle = '#64748b';
           ctx.fillRect(x - 1, bodyY - 12, 10, bodyH + 12);
           ctx.fillRect(x + w - 9, bodyY - 12, 10, bodyH + 12);
-          ctx.fillStyle = level >= 5 ? '#eab308' : '#b91c1c';
+          ctx.fillStyle = level >= 6 ? '#1d4ed8' : (level >= 5 ? '#eab308' : '#b91c1c');
           ctx.beginPath();
           ctx.moveTo(x - 2, bodyY - 12); ctx.lineTo(x + 4, bodyY - 21); ctx.lineTo(x + 10, bodyY - 12);
           ctx.moveTo(x + w - 10, bodyY - 12); ctx.lineTo(x + w - 4, bodyY - 21); ctx.lineTo(x + w + 2, bodyY - 12);
@@ -1139,7 +1244,7 @@
           ctx.strokeStyle = level >= 3 ? '#64748b' : '#92400e';
           ctx.lineWidth = 2.6;
           ctx.beginPath(); ctx.moveTo(px, y + h - 4); ctx.lineTo(px + 6.5, y + 6); ctx.stroke();
-          ctx.fillStyle = level >= 5 ? '#fb923c' : (level >= 4 ? '#4ade80' : '#e2e8f0');
+          ctx.fillStyle = level >= 6 ? '#c084fc' : (level >= 5 ? '#fb923c' : (level >= 4 ? '#4ade80' : '#e2e8f0'));
           ctx.beginPath();
           ctx.moveTo(px + 4.2, y + 9); ctx.lineTo(px + 9.2, y + 3.5); ctx.lineTo(px + 8.0, y + 10);
           ctx.closePath(); ctx.fill();
@@ -1185,7 +1290,7 @@
   }
 
   // =========================================================================
-  // 4. RYSOWANIE HD 13 KLAS GRACZA (SKÓRKI + POZ. 1–7 + FORMACJE) + 15 WROGÓW
+  // 4. RYSOWANIE HD 17 KLAS GRACZA (Z 4 NOWYMI KLASAMI ENDGAME, POZ. 1-10)
   // =========================================================================
   function drawWaterRipples(ctx, cx, surfY, time, phase) {
     const r1 = 10 + Math.sin(time * 4.5 + phase) * 2.5;
@@ -1224,6 +1329,22 @@
       pal.cape = '#1d4ed8'; pal.shoulder = '#fde047'; pal.plume = '#fbbf24'; pal.glow = 'rgba(253, 224, 71, 0.36)';
     }
     else if (role === 'cannoneer') { pal.tunic = '#7f1d1d'; pal.tunicHi = '#b91c1c'; pal.trim = '#fbbf24'; pal.hat = '#1e293b'; pal.cape = '#450a0a'; }
+    else if (role === 'sky_hunter') {
+      pal.tunic = '#0c4a6e'; pal.tunicHi = '#0284c7'; pal.trim = '#7dd3fc'; pal.hat = '#0369a1';
+      pal.cape = '#082f49'; pal.shoulder = '#bae6fd'; pal.plume = '#38bdf8';
+    }
+    else if (role === 'battle_mage') {
+      pal.tunic = '#4c1d95'; pal.tunicHi = '#7c3aed'; pal.trim = '#e879f9'; pal.hat = '#3b0764';
+      pal.cape = '#2e1065'; pal.shoulder = '#c084fc'; pal.glow = 'rgba(192, 132, 252, 0.38)';
+    }
+    else if (role === 'tunnel_warden') {
+      pal.tunic = '#78350f'; pal.tunicHi = '#b45309'; pal.trim = '#fde047'; pal.hat = '#475569';
+      pal.cape = '#451a03'; pal.shoulder = '#cbd5e1';
+    }
+    else if (role === 'crown_champion') {
+      pal.tunic = '#eab308'; pal.tunicHi = '#fef08a'; pal.trim = '#ffffff'; pal.hat = '#fde047';
+      pal.cape = '#991b1b'; pal.shoulder = '#ffffff'; pal.plume = '#38bdf8'; pal.glow = 'rgba(254, 240, 138, 0.48)';
+    }
     else if (role === 'merc_berserker') { pal.tunic = '#991b1b'; pal.tunicHi = '#dc2626'; pal.trim = '#fde047'; pal.hat = '#1e293b'; pal.cape = '#450a0a'; }
     else if (role === 'merc_crossbow') { pal.tunic = '#6d28d9'; pal.tunicHi = '#7c3aed'; pal.trim = '#fbbf24'; pal.hat = '#334155'; pal.cape = '#4c1d95'; }
 
@@ -1246,27 +1367,28 @@
     const pal = resolveUnitPalette(role, skinId);
     const lvl = Math.max(1, Number(level) || 1);
     const isCommander = role === 'commander';
-    const hasCape = Boolean(pal.cape || lvl >= 3 || isCommander);
+    const isChamp = role === 'crown_champion';
+    const hasCape = Boolean(pal.cape || lvl >= 3 || isCommander || isChamp);
     const capeCol = pal.cape || (lvl >= 5 ? '#991b1b' : '#1e3a8a');
 
     if (!isSwimming && (pal.glow || lvl >= 6)) {
-      const auraR = isCommander ? 16 : 13.5;
+      const auraR = isCommander || isChamp ? 16.5 : 13.5;
       const pulse = 1 + Math.sin(time * 4.2 + seedId) * 0.08;
-      ctx.strokeStyle = pal.glow || 'rgba(253, 224, 71, 0.36)';
-      ctx.lineWidth = isCommander ? 2.0 : 1.5;
+      ctx.strokeStyle = pal.glow || (lvl >= 8 ? 'rgba(56, 189, 248, 0.44)' : 'rgba(253, 224, 71, 0.36)');
+      ctx.lineWidth = isCommander || isChamp || lvl >= 9 ? 2.1 : 1.5;
       ctx.beginPath(); ctx.arc(0, -15.5, auraR * pulse, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (isCommander && !isSwimming) {
+    if ((isCommander || isChamp) && !isSwimming) {
       const px = -6 * face;
       const wave = Math.sin(time * 6.0 + seedId) * 2.5;
       ctx.strokeStyle = '#fde68a';
       ctx.lineWidth = 2.0;
       ctx.beginPath(); ctx.moveTo(px, -6); ctx.lineTo(px, -44); ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath(); ctx.arc(px, -45, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isChamp ? '#38bdf8' : '#fde047';
+      ctx.beginPath(); ctx.arc(px, -45, 2.4, 0, Math.PI * 2); ctx.fill();
 
-      ctx.fillStyle = pal.tunicHi;
+      ctx.fillStyle = isChamp ? '#1d4ed8' : pal.tunicHi;
       ctx.beginPath();
       ctx.moveTo(px, -43);
       ctx.lineTo(px - 17 * face, -38.5 + wave * 0.5);
@@ -1291,7 +1413,7 @@
 
     if (!isSwimming) {
       const step = isMoving ? Math.sin(time * 12 + seedId) * 3.1 : 0;
-      ctx.strokeStyle = lvl >= 5 || role === 'paladin' ? '#94a3b8' : '#1e293b';
+      ctx.strokeStyle = lvl >= 5 || role === 'paladin' || isChamp ? '#94a3b8' : '#1e293b';
       ctx.lineWidth = 3.0;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1310,8 +1432,8 @@
     roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.fill();
 
-    if (lvl >= 4 || role === 'knight' || role === 'paladin' || isCommander) {
-      ctx.fillStyle = lvl >= 6 ? 'rgba(254, 240, 138, 0.25)' : 'rgba(226, 232, 240, 0.18)';
+    if (lvl >= 4 || role === 'knight' || role === 'paladin' || isCommander || isChamp || role === 'tunnel_warden') {
+      ctx.fillStyle = lvl >= 6 ? 'rgba(254, 240, 138, 0.28)' : 'rgba(226, 232, 240, 0.18)';
       roundedRect(ctx, -4.6, -18.8, 9.2, 7.2, 2); ctx.fill();
     }
 
@@ -1320,12 +1442,12 @@
     ctx.fillStyle = lvl >= 3 ? '#fde047' : '#cbd5e1';
     ctx.fillRect(-1.5, -11.6, 3.0, 2.5);
 
-    ctx.strokeStyle = lvl >= 5 ? '#fef08a' : (lvl >= 3 ? '#fbbf24' : pal.trim);
-    ctx.lineWidth = lvl >= 4 || role === 'paladin' || isCommander ? 1.5 : 1.15;
+    ctx.strokeStyle = lvl >= 8 ? '#38bdf8' : (lvl >= 5 ? '#fef08a' : (lvl >= 3 ? '#fbbf24' : pal.trim));
+    ctx.lineWidth = lvl >= 4 || role === 'paladin' || isCommander || isChamp ? 1.5 : 1.15;
     roundedRect(ctx, -6.4, -20, 12.8, 13, 3.2);
     ctx.stroke();
 
-    if (lvl >= 3 || role === 'knight' || role === 'paladin' || isCommander || (skinId && skinId !== 'default')) {
+    if (lvl >= 3 || role === 'knight' || role === 'paladin' || isCommander || isChamp || role === 'tunnel_warden' || (skinId && skinId !== 'default')) {
       ctx.fillStyle = lvl >= 6 ? '#fde047' : pal.shoulder;
       ctx.beginPath();
       ctx.arc(-6.2, -17.5, 2.5, 0, Math.PI * 2);
@@ -1350,6 +1472,21 @@
       ctx.fillRect(-8.8, -29.2, 17.6, 2.4);
       ctx.fillRect(-4.6, -32.6, 9.2, 3.8);
       ctx.fillStyle = pal.trim; ctx.fillRect(-4.6, -30.0, 9.2, 1.1);
+    } else if (role === 'battle_mage') {
+      // Spiczasty kapelusz czarodzieja ze złotym pierścieniem
+      ctx.fillRect(-8.5, -29, 17, 2.4);
+      ctx.beginPath(); ctx.moveTo(-5.5, -29); ctx.lineTo(0, -39); ctx.lineTo(5.5, -29); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e879f9'; ctx.fillRect(-4.5, -31.2, 9, 1.8);
+    } else if (role === 'sky_hunter') {
+      ctx.beginPath(); ctx.arc(0, -26, 5.7, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(face > 0 ? 0.5 : -4.5, -27.5, 4, 2.2); // gogle lotnicze
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.moveTo(-1, -31.5); ctx.lineTo(-6 * face, -36); ctx.lineTo(2 * face, -32); ctx.closePath(); ctx.fill();
+    } else if (role === 'tunnel_warden') {
+      ctx.beginPath(); ctx.arc(0, -26, 6.2, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.fillRect(face > 0 ? 2 : -5.5, -29.8, 3.5, 3);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(-6, -27, 12, 1.8);
     } else if (role === 'pikeman') {
       ctx.beginPath(); ctx.arc(0, -26, 5.7, Math.PI, 0); ctx.fill();
       ctx.fillStyle = lvl >= 5 ? '#fde047' : '#cbd5e1';
@@ -1360,13 +1497,13 @@
       ctx.fillStyle = '#7dd3fc';
       ctx.fillRect(-3.6, -28.7, 2.8, 1.9);
       ctx.fillRect(0.8, -28.7, 2.8, 1.9);
-    } else if (role === 'paladin' || isCommander) {
+    } else if (role === 'paladin' || isCommander || isChamp) {
       ctx.beginPath(); ctx.arc(0, -26, 6.2, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#fde047';
       ctx.fillRect(-6.0, -27.2, 12.0, 1.8);
-      if (isCommander) {
+      if (isCommander || isChamp) {
         ctx.beginPath();
-        ctx.moveTo(-4, -31.5); ctx.lineTo(-3, -35); ctx.lineTo(0, -32.8); ctx.lineTo(3, -35); ctx.lineTo(4, -31.5);
+        ctx.moveTo(-4, -31.5); ctx.lineTo(-3, -35.5); ctx.lineTo(0, -32.8); ctx.lineTo(3, -35.5); ctx.lineTo(4, -31.5);
         ctx.closePath(); ctx.fill();
       }
       const pl = pal.plume || '#fbbf24';
@@ -1395,18 +1532,50 @@
     }
 
     if (lvl >= 7) {
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(0, -35.5, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = lvl >= 9 ? '#38bdf8' : '#fef08a';
+      ctx.beginPath(); ctx.arc(0, -35.8, 1.8, 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.save();
     ctx.scale(face, 1);
-    const bladeCol = lvl >= 6 ? '#fef08a' : (lvl >= 4 ? '#f8fafc' : '#e2e8f0');
+    const bladeCol = lvl >= 8 ? '#7dd3fc' : (lvl >= 6 ? '#fef08a' : (lvl >= 4 ? '#f8fafc' : '#e2e8f0'));
 
     if (isSwimming) {
       const strokeAng = Math.sin(time * 9 + seedId) * 4;
       ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(4, -17); ctx.lineTo(10 + strokeAng, -16); ctx.stroke();
+    } else if (role === 'battle_mage') {
+      // Kostur magiczny z kulą energii rozbijającą kopuły!
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(7, -2); ctx.lineTo(9, -28); ctx.stroke();
+      const orbP = 3.6 + Math.sin(time * 8 + seedId) * 0.9;
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.45)';
+      ctx.beginPath(); ctx.arc(9, -30, orbP + 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e879f9';
+      ctx.beginPath(); ctx.arc(9, -30, orbP, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(8.3, -30.7, 1.4, 0, Math.PI * 2); ctx.fill();
+    } else if (role === 'sky_hunter') {
+      // Wielki łuk długi przeciwlotniczy celujący w górę
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(6, -18, 8.2, -Math.PI * 0.62, Math.PI * 0.25); ctx.stroke();
+      ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(2, -15); ctx.lineTo(14, -25); ctx.stroke();
+    } else if (role === 'tunnel_warden') {
+      // Masywny kilof-młot i ciężka tarcza podziemna
+      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(4, -10); ctx.lineTo(15, -22); ctx.stroke();
+      ctx.fillStyle = '#fde047'; ctx.fillRect(11, -26, 8, 5);
+      ctx.fillStyle = '#475569'; roundedRect(ctx, 2.5, -18, 6.2, 12, 2); ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
+    } else if (isChamp) {
+      // Świetlisty wielki miecz królewski + tarcza z krzyżem
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(5, -12); ctx.lineTo(18, -27); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(6, -13); ctx.lineTo(17, -26); ctx.stroke();
+      ctx.fillStyle = '#fef08a'; roundedRect(ctx, 3, -19.5, 7, 13.5, 2.2); ctx.fill();
+      ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 1.6; ctx.stroke();
     } else if (isCommander) {
       ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.8;
       ctx.beginPath(); ctx.moveTo(5, -13); ctx.lineTo(16, -25); ctx.stroke();
@@ -1417,7 +1586,6 @@
       ctx.strokeStyle = bladeCol; ctx.lineWidth = role === 'merc_berserker' ? 3.0 : 2.4;
       ctx.beginPath(); ctx.moveTo(5.5, -13); ctx.lineTo(14.5, -23); ctx.stroke();
       if (role === 'knight') {
-        // Wzmocniona tarcza rycerska (widoczna z przodu formacji!)
         ctx.fillStyle = pal.tunicHi; roundedRect(ctx, 4.2, -19, 5.5, 12.5, 2); ctx.fill();
         ctx.strokeStyle = opts.shieldUp ? '#fef08a' : '#fbbf24'; ctx.lineWidth = opts.shieldUp ? 1.8 : 1.3; ctx.stroke();
       } else {
@@ -1502,7 +1670,6 @@
       ctx.beginPath(); ctx.ellipse(0, -14, 14.5, 19, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Delikatny krąg tarczy ochronnej dla formacji frontowej
     if (!isSwimming && !u.falling && u.formationRole === 'front') {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
       ctx.lineWidth = 1.3;
@@ -1531,9 +1698,10 @@
 
     const barBaseY = isSwimming ? waterSurfY : baseY - 14;
     if ((u.level || 1) > 1) {
-      ctx.fillStyle = (u.level || 1) >= 6 ? '#38bdf8' : '#fde047';
-      const cnt = Math.min(6, (u.level || 1) - 1);
-      for (let k = 0; k < cnt; k++) ctx.fillRect(cx - (cnt * 4.0) * 0.5 + k * 4.0, barBaseY - 22, 2.8, 2.8);
+      const lvl = u.level || 1;
+      ctx.fillStyle = lvl >= 8 ? '#e879f9' : (lvl >= 6 ? '#38bdf8' : '#fde047');
+      const cnt = Math.min(6, lvl - 1);
+      for (let k = 0; k < cnt; k++) ctx.fillRect(cx - (cnt * 3.8) * 0.5 + k * 3.8, barBaseY - 22, 2.6, 2.6);
     }
     if (u.hp < u.maxHp) {
       drawHpBar(ctx, cx - 11, barBaseY - 27, 22, 4, u.hp / Math.max(1, u.maxHp), '#22c55e');
@@ -1543,71 +1711,176 @@
     }
   }
 
-  function drawEnemySpriteCore(ctx, kind, isSwimming, time, seedId, fireAnim = 0) {
-    if (kind === 'ram') {
-      ctx.fillStyle = '#5c2b10';
-      ctx.beginPath(); ctx.moveTo(-22, -23); ctx.lineTo(0, -34); ctx.lineTo(22, -23); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5; ctx.stroke();
+  // =========================================================================
+  // 5. RYSOWANIE 36 TYPÓW WROGÓW (KOPUŁY, LOTNICTWO, PODKOPYWACZE, T2–T4)
+  // =========================================================================
+  function drawEnemySpriteCore(ctx, kind, isSwimming, time, seedId, fireAnim = 0, tier = 1) {
+    // --- A. JEDNOSTKI LATAJĄCE (BALONY, STEROWCE, SZYBOWCE) ---
+    if (kind === 'war_balloon' || kind === 'bomb_zeppelin' || kind === 'sky_dreadnought' || kind === 'drop_balloon') {
+      const isHeavy = kind === 'bomb_zeppelin' || kind === 'sky_dreadnought';
+      const isDread = kind === 'sky_dreadnought';
+      const rx = isDread ? 30 : (isHeavy ? 24 : 16);
+      const ry = isDread ? 16 : (isHeavy ? 13 : 16);
+      const sway = Math.sin(time * 2.5 + seedId) * 2;
 
-      ctx.fillStyle = '#451a03';
+      ctx.save();
+      ctx.translate(0, sway);
+      // Liny nośne
+      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.45, -16); ctx.lineTo(-7, -3);
+      ctx.moveTo(rx * 0.45, -16);  ctx.lineTo(7, -3);
+      ctx.stroke();
+
+      // Gondola
+      ctx.fillStyle = isDread ? '#334155' : '#5c3114';
+      roundedRect(ctx, isDread ? -15 : -9, -7, isDread ? 30 : 18, 9, 2); ctx.fill();
+      ctx.strokeStyle = isDread ? '#fbbf24' : '#b45309'; ctx.lineWidth = 1.2; ctx.stroke();
+
+      // Czasza balonu / sterowca
+      const bg = ctx.createRadialGradient(-4, -28, 3, 0, -24, rx);
+      if (isDread) { bg.addColorStop(0, '#475569'); bg.addColorStop(1, '#0f172a'); }
+      else if (kind === 'bomb_zeppelin') { bg.addColorStop(0, '#b91c1c'); bg.addColorStop(1, '#450a0a'); }
+      else if (kind === 'drop_balloon') { bg.addColorStop(0, '#0f766e'); bg.addColorStop(1, '#134e4a'); }
+      else { bg.addColorStop(0, '#991b1b'); bg.addColorStop(1, '#3f1d0b'); }
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.ellipse(0, -24, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isDread ? '#fde047' : '#f87171'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // Pasy / żebra na czaszy
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.32)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-rx, -24); ctx.lineTo(rx, -24); ctx.stroke();
+      if (isHeavy) {
+        // Statecznik tylny + śmigło
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.moveTo(rx - 2, -24); ctx.lineTo(rx + 9, -31); ctx.lineTo(rx + 9, -17); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+        const prop = Math.sin(time * 24) * 5;
+        ctx.beginPath(); ctx.moveTo(rx + 9, -24 - prop); ctx.lineTo(rx + 9, -24 + prop); ctx.stroke();
+      }
+      if (isDread) {
+        // Działa pod gondolą
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(-19, -4, 7, 3.5);
+        ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(0, -24, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'sky_glider' || kind === 'sky_raider') {
+      const wingFlap = Math.sin(time * 9 + seedId) * 3;
+      ctx.fillStyle = kind === 'sky_raider' ? '#581c87' : '#7f1d1d';
+      ctx.beginPath();
+      ctx.moveTo(-18, -14 + wingFlap);
+      ctx.lineTo(0, -26);
+      ctx.lineTo(18, -14 + wingFlap);
+      ctx.lineTo(0, -18);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = kind === 'sky_raider' ? '#e879f9' : '#fbbf24'; ctx.lineWidth = 1.4; ctx.stroke();
+      // Pilot pod skrzydłem
+      ctx.fillStyle = '#1e293b'; roundedRect(ctx, -4, -15, 8, 10, 2); ctx.fill();
+      ctx.fillStyle = '#fca5a5'; ctx.beginPath(); ctx.arc(0, -18, 3.6, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+
+    // --- B. POJAZDY OBLĘŻNICZE I WIERTNICA PODZIEMNA ---
+    if (kind === 'drill_engine') {
+      const spin = Math.sin(time * 26 + seedId) * 2.5;
+      ctx.fillStyle = '#334155'; roundedRect(ctx, -16, -20, 34, 16, 3); ctx.fill();
+      ctx.strokeStyle = '#f97316'; ctx.lineWidth = 1.5; ctx.stroke();
+      // Wielkie wiertło z przodu!
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.moveTo(-16, -19); ctx.lineTo(-34, -12 + spin * 0.4); ctx.lineTo(-16, -5); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-21, -17); ctx.lineTo(-21, -7); ctx.moveTo(-26, -15); ctx.lineTo(-26, -9); ctx.stroke();
+      // Gąsienice / koła
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(-9, -4, 4.5, 0, Math.PI * 2); ctx.arc(0, -4, 4.5, 0, Math.PI * 2); ctx.arc(9, -4, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      return;
+    }
+
+    if (kind === 'ram' || kind === 'iron_ram') {
+      const isIron = kind === 'iron_ram';
+      ctx.fillStyle = isIron ? '#334155' : '#5c2b10';
+      ctx.beginPath(); ctx.moveTo(-22, -23); ctx.lineTo(0, -35); ctx.lineTo(22, -23); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = isIron ? '#fde047' : '#94a3b8'; ctx.lineWidth = 1.6; ctx.stroke();
+
+      ctx.fillStyle = isIron ? '#1e293b' : '#451a03';
       roundedRect(ctx, -20, -23, 40, 17, 3); ctx.fill();
-      ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = isIron ? '#fb923c' : '#ef4444'; ctx.lineWidth = 1.6; ctx.stroke();
 
       const thrust = Math.sin(time * 7 + seedId) * 2.5;
-      ctx.fillStyle = '#78350f'; ctx.fillRect(-30 - thrust, -15, 16, 6);
-      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-32 - thrust, -16.5, 6, 9);
+      ctx.fillStyle = isIron ? '#475569' : '#78350f'; ctx.fillRect(-31 - thrust, -15, 17, 6.5);
+      ctx.fillStyle = isIron ? '#fde047' : '#cbd5e1'; ctx.fillRect(-34 - thrust, -17, 7, 10);
 
       ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.arc(-11, -4, 5.5, 0, Math.PI * 2); ctx.arc(11, -4, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       return;
     }
 
-    if (kind === 'catapult') {
-      ctx.fillStyle = '#5c3114'; ctx.fillRect(-20, -13, 40, 8);
-      ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.3; ctx.strokeRect(-20, -13, 40, 8);
-      ctx.fillStyle = '#78350f'; ctx.fillRect(-10, -26, 6, 15); ctx.fillRect(-12, -27, 10, 4);
+    if (kind === 'catapult' || kind === 'trebuchet' || kind === 'war_cannon') {
+      const isTreb = kind === 'trebuchet';
+      const isCan = kind === 'war_cannon';
+      ctx.fillStyle = isCan ? '#334155' : '#5c3114'; ctx.fillRect(-20, -13, 40, 8);
+      ctx.strokeStyle = isCan ? '#fb923c' : '#b45309'; ctx.lineWidth = 1.3; ctx.strokeRect(-20, -13, 40, 8);
 
-      const armAng = fireAnim > 0 ? (-1.25 + (1 - fireAnim) * 0.8) : 0.42;
-      ctx.save();
-      ctx.translate(-4, -12); ctx.rotate(armAng);
-      ctx.strokeStyle = '#a16207'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -16); ctx.stroke();
-      ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(23, -17, 5, 0, Math.PI * 2); ctx.fill();
-      if (fireAnim <= 0.1) {
-        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(23, -19, 3.8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(23, -19.5, 2, 0, Math.PI * 2); ctx.fill();
+      if (isCan) {
+        ctx.fillStyle = '#0f172a';
+        ctx.save(); ctx.translate(-2, -17); ctx.rotate(-0.18);
+        ctx.fillRect(-20, -5, 32, 10);
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(-22, -6, 4, 12); ctx.fillRect(2, -5.5, 3, 11);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#78350f'; ctx.fillRect(-10, isTreb ? -36 : -26, 6, isTreb ? 25 : 15);
+        const armAng = fireAnim > 0 ? (-1.25 + (1 - fireAnim) * 0.8) : 0.42;
+        ctx.save();
+        ctx.translate(-4, isTreb ? -24 : -12); ctx.rotate(armAng);
+        ctx.strokeStyle = '#a16207'; ctx.lineWidth = isTreb ? 4.5 : 4;
+        ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(isTreb ? 28 : 22, isTreb ? -20 : -16); ctx.stroke();
+        if (isTreb) {
+          ctx.fillStyle = '#475569'; ctx.fillRect(-13, 2, 9, 9); // przeciwwaga trebusza
+        }
+        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(isTreb ? 28 : 23, isTreb ? -20 : -17, 5.5, 0, Math.PI * 2); ctx.fill();
+        if (fireAnim <= 0.1) {
+          ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(isTreb ? 28 : 23, isTreb ? -22 : -19, 4.0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.arc(-12, -4.5, 5.8, 0, Math.PI * 2); ctx.arc(12, -4.5, 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       return;
     }
 
-    if (kind === 'siege_tower') {
-      ctx.fillStyle = '#451a03'; ctx.fillRect(-16, -54, 32, 48);
-      ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.8; ctx.strokeRect(-16, -54, 32, 48);
-      ctx.fillStyle = '#475569'; ctx.fillRect(-17, -54, 5, 48);
-      ctx.fillStyle = '#94a3b8';
-      for (let py = -48; py <= -12; py += 12) ctx.fillRect(-16, py, 3, 2);
-
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(-7, -45, 14, 7); ctx.fillRect(-7, -30, 14, 7);
-      ctx.fillStyle = '#78350f'; ctx.fillRect(-20, -48, 4, 18);
-
-      ctx.fillRect(-16, -59, 8, 5); ctx.fillRect(-4, -59, 8, 5); ctx.fillRect(8, -59, 8, 5);
-      ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(10, -59); ctx.lineTo(10, -72); ctx.stroke();
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath(); ctx.moveTo(10, -71); ctx.lineTo(-4, -67); ctx.lineTo(10, -63); ctx.closePath(); ctx.fill();
-
+    if (kind === 'siege_tower' || kind === 'iron_bastion_wagon') {
+      const isWagon = kind === 'iron_bastion_wagon';
+      const hT = isWagon ? 38 : 54;
+      ctx.fillStyle = isWagon ? '#1e293b' : '#451a03'; ctx.fillRect(-18, -hT, 36, hT - 6);
+      ctx.strokeStyle = isWagon ? '#38bdf8' : '#92400e'; ctx.lineWidth = 1.8; ctx.strokeRect(-18, -hT, 36, hT - 6);
+      ctx.fillStyle = '#475569'; ctx.fillRect(-19, -hT, 5, hT - 6);
+      ctx.fillStyle = '#090d16'; ctx.fillRect(-7, -hT + 10, 14, 7);
+      if (isWagon) {
+        // Kryształ generatora kopuły na szczycie opancerzonego wozu!
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(0, -hT - 7, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-1.5, -hT - 8.5, 2.2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#78350f'; ctx.fillRect(-21, -48, 4, 18);
+        ctx.fillRect(-16, -59, 8, 5); ctx.fillRect(-4, -59, 8, 5); ctx.fillRect(8, -59, 8, 5);
+        ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(10, -59); ctx.lineTo(10, -72); ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.moveTo(10, -71); ctx.lineTo(-4, -67); ctx.lineTo(10, -63); ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(-10, -4.5, 5.5, 0, Math.PI * 2); ctx.arc(10, -4.5, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-11, -4.5, 5.5, 0, Math.PI * 2); ctx.arc(11, -4.5, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       return;
     }
 
-    if (kind === 'wolf_rider') {
+    if (kind === 'wolf_rider' || kind === 'armored_lancer' || kind === 'war_boar') {
       const gallop = Math.sin(time * 16 + seedId) * 3.5;
+      const isLancer = kind === 'armored_lancer';
+      const isBoar = kind === 'war_boar';
       ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-10, -8); ctx.lineTo(-13 + gallop, 0);
@@ -1616,24 +1889,33 @@
       ctx.moveTo(11, -8);  ctx.lineTo(13 + gallop, 0);
       ctx.stroke();
 
-      ctx.fillStyle = '#334155'; roundedRect(ctx, -14, -16, 26, 9, 4); ctx.fill();
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = isLancer ? '#1e293b' : (isBoar ? '#5c3114' : '#334155');
+      roundedRect(ctx, -14, -16, 26, isBoar ? 11 : 9, 4); ctx.fill();
+      if (isLancer) { ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2; ctx.stroke(); }
+      ctx.fillStyle = isBoar ? '#78350f' : '#475569';
       ctx.beginPath(); ctx.moveTo(-13, -15); ctx.lineTo(-21, -12); ctx.lineTo(-15, -9); ctx.closePath(); ctx.fill();
+      if (isBoar) {
+        ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-18, -10); ctx.lineTo(-23, -14); ctx.stroke();
+      }
       ctx.fillStyle = '#ef4444'; ctx.fillRect(-18, -14, 2, 1.8);
-      ctx.strokeStyle = '#475569'; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.moveTo(12, -13); ctx.lineTo(18, -17); ctx.stroke();
 
-      ctx.fillStyle = '#7f1d1d'; roundedRect(ctx, -4, -26, 10, 11, 2); ctx.fill();
-      ctx.fillStyle = '#fca5a5'; ctx.beginPath(); ctx.arc(1, -30, 4.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isLancer ? '#0f172a' : '#7f1d1d'; roundedRect(ctx, -4, -26, 10, 11, 2); ctx.fill();
+      ctx.fillStyle = isLancer ? '#94a3b8' : '#fca5a5'; ctx.beginPath(); ctx.arc(1, -30, 4.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(1, -31, 4.8, Math.PI, 0); ctx.fill();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(4, -21); ctx.lineTo(-22, -24); ctx.stroke();
+      ctx.strokeStyle = isLancer ? '#fde047' : '#cbd5e1'; ctx.lineWidth = isLancer ? 2.4 : 1.8;
+      ctx.beginPath(); ctx.moveTo(4, -21); ctx.lineTo(isLancer ? -28 : -22, -24); ctx.stroke();
       return;
     }
 
-    const isBoss = kind === 'boss';
-    const isJugg = kind === 'juggernaut';
-    const sc = isBoss ? 1.38 : (isJugg ? 1.24 : 1.0);
+    // --- C. PIECHOTA, KOPUŁOWCY, PODKOPYWACZE, MAGOWIE I BOSSOWIE ---
+    const isMegaBoss = kind === 'boss_emperor' || kind === 'boss_titan' || kind === 'boss_archmage';
+    const isBoss = kind === 'boss' || isMegaBoss;
+    const isJugg = kind === 'juggernaut' || kind === 'iron_colossus' || kind === 'executioner' || kind === 'berserker_enemy';
+    const isDome = kind === 'aegis_bearer' || kind === 'dome_archon' || kind === 'boss_archmage';
+    const isBurrower = kind === 'mole_sapper' || kind === 'tunnel_breaker';
+    const sc = isMegaBoss ? 1.52 : (kind === 'boss' ? 1.38 : (isJugg ? 1.24 : 1.0));
+
     ctx.save();
     ctx.scale(sc, sc);
 
@@ -1648,40 +1930,63 @@
 
     let bodyCol = '#7f1d1d';
     let rimCol = '#f87171';
-    if (isBoss) { bodyCol = '#450a0a'; rimCol = '#fbbf24'; }
-    else if (isJugg) { bodyCol = '#0f172a'; rimCol = '#ef4444'; }
-    else if (kind === 'shieldbearer') { bodyCol = '#334155'; rimCol = '#cbd5e1'; }
+    if (kind === 'boss_emperor') { bodyCol = '#1e1b4b'; rimCol = '#fde047'; }
+    else if (kind === 'boss_titan') { bodyCol = '#18181b'; rimCol = '#fb923c'; }
+    else if (kind === 'boss_archmage') { bodyCol = '#3b0764'; rimCol = '#38bdf8'; }
+    else if (kind === 'boss') { bodyCol = '#450a0a'; rimCol = '#fbbf24'; }
+    else if (isDome) { bodyCol = '#0c4a6e'; rimCol = '#38bdf8'; }
+    else if (isBurrower) { bodyCol = '#5c3114'; rimCol = '#fbbf24'; }
+    else if (kind === 'iron_colossus') { bodyCol = '#1e293b'; rimCol = '#fbbf24'; }
+    else if (kind === 'executioner') { bodyCol = '#27272a'; rimCol = '#dc2626'; }
+    else if (kind === 'berserker_enemy') { bodyCol = '#991b1b'; rimCol = '#fb923c'; }
+    else if (kind === 'assassin') { bodyCol = '#090d16'; rimCol = '#a855f7'; }
+    else if (kind === 'war_mage' || kind === 'necromancer') { bodyCol = '#4c1d95'; rimCol = '#e879f9'; }
+    else if (kind === 'banner_orc') { bodyCol = '#7f1d1d'; rimCol = '#fde047'; }
+    else if (kind === 'plague_thrower') { bodyCol = '#14532d'; rimCol = '#84cc16'; }
+    else if (kind === 'spear_breaker') { bodyCol = '#334155'; rimCol = '#fb923c'; }
+    else if (kind === 'juggernaut') { bodyCol = '#0f172a'; rimCol = '#ef4444'; }
+    else if (kind === 'shieldbearer' || kind === 'tower_shield_elite') { bodyCol = '#334155'; rimCol = '#cbd5e1'; }
     else if (kind === 'archer_enemy') { bodyCol = '#3b0764'; rimCol = '#c084fc'; }
-    else if (kind === 'heavy_crossbow') { bodyCol = '#1e1b4b'; rimCol = '#f43f5e'; }
+    else if (kind === 'heavy_crossbow' || kind === 'sniper_enemy') { bodyCol = '#1e1b4b'; rimCol = '#f43f5e'; }
     else if (kind === 'enemy_builder') { bodyCol = '#713f12'; rimCol = '#fbbf24'; }
-    else if (kind === 'sapper') { bodyCol = '#3f3f46'; rimCol = '#fb923c'; }
+    else if (kind === 'sapper' || kind === 'bomb_runner') { bodyCol = '#3f3f46'; rimCol = '#fb923c'; }
     else if (kind === 'pyromancer') { bodyCol = '#9a3412'; rimCol = '#fde047'; }
     else if (kind === 'war_shaman') { bodyCol = '#14532d'; rimCol = '#4ade80'; }
 
     if (kind === 'enemy_builder') {
       ctx.fillStyle = '#92400e';
       ctx.fillRect(5, -24, 5.5, 16);
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1;
-      ctx.strokeRect(5, -24, 5.5, 16);
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1; ctx.strokeRect(5, -24, 5.5, 16);
+    }
+    if (kind === 'banner_orc' || kind === 'boss_emperor') {
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(6, -38); ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.moveTo(6, -37); ctx.lineTo(18, -33); ctx.lineTo(6, -28); ctx.closePath(); ctx.fill();
     }
 
     ctx.fillStyle = bodyCol;
-    roundedRect(ctx, isJugg ? -8 : -6.5, -19.5, isJugg ? 16 : 13, 12.5, 3);
+    roundedRect(ctx, isJugg || isBoss ? -8 : -6.5, -19.5, isJugg || isBoss ? 16 : 13, 12.5, 3);
     ctx.fill();
-    ctx.strokeStyle = rimCol; ctx.lineWidth = isJugg ? 1.7 : 1.3; ctx.stroke();
+    ctx.strokeStyle = tier >= 3 ? '#fde047' : rimCol;
+    ctx.lineWidth = isJugg || isBoss || tier >= 2 ? 1.7 : 1.3;
+    ctx.stroke();
 
     ctx.fillStyle = '#090d16';
-    ctx.fillRect(isJugg ? -7.8 : -6.2, -11.5, isJugg ? 15.6 : 12.4, 2);
+    ctx.fillRect(isJugg || isBoss ? -7.8 : -6.2, -11.5, isJugg || isBoss ? 15.6 : 12.4, 2);
 
-    ctx.fillStyle = isJugg ? '#1e293b' : '#fca5a5';
+    ctx.fillStyle = isJugg ? '#1e293b' : (kind === 'assassin' ? '#18181b' : '#fca5a5');
     ctx.beginPath(); ctx.arc(0, -24.5, 5.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = kind === 'war_shaman' ? '#4ade80' : '#dc2626';
+    ctx.fillStyle = isDome ? '#38bdf8' : (kind === 'war_shaman' || kind === 'plague_thrower' ? '#4ade80' : '#dc2626');
     ctx.fillRect(-3.5, -25.5, 2.2, 1.8);
 
-    ctx.fillStyle = kind === 'archer_enemy' ? '#581c87' : (kind === 'pyromancer' ? '#7c2d12' : (kind === 'enemy_builder' ? '#92400e' : '#1f2937'));
+    ctx.fillStyle = isDome ? '#0369a1' : (isBurrower ? '#78350f' : (kind === 'archer_enemy' ? '#581c87' : '#1f2937'));
     ctx.beginPath(); ctx.arc(0, -25.8, 5.8, Math.PI, 0); ctx.fill();
 
-    if (isBoss || kind === 'war_shaman') {
+    if (isBurrower) {
+      ctx.fillStyle = '#fde047'; ctx.fillRect(-5.5, -29.2, 3.2, 2.8); // lampa górnicza kretowca
+    }
+    if (isBoss || kind === 'war_shaman' || tier >= 4) {
       ctx.strokeStyle = isBoss ? '#fbbf24' : '#a7f3d0'; ctx.lineWidth = 1.9;
       ctx.beginPath();
       ctx.moveTo(-5, -28.5); ctx.lineTo(-8.5, -34.5);
@@ -1690,31 +1995,51 @@
     }
 
     if (!isSwimming) {
-      if (kind === 'shieldbearer') {
-        ctx.fillStyle = '#475569'; roundedRect(ctx, -12, -22, 6.5, 19, 2); ctx.fill();
-        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.4; ctx.stroke();
-        ctx.fillStyle = '#ef4444'; ctx.fillRect(-10.5, -15, 3.5, 5);
+      if (isDome) {
+        // Kostur / kryształ generatora kopuły anty-strzeleckiej!
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-9, -2); ctx.lineTo(-9, -29); ctx.stroke();
+        const p = 3.8 + Math.sin(time * 9 + seedId) * 0.9;
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(-9, -31, p, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-9.6, -31.8, 1.4, 0, Math.PI * 2); ctx.fill();
+      } else if (isBurrower) {
+        // Wielkie wiertło / kilof kopiący tunele pod murami
+        ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-4, -11); ctx.lineTo(-14, -19); ctx.stroke();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(-10, -22); ctx.lineTo(-18, -16); ctx.stroke();
+      } else if (kind === 'shieldbearer' || kind === 'tower_shield_elite') {
+        ctx.fillStyle = kind === 'tower_shield_elite' ? '#1e293b' : '#475569';
+        roundedRect(ctx, -13, -23, 7.5, 21, 2); ctx.fill();
+        ctx.strokeStyle = kind === 'tower_shield_elite' ? '#fde047' : '#e2e8f0'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(-11, -15, 3.8, 5);
         ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.7;
         ctx.beginPath(); ctx.moveTo(-4, -14); ctx.lineTo(-17, -23); ctx.stroke();
       } else if (kind === 'archer_enemy') {
         ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(-6.5, -15, 6.8, Math.PI * 0.58, Math.PI * 1.42); ctx.stroke();
-      } else if (kind === 'heavy_crossbow') {
+      } else if (kind === 'heavy_crossbow' || kind === 'sniper_enemy') {
         ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.moveTo(-3, -14); ctx.lineTo(-14, -14); ctx.stroke();
-        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0;
-        ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(-13.5, -14); ctx.lineTo(-10, -8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-3, -14); ctx.lineTo(-16, -14); ctx.stroke();
+        ctx.strokeStyle = kind === 'sniper_enemy' ? '#fde047' : '#f43f5e'; ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.moveTo(-11, -20); ctx.lineTo(-14.5, -14); ctx.lineTo(-11, -8); ctx.stroke();
+      } else if (kind === 'war_mage' || kind === 'necromancer') {
+        ctx.strokeStyle = '#4c1d95'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-9, -2); ctx.lineTo(-9, -28); ctx.stroke();
+        ctx.fillStyle = kind === 'necromancer' ? '#4ade80' : '#e879f9';
+        ctx.beginPath(); ctx.arc(-9, -30, 3.6, 0, Math.PI * 2); ctx.fill();
       } else if (kind === 'enemy_builder') {
         const swing = fireAnim > 0 ? Math.sin(time * 18) * 5 : 0;
         ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(-5, -11); ctx.lineTo(-13, -19 + swing); ctx.stroke();
         ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-16, -21 + swing, 6, 4);
-      } else if (kind === 'sapper') {
-        ctx.fillStyle = '#7c2d12'; ctx.fillRect(-12, -16, 7, 8);
-        ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.2; ctx.strokeRect(-12, -16, 7, 8);
-        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(-8.5, -18, 2.2, 0, Math.PI * 2); ctx.fill();
-      } else if (kind === 'pyromancer') {
-        ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(-10, -17, 3.8, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'sapper' || kind === 'bomb_runner') {
+        ctx.fillStyle = '#7c2d12'; ctx.fillRect(-12, -16, 7.5, 8.5);
+        ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.2; ctx.strokeRect(-12, -16, 7.5, 8.5);
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(-8.5, -18.5, 2.4, 0, Math.PI * 2); ctx.fill();
+      } else if (kind === 'pyromancer' || kind === 'plague_thrower') {
+        ctx.fillStyle = kind === 'plague_thrower' ? '#84cc16' : '#f97316';
+        ctx.beginPath(); ctx.arc(-10, -17, 3.8, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(-10, -21, 2.5, 0, Math.PI * 2); ctx.fill();
       } else if (kind === 'war_shaman') {
         ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.2;
@@ -1722,13 +2047,13 @@
         const pulse = 3.2 + Math.sin(time * 8) * 1.0;
         ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(-9, -30, pulse, 0, Math.PI * 2); ctx.fill();
       } else if (isJugg) {
-        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.moveTo(-4, -11); ctx.lineTo(-15, -24); ctx.stroke();
-        ctx.fillStyle = '#334155'; ctx.fillRect(-20, -28, 9, 6);
-        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.2; ctx.strokeRect(-20, -28, 9, 6);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(-4, -11); ctx.lineTo(-16, -25); ctx.stroke();
+        ctx.fillStyle = '#334155'; ctx.fillRect(-21, -29, 9.5, 6.5);
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.2; ctx.strokeRect(-21, -29, 9.5, 6.5);
       } else {
         ctx.strokeStyle = isBoss ? '#fde047' : '#e2e8f0'; ctx.lineWidth = isBoss ? 3 : 2;
-        ctx.beginPath(); ctx.moveTo(-5.5, -13); ctx.lineTo(-14.5, -21); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-5.5, -13); ctx.lineTo(-15, -22); ctx.stroke();
       }
     }
 
@@ -1740,33 +2065,75 @@
     ctx.restore();
   }
 
-  function drawEnemy(ctx, e, time, isSelected) {
+  function drawEnemy(ctx, e, time, isSelected, world) {
     const ts = TILE_SIZE;
     const laneOff = ((e.id % 3) - 1) * 1.2;
     const cx = e.x * ts + ts * 0.5 + laneOff;
-    const isVehicle = e.kind === 'ram' || e.kind === 'catapult' || e.kind === 'siege_tower';
-    const isMounted = e.kind === 'wolf_rider';
-    const isSwimming = Boolean(e.inWater && !isVehicle);
+    const isFlying = Boolean(e.isFlying);
+    const isVehicle = Boolean(e.isVehicle);
+    const isMounted = Boolean(e.isCavalry);
+    const isSwimming = Boolean(e.inWater && !isVehicle && !isFlying);
     const waterSurfY = e.y * ts + 4;
     const baseY = isSwimming ? (waterSurfY + 17) : ((e.y + 1) * ts);
-    const bob = e.falling
-      ? 0
-      : (isVehicle
+    const bob = isFlying
+      ? Math.sin(time * 3.0 + e.id) * 3.2
+      : (e.falling ? 0 : (isVehicle
           ? (Math.abs(e.vx || 0) > 0.1 ? Math.abs(Math.sin(time * 7 + e.id)) * 1.2 : 0)
-          : (isSwimming ? Math.sin(time * 4.5 + e.id) * 1.8 : Math.abs(Math.sin(time * (isMounted ? 14 : 9.5) + e.id)) * 2));
+          : (isSwimming ? Math.sin(time * 4.5 + e.id) * 1.8 : Math.abs(Math.sin(time * (isMounted ? 14 : 9.5) + e.id)) * 2)));
+
+    // Cień jednostki latającej rzucany na powierzchnię ziemi!
+    if (isFlying && world) {
+      const gx = clamp(Math.round(e.x), 0, world.width - 1);
+      const groundPy = world.surfaceY[gx] * ts;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath(); ctx.ellipse(cx, groundPy + 2, isVehicle ? 20 : 12, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // KOPUŁA ANTY-STRZELECKA (Bariera chroniąca przed strzałami siebie i pobliskich wrogów!)
+    if ((e.domeHp || 0) > 0 && (e.domeRadius || 0) > 0) {
+      const rPx = e.domeRadius * ts;
+      const pulse = 0.88 + Math.sin(time * 5 + e.id) * 0.12;
+      const domeY = baseY - 14;
+      ctx.save();
+      const dg = ctx.createRadialGradient(cx, domeY, rPx * 0.25, cx, domeY, rPx);
+      dg.addColorStop(0, 'rgba(56, 189, 248, 0.04)');
+      dg.addColorStop(0.75, 'rgba(56, 189, 248, 0.14)');
+      dg.addColorStop(1, `rgba(125, 211, 252, ${(0.45 * pulse).toFixed(2)})`);
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(cx, domeY, rPx, 0, Math.PI * 2); ctx.fill();
+
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.78 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.arc(cx, domeY, rPx, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(cx, domeY, rPx * 0.88, time * 0.8, time * 0.8 + Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(cx, baseY - bob);
 
+    // Aura rangi elitarnej (T2 Weteran / T3 Elita / T4 Czempion)
+    const tier = e.tier || 1;
+    if (tier >= 2 && !isSwimming) {
+      const tCol = tier >= 4 ? 'rgba(232, 121, 249, 0.55)' : (tier === 3 ? 'rgba(251, 191, 36, 0.50)' : 'rgba(248, 113, 113, 0.42)');
+      ctx.strokeStyle = tCol;
+      ctx.lineWidth = tier >= 3 ? 2.0 : 1.4;
+      ctx.beginPath(); ctx.ellipse(0, -15, isVehicle ? 24 : 13, isVehicle ? 20 : 17, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
     if (isSelected) {
       ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2.2;
-      const rx = isVehicle ? 26 : (isMounted ? 22 : (e.kind === 'boss' || e.kind === 'juggernaut' ? 19 : 14));
-      const ry = e.kind === 'siege_tower' ? 36 : (isVehicle ? 22 : (e.kind === 'boss' || e.kind === 'juggernaut' ? 25 : 18));
+      const rx = isVehicle || isFlying ? 26 : (isMounted ? 22 : (e.kind.indexOf('boss') === 0 || e.kind === 'juggernaut' ? 20 : 14));
+      const ry = e.kind === 'siege_tower' ? 36 : (isVehicle || isFlying ? 24 : (e.kind.indexOf('boss') === 0 ? 28 : 18));
       const cyOff = e.kind === 'siege_tower' ? -30 : -15;
       ctx.beginPath(); ctx.ellipse(0, cyOff, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (!isSwimming && !e.falling) {
+    if (!isSwimming && !e.falling && !isFlying) {
       ctx.fillStyle = 'rgba(0,0,0,0.36)';
       ctx.beginPath(); ctx.ellipse(0, bob, isVehicle ? 19 : (isMounted ? 15 : 7.5), 3, 0, 0, Math.PI * 2); ctx.fill();
     }
@@ -1776,7 +2143,7 @@
       ctx.beginPath(); ctx.rect(-24, -46, 48, 30 + bob); ctx.clip();
     }
 
-    drawEnemySpriteCore(ctx, e.kind, isSwimming, time, e.id, e.fireAnim || 0);
+    drawEnemySpriteCore(ctx, e.kind, isSwimming, time, e.id, e.fireAnim || 0, tier);
 
     if ((e.slowTimer || 0) > 0 && !isSwimming) {
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
@@ -1789,14 +2156,31 @@
 
     if (isSwimming) drawWaterRipples(ctx, cx, waterSurfY + 1, time, e.id);
 
-    let barW = 22;
+    let barW = 24;
     let barY = isSwimming ? (waterSurfY - 24) : (baseY - 38);
     if (e.kind === 'siege_tower') { barW = 46; barY = baseY - 78; }
-    else if (e.kind === 'ram' || e.kind === 'catapult') { barW = 42; barY = baseY - 40; }
-    else if (e.kind === 'boss') { barW = 40; barY = baseY - 54; }
-    else if (e.kind === 'juggernaut') { barW = 34; barY = baseY - 48; }
-    else if (e.kind === 'wolf_rider') { barW = 32; barY = baseY - 42; }
+    else if (isFlying) { barW = 38; barY = baseY - 46; }
+    else if (isVehicle) { barW = 42; barY = baseY - 42; }
+    else if (e.kind.indexOf('boss') === 0) { barW = 44; barY = baseY - 58; }
+    else if (e.kind === 'juggernaut' || e.kind === 'iron_colossus') { barW = 34; barY = baseY - 48; }
+    else if (isMounted) { barW = 32; barY = baseY - 42; }
+
     drawHpBar(ctx, cx - barW * 0.5, barY, barW, barW > 30 ? 5 : 4, e.hp / Math.max(1, e.maxHp), '#ef4444');
+
+    // Pasek wytrzymałości kopuły (błękitny nad HP!)
+    if ((e.domeHp || 0) > 0 && (e.domeMaxHp || 0) > 0) {
+      drawHpBar(ctx, cx - barW * 0.5, barY - 5.5, barW, 3.8, e.domeHp / e.domeMaxHp, '#38bdf8');
+    }
+
+    // Gwiazdki rangi wroga (T2–T4)
+    if (tier >= 2) {
+      const cnt = tier - 1;
+      ctx.fillStyle = tier >= 4 ? '#e879f9' : (tier === 3 ? '#fde047' : '#fb923c');
+      const sy = (e.domeHp || 0) > 0 ? barY - 10 : barY - 5.5;
+      for (let k = 0; k < cnt; k++) {
+        ctx.fillRect(cx - (cnt * 4.5) * 0.5 + k * 4.5, sy, 3.2, 3.2);
+      }
+    }
 
     if (e.kind === 'enemy_builder' && e.buildProgress > 0) {
       drawHpBar(ctx, cx - 13, barY - 6, 26, 3.5, e.buildProgress, '#fbbf24');
@@ -1804,7 +2188,7 @@
   }
 
   // =========================================================================
-  // 5. GENERATORY MINIATUREK I PORTRETÓW HD (DPR 3, ZE SKÓRKAMI I POZIOMAMI!)
+  // 6. GENERATORY MINIATUREK I PORTRETÓW HD (DPR 3)
   // =========================================================================
   const thumbCache = new Map();
 
@@ -1838,9 +2222,9 @@
     const size = 56;
     const off = makeOffscreen(size, size, (g) => {
       g.save();
-      if (role === 'commander') {
+      if (role === 'commander' || role === 'crown_champion') {
         g.translate(size * 0.54, size - 6);
-        g.scale(0.98, 0.98);
+        g.scale(0.96, 0.96);
       } else {
         g.translate(size * 0.46, size - 7);
         g.scale(1.16, 1.16);
@@ -1853,24 +2237,26 @@
     return url;
   }
 
-  function getEnemyPortrait(kind) {
-    const key = `e_${kind}`;
+  function getEnemyPortrait(kind, tier = 1) {
+    const key = `e_${kind}_T${tier}`;
     if (thumbCache.has(key)) return thumbCache.get(key);
     const size = 56;
     const off = makeOffscreen(size, size, (g) => {
       g.save();
       if (kind === 'siege_tower') {
         g.translate(size * 0.5, size - 4); g.scale(0.72, 0.72);
-      } else if (kind === 'ram' || kind === 'catapult') {
-        g.translate(size * 0.52, size - 8); g.scale(0.86, 0.86);
-      } else if (kind === 'wolf_rider') {
-        g.translate(size * 0.52, size - 7); g.scale(1.02, 1.02);
-      } else if (kind === 'boss' || kind === 'juggernaut') {
-        g.translate(size * 0.52, size - 6); g.scale(0.95, 0.95);
+      } else if (kind === 'war_balloon' || kind === 'bomb_zeppelin' || kind === 'sky_dreadnought' || kind === 'drop_balloon') {
+        g.translate(size * 0.5, size - 8); g.scale(0.78, 0.78);
+      } else if (kind === 'ram' || kind === 'iron_ram' || kind === 'catapult' || kind === 'trebuchet' || kind === 'war_cannon' || kind === 'drill_engine' || kind === 'iron_bastion_wagon') {
+        g.translate(size * 0.52, size - 8); g.scale(0.84, 0.84);
+      } else if (kind === 'wolf_rider' || kind === 'armored_lancer' || kind === 'war_boar') {
+        g.translate(size * 0.52, size - 7); g.scale(1.0, 1.0);
+      } else if (kind.indexOf('boss') === 0 || kind === 'juggernaut' || kind === 'iron_colossus') {
+        g.translate(size * 0.52, size - 6); g.scale(0.88, 0.88);
       } else {
-        g.translate(size * 0.54, size - 7); g.scale(1.16, 1.16);
+        g.translate(size * 0.54, size - 7); g.scale(1.14, 1.14);
       }
-      drawEnemySpriteCore(g, kind, false, 0.2, 1, 0);
+      drawEnemySpriteCore(g, kind, false, 0.2, 1, 0, tier);
       g.restore();
     }, 3);
     const url = off.canvas.toDataURL('image/png');
@@ -1879,7 +2265,7 @@
   }
 
   // =========================================================================
-  // 6. ZAMEK KRÓLA I OBÓZ WROGA
+  // 7. ZAMEK KRÓLA I OBÓZ WROGA (LUB PRZEJĘTY OBÓZ ZE SZTANDAREM KRÓLA!)
   // =========================================================================
   function drawThroneKeep(ctx, world, defense, time) {
     const ts = TILE_SIZE;
@@ -1940,6 +2326,34 @@
     const ts = TILE_SIZE;
     const x = world.spawnX * ts;
     const y = world.spawnGroundY * ts;
+    const captured = Boolean(defense && defense.campCaptured);
+
+    if (captured) {
+      // Przejęta baza wroga: ruiny namiotu + wysoki Królewski Sztandar Zwycięstwa!
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(x - 14, y - 5, 56, 5);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(x + 2, y - 14, 24, 14);
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6;
+      ctx.strokeRect(x + 2, y - 14, 24, 14);
+
+      const wave = Math.sin(time * 5.0) * 3.5;
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(x + 14, y - 14); ctx.lineTo(x + 14, y - 78); ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(x + 14, y - 80, 3.6, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.moveTo(x + 14, y - 76);
+      ctx.lineTo(x + 54, y - 66 + wave * 0.6);
+      ctx.lineTo(x + 46, y - 56 + wave * 0.4);
+      ctx.lineTo(x + 54, y - 47 + wave * 0.6);
+      ctx.lineTo(x + 14, y - 48);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6; ctx.stroke();
+      return;
+    }
 
     ctx.fillStyle = '#450a0a';
     ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x + 14, y - 42); ctx.lineTo(x + 44, y); ctx.closePath(); ctx.fill();
@@ -1950,10 +2364,14 @@
     ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x - 16, y - 52); ctx.stroke();
     ctx.fillStyle = '#dc2626';
     ctx.beginPath(); ctx.moveTo(x - 16, y - 51); ctx.lineTo(x - 42, y - 44 + wave * 0.5); ctx.lineTo(x - 16, y - 37); ctx.closePath(); ctx.fill();
+
+    if (defense && defense.phase === 'victory_march' && defense.campHp !== undefined) {
+      drawHpBar(ctx, x - 20, y - 62, 68, 7, defense.campHp / Math.max(1, defense.campMaxHp || 600), '#ef4444');
+    }
   }
 
   // =========================================================================
-  // 7. GŁÓWNY RENDER SCENY
+  // 8. GŁÓWNY RENDER SCENY
   // =========================================================================
   function renderScene(canvasApi, session, helpers = {}) {
     const ctx = canvasApi.ctx;
@@ -1969,10 +2387,13 @@
     const world = session.world;
     const defense = session.defense;
     const isWave = defense.phase === 'active';
+    const isVictory = defense.phase === 'victory_march' || defense.phase === 'victory_epilogue';
     const ts = TILE_SIZE;
 
     const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-    if (isWave) {
+    if (isVictory) {
+      sky.addColorStop(0, '#0c1f3d'); sky.addColorStop(0.55, '#255280'); sky.addColorStop(1, '#5b7aa3');
+    } else if (isWave) {
       sky.addColorStop(0, '#0f0714'); sky.addColorStop(0.5, '#3b1020'); sky.addColorStop(1, '#1e1320');
     } else {
       sky.addColorStop(0, '#0b152a'); sky.addColorStop(0.55, '#1d3b66'); sky.addColorStop(1, '#3b5d82');
@@ -2020,6 +2441,16 @@
       intensity: 1.05,
       flickerAmp: 0.06
     });
+    if (defense.campCaptured) {
+      activeLights.push({
+        x: (world.spawnX + 0.5) * ts,
+        y: (world.spawnGroundY - 2.5) * ts,
+        radius: ts * 9.0,
+        color: '#fde047',
+        intensity: 1.1,
+        flickerAmp: 0.04
+      });
+    }
 
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
@@ -2118,6 +2549,7 @@
       if (
         !st.underConstruction && (
           st.defId === 'torch_post' ||
+          st.defId === 'tower_arcane' ||
           (st.defId === 'mine_shaft' && st.y % 4 === 0) ||
           st.defId === 'house_cottage' ||
           (st.defId === 'tower_archer' && (st.level || 1) >= 5) ||
@@ -2127,11 +2559,11 @@
         activeLights.push({
           x: bx + bw * 0.5,
           y: by + bh * 0.35,
-          radius: (st.defId === 'torch_post' || st.defId === 'tower_archer' ? 7.0 : 4.2) * ts,
-          color: st.defId === 'mine_shaft' ? '#fde047' : '#fb923c',
+          radius: (st.defId === 'torch_post' || st.defId === 'tower_archer' || st.defId === 'tower_arcane' ? 7.0 : 4.2) * ts,
+          color: st.defId === 'tower_arcane' ? '#e879f9' : (st.defId === 'mine_shaft' ? '#fde047' : '#fb923c'),
           intensity: st.defId === 'mine_shaft' ? 0.62 : 0.96,
           flickerAmp: st.defId === 'torch_post' ? 0.1 : 0.05,
-          additive: st.defId === 'torch_post' || st.defId === 'tower_archer' ? 0.32 : 0.08
+          additive: st.defId === 'torch_post' || st.defId === 'tower_archer' || st.defId === 'tower_arcane' ? 0.32 : 0.08
         });
       }
     });
@@ -2161,7 +2593,7 @@
     for (let i = 0; i < defense.enemies.length; i++) {
       const e = defense.enemies[i];
       if (!e || e.hp <= 0) continue;
-      drawEnemy(ctx, e, time, session.selectedEnemyId === e.id);
+      drawEnemy(ctx, e, time, session.selectedEnemyId === e.id, world);
     }
 
     for (let i = 0; i < defense.projectiles.length; i++) {
@@ -2177,6 +2609,24 @@
         ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fef08a';
         ctx.beginPath(); ctx.arc(px - 1, py - 1, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'arcane_orb') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.45)';
+        ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e879f9';
+        ctx.beginPath(); ctx.arc(px, py, 4.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(px - 1, py - 1, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'ballista_bolt') {
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.save();
+        ctx.translate(px, py); ctx.rotate(ang);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3.0;
+        ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(9, 0); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.moveTo(6, -3); ctx.lineTo(12, 0); ctx.lineTo(6, 3); ctx.closePath(); ctx.fill();
         ctx.restore();
       } else if (p.kind === 'fire_arrow') {
         const ang = Math.atan2(p.vy, p.vx);
@@ -2203,11 +2653,18 @@
       const p = eProjs[i];
       const px = p.x * ts;
       const py = p.y * ts;
-      if (p.kind === 'boulder') {
+      if (p.kind === 'boulder' || p.kind === 'bomb') {
         ctx.save();
-        ctx.fillStyle = 'rgba(249, 115, 22, 0.42)'; ctx.beginPath(); ctx.arc(px, py, 9.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(px - 1.5, py - 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = p.kind === 'bomb' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(249, 115, 22, 0.42)';
+        ctx.beginPath(); ctx.arc(px, py, p.kind === 'bomb' ? 8 : 9.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = p.kind === 'bomb' ? '#0f172a' : '#334155';
+        ctx.beginPath(); ctx.arc(px, py, 5.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(px - 1.5, py - 1.5, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'dark_orb') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)'; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(px, py, 3.8, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       } else if (p.kind === 'firebomb') {
         ctx.save();
@@ -2236,7 +2693,7 @@
       ctx.restore();
     }
 
-    if (pointer && pointer.inside && !isWave && !session.commandingMoveUnitId) {
+    if (pointer && pointer.inside && !isWave && !isVictory && !session.commandingMoveUnitId) {
       if (session.tool === 'build' && session.selectedBlockDef) {
         const def = session.selectedBlockDef;
         const gx = Math.floor(pointer.worldX);
@@ -2279,7 +2736,7 @@
 
     if (lighting && typeof lighting.render === 'function') {
       lighting.clear();
-      lighting.setAmbient(isWave ? '#1c0f24' : '#0f1c34', isWave ? 0.44 : 0.13);
+      lighting.setAmbient(isWave ? '#1c0f24' : '#0f1c34', isWave ? 0.44 : (isVictory ? 0.08 : 0.13));
       for (let i = 0; i < activeLights.length; i++) lighting.addLight(activeLights[i]);
       lighting.render(ctx, { dt, camera });
     }
