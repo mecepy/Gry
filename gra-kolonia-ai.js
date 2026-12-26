@@ -1,18 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Zaawansowany Silnik AI i Walki
-   Plik: gra-kolonia-ai.js (Etap 3/4 — Nowy dedykowany moduł AI)
+   Plik: gra-kolonia-ai.js (Krok 1/2 — Fix drabin + Warstwowa kopalnia + A*)
    Wymaga: window.KoloniaSilnik (gra-kolonia-silnik.js)
-   Zawiera:
-     - Bezbłędne AI górników (pełny test osiągalności A*, rezerwacja kafelków,
-       detektor zatoru skipUntil, uporządkowane autonomiczne drążenie kopalni)
-     - Stabilizacja AI bez oscylacji (histereza leczenia 28%->68%, stateLockTimer,
-       rezerwacja stanowisk na murach/mostach, spokojny odpoczynek na warcie)
-     - Walka z pełną Linią Wzroku (LOS) i aktywnym szukaniem czystej pozycji
-     - Budowniczowie Wrogów mostujący rzeki (klocek po klocku) + okazjonalne
-       niszczenie wrogich mostów przez Twoich żołnierzy z bliska
-     - Formacja oblężnicza: Awangarda (Budowniczowie) -> Maszyny z przodu ->
-       Piechota osłaniana za maszynami -> Szybcy Wilczy Jeźdźcy
-     - Priorytetowanie celów, obrona ostateczna cywilów, adaptacja AI + Wytchnienie
    Eksport globalny: window.KoloniaAI
    ========================================================================== */
 (function () {
@@ -21,12 +10,11 @@
   function S() { return window.KoloniaSilnik; }
 
   // =========================================================================
-  // 1. ANALIZA RZEK I NIEPRZEPRAWIONYCH ODCINKÓW (DLA BUDOWNICZYCH WROGÓW)
+  // 1. ANALIZA RZEK I LINII FRONTU
   // =========================================================================
   function findUnbridgedWaterSpots(world) {
     const sil = S();
     const spots = [];
-    // Skanujemy od strony Obozu Wroga w lewo w stronę Zamku Króla
     for (let x = world.spawnX - 3; x >= world.kingX + 10; x--) {
       const sy = world.surfaceY[x];
       if (world.getTile(x, sy) !== sil.TILES.WATER) continue;
@@ -34,9 +22,7 @@
       const stAbove = sil.getStructureAt(world, x, sy - 1);
       const hasBridgeAt = Boolean(stAt && sil.BLOCK_MAP.get(stAt.defId) && sil.BLOCK_MAP.get(stAt.defId).isBridge);
       const hasBridgeAbove = Boolean(stAbove && sil.BLOCK_MAP.get(stAbove.defId) && sil.BLOCK_MAP.get(stAbove.defId).isBridge);
-      if (!hasBridgeAt && !hasBridgeAbove) {
-        spots.push({ x, y: sy });
-      }
+      if (!hasBridgeAt && !hasBridgeAbove) spots.push({ x, y: sy });
     }
     return spots;
   }
@@ -46,7 +32,7 @@
     let maxX = world.kingX + 12;
     world.structures.forEach((st) => {
       const def = sil.BLOCK_MAP.get(st.defId);
-      if (def && !def.isEnemyStruct && !def.autoOnly && st.solidForEnemy !== false) {
+      if (def && !def.isEnemyStruct && !def.autoOnly) {
         if (st.defId === 'wall_stone' || st.defId === 'wall_wood' || st.defId === 'gate_wood' || st.defId === 'tower_archer') {
           if (st.x > maxX) maxX = st.x;
         }
@@ -56,7 +42,7 @@
   }
 
   // =========================================================================
-  // 2. AUTONOMICZNE KOPANIE I BEZBŁĘDNY WYBÓR OSIĄGALNYCH ZLECEŃ GÓRNIKA
+  // 2. AUTONOMICZNE KOPANIE WARSTWOWE (Z 1 KRATKĄ PODŁOGI MIĘDZY POZIOMAMI)
   // =========================================================================
   function isSafeTileToAutoDig(world, x, y) {
     const sil = S();
@@ -64,13 +50,11 @@
     if (y < world.surfaceY[x] || y >= world.height - 3) return false;
     const tid = world.getTile(x, y);
     if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) return false;
-    // Bezpieczny margines od zbiorników wodnych
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (world.getTile(x + dx, y + dy) === sil.TILES.WATER) return false;
       }
     }
-    // Nie podkopuj budynków naziemnych (z wyjątkiem drabin i auto-pochodni)
     const stAbove = sil.getStructureAt(world, x, y - 1);
     if (stAbove && stAbove.defId !== 'mine_shaft' && !stAbove.autoPlaced) return false;
     return true;
@@ -80,16 +64,15 @@
     const sil = S();
     const raw = [
       { x: gx, y: gy - 1, pref: 0.0 },
-      { x: gx - 1, y: gy, pref: 0.3 },
-      { x: gx + 1, y: gy, pref: 0.3 },
-      { x: gx - 1, y: gy - 1, pref: 0.8 },
-      { x: gx + 1, y: gy - 1, pref: 0.8 },
+      { x: gx - 1, y: gy, pref: 0.2 },
+      { x: gx + 1, y: gy, pref: 0.2 },
+      { x: gx - 1, y: gy - 1, pref: 0.75 },
+      { x: gx + 1, y: gy - 1, pref: 0.75 },
       { x: gx, y: gy + 1, pref: 1.0 }
     ];
     const out = [];
     for (let i = 0; i < raw.length; i++) {
-      const c = raw[i];
-      if (sil.isStandable(world, c.x, c.y, faction)) out.push(c);
+      if (sil.isStandable(world, raw[i].x, raw[i].y, faction)) out.push(raw[i]);
     }
     return out;
   }
@@ -99,15 +82,13 @@
     const world = session.world;
     const now = session.economy.progress.playTimeSec;
 
-    // Oczyść nieaktualne zlecenia (już wykopane lub zablokowane)
+    // Usuń już wykopane lub nieprawidłowe zlecenia
     world.digOrders.forEach((ord, key) => {
       const tid = world.getTile(ord.x, ord.y);
-      if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) {
-        world.digOrders.delete(key);
-      }
+      if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) world.digOrders.delete(key);
     });
 
-    // Jeśli gracz ma choć 1 ręczne zlecenie kopania, górnicy skupiają się wyłącznie na nim
+    // Ręczne zlecenia gracza mają absolutny priorytet — dopóki istnieją, nie dokładamy auto-wykopów
     let manualCount = 0;
     let activeAutoCount = 0;
     world.digOrders.forEach((o) => {
@@ -117,17 +98,15 @@
         manualCount++;
       }
     });
-    if (manualCount > 0 || activeAutoCount >= 4) return 0;
+    if (manualCount > 0 || activeAutoCount >= 5) return 0;
 
-    // Policz istniejące szyby i znajdź główną kolumnę szybu
+    // Znajdź główną kolumnę szybu
     let mainShaftX = null;
     let deepestShaftY = -1;
     world.structures.forEach((st) => {
-      if (st.defId === 'mine_shaft') {
-        if (st.y > deepestShaftY) {
-          deepestShaftY = st.y;
-          mainShaftX = st.x;
-        }
+      if (st.defId === 'mine_shaft' && st.y > deepestShaftY) {
+        deepestShaftY = st.y;
+        mainShaftX = st.x;
       }
     });
 
@@ -135,14 +114,14 @@
     const addAuto = (x, y) => {
       const k = `${x},${y}`;
       if (!world.digOrders.has(k) && isSafeTileToAutoDig(world, x, y)) {
-        world.digOrders.set(k, { x, y, progress: 0, auto: true, skipUntil: 0 });
+        world.digOrders.set(k, { x, y, progress: 0, auto: true, skipUntil: 0, createdAt: now });
         added++;
         return true;
       }
       return false;
     };
 
-    // 1. Brak szybu -> załóż czysty, pionowy główny szyb w bezpiecznym miejscu osady
+    // 1. Brak szybu -> wkop się pionowo na głęboką 1. warstwę (depth = 6: kamień + rudy żelaza)
     if (mainShaftX === null) {
       let shaftX = 21;
       for (let cand = 20; cand <= 26; cand++) {
@@ -153,75 +132,92 @@
         }
       }
       const sy = world.surfaceY[shaftX];
-      for (let d = 0; d < 5; d++) addAuto(shaftX, sy + d);
+      for (let d = 0; d <= 6; d++) addAuto(shaftX, sy + d);
       return added;
     }
 
-    // 2. Jeśli główny szyb jest płytki (< 13 pól głębokości), pogłęb go w jednej czystej linii
-    const shaftDepth = deepestShaftY - world.surfaceY[mainShaftX];
-    if (shaftDepth < 13 && isSafeTileToAutoDig(world, mainShaftX, deepestShaftY + 1)) {
+    const baseSurfY = world.surfaceY[mainShaftX];
+    const shaftDepth = deepestShaftY - baseSurfY;
+
+    // Zejdź najpierw do głębokości 6 kratek zanim zaczniesz robić korytarze na boki
+    if (shaftDepth < 6) {
+      for (let d = 1; d <= 6 - shaftDepth; d++) addAuto(mainShaftX, deepestShaftY + d);
+      if (added > 0) return added;
+    }
+
+    // Jeśli najgłębsza warstwa ma już co najmniej 8 wykopanych kratek w bok, otwórz szybem kolejną warstwę 2 kratki niżej!
+    let deepestLayerWidth = 0;
+    const deepestLayerY = baseSurfY + Math.floor(shaftDepth / 2) * 2;
+    if (deepestLayerY >= baseSurfY + 6 && deepestLayerY <= deepestShaftY) {
+      for (let x = 14; x <= world.spawnX - 10; x++) {
+        if (world.getTile(x, deepestLayerY) === sil.TILES.AIR) deepestLayerWidth++;
+      }
+    }
+    if (deepestLayerWidth >= 9 && deepestShaftY + 2 < world.height - 3) {
       addAuto(mainShaftX, deepestShaftY + 1);
       addAuto(mainShaftX, deepestShaftY + 2);
       if (added > 0) return added;
     }
 
-    // 3. Szukaj najlepszego osiągalnego kafelka (żyły złota/żelaza albo uporządkowane chodniki co 4 pola głębokości)
+    // 2. Kop korytarze w bok na warstwach parzystych (depth = 6, 8, 10, 12, 14...)
+    //    Między warstwami ZAWSZE zostaje dokładnie 1 kratka pełnej podłogi (depth = 7, 9, 11, 13...)!
     let bestTarget = null;
     let bestScore = -1e9;
-    const minX = Math.max(14, mainShaftX - 16);
-    const maxX = Math.min(world.spawnX - 12, mainShaftX + 22);
+    const minX = 14;
+    const maxX = world.spawnX - 10;
 
-    for (let y = 12; y < world.height - 3; y++) {
+    for (let y = baseSurfY + 6; y < world.height - 3; y += 2) {
+      if (y > deepestShaftY) break;
       for (let x = minX; x <= maxX; x++) {
-        const depth = y - world.surfaceY[x];
-        if (depth < 4) continue;
+        if (y < world.surfaceY[x] + 5) continue;
         if (world.digOrders.has(`${x},${y}`)) continue;
         if (!isSafeTileToAutoDig(world, x, y)) continue;
+
+        const leftOpen = world.getTile(x - 1, y) === sil.TILES.AIR;
+        const rightOpen = world.getTile(x + 1, y) === sil.TILES.AIR;
+        if (!leftOpen && !rightOpen) continue;
 
         const stands = getAdjacentStandableCandidates(world, x, y, 'ally');
         if (stands.length === 0) continue;
 
         const tid = world.getTile(x, y);
         let score = 0;
-        if (tid === sil.TILES.ORE_GOLD) score += 160;
-        else if (tid === sil.TILES.ORE_IRON) score += 105;
-        else if (tid === sil.TILES.STONE) score += 18;
-        else score += 6;
+        if (tid === sil.TILES.ORE_GOLD) score += 200;
+        else if (tid === sil.TILES.ORE_IRON) score += 130;
+        else if (tid === sil.TILES.STONE) score += 32;
+        else score += 14;
 
-        // Uporządkowane poziome chodniki na głębokościach 5, 9, 13, 17 (czyste galerie kopalniane!)
-        if (depth % 4 === 1) score += 28;
-        // Preferuj rozszerzanie poziome (obok pustego korytarza na tym samym poziomie)
-        if (world.getTile(x - 1, y) === sil.TILES.AIR || world.getTile(x + 1, y) === sil.TILES.AIR) score += 14;
-        // Pogłębianie samego głównego szybu, jeśli poniżej jest jeszcze ruda
-        if (x === mainShaftX && y === deepestShaftY + 1 && depth < 18) score += 40;
+        // Podgląd 1-2 pól naprzód w stronę rudy (ciągnie górników w stronę złóż!)
+        const dir = x >= mainShaftX ? 1 : -1;
+        const next1 = world.getTile(x + dir, y);
+        const next2 = world.getTile(x + dir * 2, y);
+        if (next1 === sil.TILES.ORE_GOLD || next2 === sil.TILES.ORE_GOLD) score += 65;
+        else if (next1 === sil.TILES.ORE_IRON || next2 === sil.TILES.ORE_IRON) score += 40;
 
-        score -= Math.abs(x - mainShaftX) * 0.7;
+        // Lekka premia za głębsze warstwy (bogatsze w złoto) i bliskość szybu
+        score += (y - baseSurfY) * 1.4 - Math.abs(x - mainShaftX) * 0.45;
+
         if (score > bestScore) {
           bestScore = score;
-          bestTarget = { x, y };
+          bestTarget = { x, y, dir };
         }
       }
     }
 
     if (bestTarget) {
       addAuto(bestTarget.x, bestTarget.y);
-      // Jeśli drążymy poziomy chodnik i sąsiednie pole to ruda, dołóż je od razu
-      const nextX = bestTarget.x >= mainShaftX ? bestTarget.x + 1 : bestTarget.x - 1;
-      const nt = world.getTile(nextX, bestTarget.y);
-      if (nt === sil.TILES.ORE_GOLD || nt === sil.TILES.ORE_IRON) {
-        addAuto(nextX, bestTarget.y);
-      }
+      addAuto(bestTarget.x + bestTarget.dir, bestTarget.y);
+      return added;
+    }
+
+    // 3. Gdy na obecnych warstwach skończyły się kafelki -> pogłęb szyb o 2 kratki po nową warstwę
+    if (deepestShaftY + 2 < world.height - 3) {
+      addAuto(mainShaftX, deepestShaftY + 1);
+      addAuto(mainShaftX, deepestShaftY + 2);
     }
     return added;
   }
 
-  /**
-   * BEZBŁĘDNY WYBÓR ZLECENIA KOPANIA Z REALNYM TESTEM ŚCIEŻKI A*:
-   * - Zawsze weryfikuje, czy istnieje pełna ścieżka (allowPartial: false),
-   *   więc górnik NIGDY nie stoi na drabinie patrząc w nieosiągalny blok.
-   * - Ręczne zlecenia gracza mają absolutny priorytet nad automatycznymi.
-   * - Rozdziela zlecenia między górników (assignedUnitId), by nie tłoczyli się w jednym miejscu.
-   */
   function findReachableDigOrder(session, u) {
     const sil = S();
     const world = session.world;
@@ -243,30 +239,29 @@
 
       const d = Math.hypot(ord.x - u.x, ord.y - u.y);
       const takenByOther = Boolean(ord.assignedUnitId && ord.assignedUnitId !== u.id);
-      // Sortowanie: najpierw ręczne vs auto, potem od góry do dołu (by kopać szyb po kolei), potem najbliższe
-      const priority = (ord.auto ? 200 : 0) + (takenByOther ? 35 : 0) + d + Math.max(0, ord.y - u.y) * 0.65;
+      const priority = (ord.auto ? 240 : 0) + (takenByOther ? 35 : 0) + d + Math.max(0, ord.y - u.y) * 0.45;
       candidates.push({ key, ord, stands, priority });
     });
 
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => a.priority - b.priority);
 
-    // Sprawdź pełną osiągalność A* dla maksymalnie 10 najlepszych kandydatów (szybkie i 100% pewne!)
     const limit = Math.min(10, candidates.length);
     for (let i = 0; i < limit; i++) {
       const cand = candidates[i];
-      // Posortuj sąsiednie pola stania od najbliższego górnikowi
       cand.stands.sort((a, b) => (Math.hypot(a.x - u.x, a.y - u.y) + a.pref) - (Math.hypot(b.x - u.x, b.y - u.y) + b.pref));
 
       for (let s = 0; s < cand.stands.length; s++) {
         const st = cand.stands[s];
-        if (Math.hypot(u.x - st.x, u.y - st.y) <= 1.25) {
+        // Tylko gdy górnik stoi dokładnie na docelowym kafelku stania (<= 0.35), ścieżka jest pusta.
+        // Dzięki temu stojąc nad drabiną ZAWSZE dostaje krok w dół na drabinę!
+        if (Math.hypot(u.x - st.x, u.y - st.y) <= 0.35) {
           return { key: cand.key, ord: cand.ord, stand: st, path: [] };
         }
         const path = sil.findPlatformPath(world, u.x, u.y, st.x, st.y, {
           faction: 'ally',
           allowPartial: false,
-          maxNodes: 650
+          maxNodes: 720
         });
         if (path && path.length > 0) {
           return { key: cand.key, ord: cand.ord, stand: st, path };
@@ -277,8 +272,27 @@
     return null;
   }
 
+  // Failsafe dla ręcznych wykopów: jeśli górnicy nie mogą dotrzeć do bloku przez 26s, blok sam się niszczy!
+  function tickManualDigFailsafe(session, callbacks) {
+    const sil = S();
+    const world = session.world;
+    const now = session.economy.progress.playTimeSec;
+
+    world.digOrders.forEach((ord) => {
+      if (ord.auto) return;
+      if (ord.createdAt === undefined) ord.createdAt = now;
+      if (ord.progress > 0) {
+        ord.createdAt = now;
+        return;
+      }
+      if (now - ord.createdAt >= 26) {
+        sil.finishDigOrder(session, ord, null, callbacks);
+      }
+    });
+  }
+
   // =========================================================================
-  // 3. INTELIGENTNE WYZNACZANIE STANOWISK NA MURACH / MOSTACH I LINII WZROKU
+  // 3. STANOWISKA NA MURACH / MOSTACH I LINIA WZROKU (LOS)
   // =========================================================================
   function isValidHighSpot(session, unit, sx, sy) {
     const sil = S();
@@ -291,33 +305,26 @@
     if (below.defId !== 'wall_stone' && below.defId !== 'wall_wood' && below.defId !== 'tower_archer' && below.defId !== 'gate_wood' && below.defId !== 'bridge_wood') {
       return false;
     }
-    const occupied = session.units.some((o) => o !== unit && o.hp > 0 && Math.abs(o.x - sx) < 0.7 && Math.abs(o.y - sy) < 0.7);
-    return !occupied;
+    return !session.units.some((o) => o !== unit && o.hp > 0 && Math.abs(o.x - sx) < 0.7 && Math.abs(o.y - sy) < 0.7);
   }
 
   function findBestHighSpotForRanged(session, unit, targetEnemy = null) {
     const sil = S();
     const world = session.world;
 
-    // Histereza: jeśli obecne zarezerwowane stanowisko nadal jest ważne i (w walce) daje LOS, NIE zmieniaj go!
     if (unit.reservedSpot) {
       const rs = unit.reservedSpot;
       if (isValidHighSpot(session, unit, rs.x, rs.y)) {
-        if (!targetEnemy || sil.hasLineOfSight(world, rs.x, rs.y, targetEnemy.x, targetEnemy.y)) {
-          return rs;
-        }
+        if (!targetEnemy || sil.hasLineOfSight(world, rs.x, rs.y, targetEnemy.x, targetEnemy.y)) return rs;
       }
     }
 
     let best = null;
     let bestScore = -1e9;
-
     world.structures.forEach((st) => {
       const def = sil.BLOCK_MAP.get(st.defId);
       if (!def || !def.standOnTop) return;
-      if (st.defId !== 'wall_stone' && st.defId !== 'wall_wood' && st.defId !== 'tower_archer' && st.defId !== 'gate_wood' && st.defId !== 'bridge_wood') {
-        return;
-      }
+      if (st.defId !== 'wall_stone' && st.defId !== 'wall_wood' && st.defId !== 'tower_archer' && st.defId !== 'gate_wood' && st.defId !== 'bridge_wood') return;
 
       for (let dx = 0; dx < st.w; dx++) {
         const topX = st.x + dx;
@@ -330,20 +337,10 @@
 
         if (targetEnemy) {
           const d = Math.hypot(targetEnemy.x - topX, targetEnemy.y - topY);
-          if (sil.hasLineOfSight(world, topX, topY, targetEnemy.x, targetEnemy.y)) {
-            score += 45 - d * 0.4;
-          } else {
-            score -= 30;
-          }
+          score += sil.hasLineOfSight(world, topX, topY, targetEnemy.x, targetEnemy.y) ? (45 - d * 0.4) : -30;
         }
-
-        // Premia za bliskość (mniejsze bezsensowne bieganie)
         score -= Math.hypot(topX - unit.x, topY - unit.y) * 0.45;
-
-        if (score > bestScore) {
-          bestScore = score;
-          best = { x: topX, y: topY };
-        }
+        if (score > bestScore) { bestScore = score; best = { x: topX, y: topY }; }
       }
     });
 
@@ -351,7 +348,6 @@
     return best;
   }
 
-  // Gdy strzelec ma wroga w pobliżu, ale bez czystej Linii Wzroku -> szuka pobliskiego punktu, z którego go widać!
   function findVantagePointWithLOS(world, unit, target, effRange) {
     const sil = S();
     const ux = Math.round(unit.x);
@@ -370,17 +366,14 @@
 
         const moveDist = Math.hypot(cx - ux, cy - uy);
         const sc = -moveDist * 2.2 - cy * 0.6 + (distToEnemy > 4 ? 6 : 0);
-        if (sc > bestScore) {
-          bestScore = sc;
-          best = { x: cx, y: cy };
-        }
+        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
       }
     }
     return best;
   }
 
   // =========================================================================
-  // 4. LISTA ZADAŃ AI (TASK QUEUE) WIDOCZNA W INSPEKTORZE
+  // 4. LISTA ZADAŃ AI (TASK QUEUE)
   // =========================================================================
   function buildUnitTaskQueue(session, u) {
     const sil = S();
@@ -398,21 +391,20 @@
       return tasks;
     }
     if (u.orderMode === 'hold') {
-      tasks.push({ label: 'Walka z miejsca (z poszanowaniem linii wzroku)', status: 'queued' });
+      tasks.push({ label: 'Walka z miejsca (Linia Wzroku)', status: 'queued' });
       return tasks;
     }
     if (u.orderMode === 'retreat') {
-      tasks.push({ label: 'Regeneracja zdrowia przy Warowni Króla', status: 'queued' });
+      tasks.push({ label: 'Regeneracja przy Warowni Króla', status: 'queued' });
       return tasks;
     }
 
     if (u.role === 'miner') {
       let manualDigs = 0;
-      let autoDigs = 0;
-      session.world.digOrders.forEach((o) => { if (o.auto) autoDigs++; else manualDigs++; });
-      if (manualDigs > 0) tasks.push({ label: `Priorytet: zlecenia kopania gracza (${manualDigs})`, status: 'queued' });
-      tasks.push({ label: 'Stawianie drabin i pochodni w ciemnych tunelach', status: 'queued' });
-      tasks.push({ label: autoDigs > 0 ? `Autonomiczne wydobycie rud (${autoDigs})` : 'Planowanie czystych korytarzy do rud złota/żelaza', status: 'queued' });
+      session.world.digOrders.forEach((o) => { if (!o.auto) manualDigs++; });
+      if (manualDigs > 0) tasks.push({ label: `Priorytet: ręczne wykopy gracza (${manualDigs})`, status: 'queued' });
+      tasks.push({ label: 'Głębokie tunele warstwowe (1 kratka podłogi)', status: 'queued' });
+      tasks.push({ label: 'Auto-drabiny w szybie i pochodnie w ciemności', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski kilofem', status: 'standby' });
     } else if (u.role === 'worker') {
       let dmgCount = 0;
@@ -420,33 +412,31 @@
         const b = sil.BLOCK_MAP.get(st.defId);
         if (st.hp < st.maxHp && b && !b.autoOnly && !b.isEnemyStruct) dmgCount++;
       });
-      tasks.push({ label: dmgCount > 0 ? `Naprawa uszkodzonych fortyfikacji (${dmgCount})` : 'Gotowość do naprawy murów po fali', status: 'queued' });
-      tasks.push({ label: 'Pomoc przy ręcznych wykopach i wyrąb drewna', status: 'queued' });
+      tasks.push({ label: dmgCount > 0 ? `Naprawa uszkodzonych murów (${dmgCount})` : 'Gotowość do naprawy murów', status: 'queued' });
+      tasks.push({ label: 'Pomoc przy ręcznych wykopach i tartakach', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski młotem', status: 'standby' });
     } else if (u.role === 'farmer') {
-      tasks.push({ label: 'Zbiory zboża na farmach (+2x produkcja)', status: 'queued' });
-      tasks.push({ label: 'Zaopatrywanie spichlerza osady', status: 'queued' });
+      tasks.push({ label: 'Zbiory zboża na farmach (+2x żywność)', status: 'queued' });
       tasks.push({ label: 'Ostateczność: obrona wioski sierpem', status: 'standby' });
     } else if (u.role === 'engineer') {
-      tasks.push({ label: isWave ? 'Rzucanie granatów prochowych (+60% w pojazdy)' : 'Szybka naprawa murów i mostów (2.2x)', status: 'queued' });
-      tasks.push({ label: 'Niszczenie wrogich mostów przy okazji z bliska', status: 'queued' });
-      tasks.push({ label: 'Taktyczny odwrót po leczenie poniżej 28% HP', status: 'standby' });
+      tasks.push({ label: isWave ? 'Granaty prochowe (+60% w maszyny)' : 'Szybka naprawa murów i mostów (2.2x)', status: 'queued' });
+      tasks.push({ label: 'Taktyczny odwrót <28% HP', status: 'standby' });
     } else if (def.range > 3) {
       tasks.push({ label: 'Zajmowanie murów i mostów (+25% zasięgu)', status: 'queued' });
-      tasks.push({ label: isWave ? 'Ostrzał widocznych celów (Linia Wzroku)' : 'Spokojna warta strzelecka', status: 'queued' });
-      tasks.push({ label: 'Zmiana pozycji przy zasłoniętym widoku / odwrót <28% HP', status: 'standby' });
+      tasks.push({ label: isWave ? 'Ostrzał widocznych celów (LOS)' : 'Spokojna warta strzelecka', status: 'queued' });
+      tasks.push({ label: 'Odwrót po leczenie <28% HP', status: 'standby' });
     } else {
-      tasks.push({ label: isWave ? 'Przechwytywanie wrogów i maszyn oblężniczych' : 'Spokojna warta przy zewnętrznej bramie', status: 'queued' });
-      if (u.role === 'paladin') tasks.push({ label: 'Aura leczenia dla pobliskich obrońców', status: 'queued' });
-      if (u.role === 'pikeman') tasks.push({ label: 'Priorytet: Wilczy Jeźdźcy i Tarany (+80%)', status: 'queued' });
-      tasks.push({ label: 'Odwrót pod Koszary <28% HP (powrót >68% HP)', status: 'standby' });
+      tasks.push({ label: isWave ? 'Przechwytywanie wrogów i maszyn' : 'Warta przy bramie', status: 'queued' });
+      if (u.role === 'paladin') tasks.push({ label: 'Aura leczenia dla sojuszników', status: 'queued' });
+      if (u.role === 'pikeman') tasks.push({ label: 'Bonus +80% w kawalerię i pojazdy', status: 'queued' });
+      tasks.push({ label: 'Odwrót <28% HP (powrót >68% HP)', status: 'standby' });
     }
 
     return tasks;
   }
 
   // =========================================================================
-  // 5. POMOCNICY WALKI: OBRAŻENIA, POCISKI, WROGIE MOSTY I DESANT Z WIEŻY
+  // 5. POMOCNICY WALKI
   // =========================================================================
   function damageUnit(session, unit, rawDmg, callbacks, opts = {}) {
     const sil = S();
@@ -465,12 +455,7 @@
     towerEnemy.troopsInside = 0;
     for (let k = 0; k < count; k++) {
       const kind = k === 0 ? 'shieldbearer' : 'raider';
-      const spawned = spawnEnemyFromKind(
-        session, kind, towerEnemy.scaleHp, towerEnemy.scaleDmg,
-        towerEnemy.x + (k - 1) * 0.8,
-        Math.max(2, towerEnemy.y - 1),
-        'free'
-      );
+      const spawned = spawnEnemyFromKind(session, kind, towerEnemy.scaleHp, towerEnemy.scaleDmg, towerEnemy.x + (k - 1) * 0.8, Math.max(2, towerEnemy.y - 1), 'free');
       sil.enforceEntitySurface(spawned, session.world, 'enemy');
       session.defense.enemies.push(spawned);
     }
@@ -496,7 +481,6 @@
       session.economy.progress.totalCrownsEarned += enemy.reward;
       if (isArrow) session.defense.waveRangedKills += 1;
       else session.defense.waveMeleeKills += 1;
-
       if (killerUnit) killerUnit.kills = (killerUnit.kills || 0) + 1;
 
       const eDef = sil.ENEMY_MAP.get(enemy.kind);
@@ -524,7 +508,6 @@
     const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
     const isCannon = u.role === 'cannoneer';
     const isGrenade = u.role === 'engineer';
-
     u.atkCooldown = isCannon ? 2.15 : (isGrenade ? 1.85 : (u.role === 'merc_crossbow' ? 0.80 : (u.role === 'crossbowman' ? 1.15 : 1.00)));
 
     const dx = target.x - u.x;
@@ -540,12 +523,8 @@
         vx: (target.x + 0.5 - ox) / flightT,
         vy: (target.y + 0.2 - oy - 0.5 * 9.5 * flightT * flightT) / flightT,
         dmg: Math.round(uStats.dmg * aura.atkMult * (elevated ? 1.15 : 1.0)),
-        color: '#fb923c',
-        kind: 'grenade',
-        armorPierce: true,
-        splashRadius: def.splashRadius || 2.3,
-        ownerUnit: u,
-        life: flightT + 0.35
+        color: '#fb923c', kind: 'grenade', armorPierce: true,
+        splashRadius: def.splashRadius || 2.3, ownerUnit: u, life: flightT + 0.35
       });
       if (callbacks.onShoot) callbacks.onShoot(false);
       return;
@@ -553,22 +532,17 @@
 
     const spd = isCannon ? 18 : 23;
     session.defense.projectiles.push({
-      x: u.x + 0.5,
-      y: u.y + 0.1,
-      vx: (dx / dist) * spd,
-      vy: (dy / dist) * spd - (isCannon ? 2.2 : 1.25),
+      x: u.x + 0.5, y: u.y + 0.1,
+      vx: (dx / dist) * spd, vy: (dy / dist) * spd - (isCannon ? 2.2 : 1.25),
       dmg: Math.round(uStats.dmg * aura.atkMult * (elevated ? 1.2 : 1.0)),
       color: isCannon ? '#fb923c' : (def.armorPierce ? '#c084fc' : '#fde047'),
       kind: isCannon ? 'cannonball' : 'arrow',
       armorPierce: Boolean(def.armorPierce || isCannon),
-      splashRadius: def.splashRadius || 0,
-      ownerUnit: u,
-      life: 2.5
+      splashRadius: def.splashRadius || 0, ownerUnit: u, life: 2.5
     });
     if (callbacks.onShoot) callbacks.onShoot(isCannon);
   }
 
-  // Okazjonalne niszczenie wrogiego mostu TYLKO gdy żołnierz jest bardzo blisko (<= 2.2 pola) i nie ma wroga obok!
   function findVeryCloseEnemyBridge(world, u) {
     let best = null;
     let bestD = 2.25;
@@ -584,45 +558,32 @@
     const sil = S();
     const gx = Math.round(ex);
     const gy = Math.round(ey);
-    const checks = [
-      [Math.floor(ex - 0.6), gy],
-      [Math.floor(ex - 0.6), gy - 1],
-      [gx - 1, gy],
-      [gx - 1, gy - 1]
-    ];
+    const checks = [[Math.floor(ex - 0.6), gy], [Math.floor(ex - 0.6), gy - 1], [gx - 1, gy], [gx - 1, gy - 1]];
     for (let i = 0; i < checks.length; i++) {
       const st = sil.getStructureAt(world, checks[i][0], checks[i][1]);
       if (!st) continue;
       const def = sil.BLOCK_MAP.get(st.defId);
-      if (def && !def.isEnemyStruct && def.solidForEnemy && !(def.isGate && st.isOpen)) {
-        return { st, def };
-      }
+      if (def && !def.isEnemyStruct && def.solidForEnemy && !(def.isGate && st.isOpen)) return { st, def };
     }
     return null;
   }
 
   // =========================================================================
-  // 6. GŁÓWNE AI JEDNOSTEK GRACZA (Z HISTEREZĄ, LOS, GRAWITACJĄ I GÓRNIKAMI)
+  // 6. GŁÓWNE AI JEDNOSTEK GRACZA
   // =========================================================================
   function selectBestMeleeTarget(session, u, uDef) {
     const enemies = session.defense.enemies;
     let locked = null;
     let lockedDist = Infinity;
-
     if (u.targetEnemyId) {
       for (let j = 0; j < enemies.length; j++) {
         const e = enemies[j];
-        if (e && e.hp > 0 && e.id === u.targetEnemyId) {
-          locked = e;
-          lockedDist = Math.hypot(e.x - u.x, e.y - u.y);
-          break;
-        }
+        if (e && e.hp > 0 && e.id === u.targetEnemyId) { locked = e; lockedDist = Math.hypot(e.x - u.x, e.y - u.y); break; }
       }
     }
 
     let best = locked;
-    let bestScore = locked ? (-lockedDist + 3.2) : -1e9; // histereza przywiązania do obecnego celu!
-
+    let bestScore = locked ? (-lockedDist + 3.2) : -1e9;
     for (let j = 0; j < enemies.length; j++) {
       const e = enemies[j];
       if (!e || e.hp <= 0) continue;
@@ -631,12 +592,8 @@
       if (uDef.antiHeavyMult && (e.isVehicle || e.isCavalry)) sc += 5.5;
       if (e.isBridgeBuilder && d < 12) sc += 4.5;
       if (e.kind === 'catapult' && d < 14) sc += 3.5;
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = e;
-      }
+      if (sc > bestScore) { bestScore = sc; best = e; }
     }
-
     u.targetEnemyId = best ? best.id : null;
     return best;
   }
@@ -646,7 +603,6 @@
     const world = session.world;
     const enemies = session.defense.enemies;
     const isArcLob = u.role === 'engineer';
-
     let bestVisible = null;
     let bestScore = -1e9;
     let nearestBlocked = null;
@@ -658,10 +614,7 @@
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       if (d > effRange + 4) continue;
 
-      const losOk = sil.hasLineOfSight(world, u.x, u.y, e.x, e.y, {
-        startYOffset: isArcLob ? -0.35 : 0.28
-      });
-
+      const losOk = sil.hasLineOfSight(world, u.x, u.y, e.x, e.y, { startYOffset: isArcLob ? -0.35 : 0.28 });
       if (d <= effRange && losOk) {
         let sc = -d;
         if (e.isHealer) sc += 14;
@@ -669,16 +622,12 @@
         if (e.kind === 'sapper' || e.kind === 'pyromancer') sc += 9;
         if ((u.role === 'cannoneer' || u.role === 'engineer') && e.isVehicle) sc += 12;
         if ((u.role === 'crossbowman' || u.role === 'merc_crossbow') && (e.armor >= 6 || e.kind === 'heavy_crossbow')) sc += 8;
-        if (sc > bestScore) {
-          bestScore = sc;
-          bestVisible = e;
-        }
+        if (sc > bestScore) { bestScore = sc; bestVisible = e; }
       } else if (d < nearestBlockedDist) {
         nearestBlockedDist = d;
         nearestBlocked = e;
       }
     }
-
     return { bestVisible, nearestBlocked };
   }
 
@@ -689,6 +638,8 @@
     const isWave = def.phase === 'active';
     const aura = sil.getAuraMultiplier(session);
     const now = session.economy.progress.playTimeSec;
+
+    if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, callbacks);
 
     let aliveSoldiers = 0;
     for (let i = 0; i < session.units.length; i++) {
@@ -720,7 +671,6 @@
         }
       }
 
-      // 1. FIZYKA GRAWITACJI (ZAWSZE PIERWSZA — ZERO LEWITOWANIA!)
       if (sil.stepEntityGravity(u, world, dt, 'ally')) {
         u.stateLabel = 'Spada na podłoże';
         continue;
@@ -733,7 +683,6 @@
       u.stateLockTimer = Math.max(0, (u.stateLockTimer || 0) - dt);
       u.idleWaitTimer = Math.max(0, (u.idleWaitTimer || 0) - dt);
 
-      // Aura leczenia Paladyna
       if (uDef.auraHeal) {
         u.healPulseCd = Math.max(0, (u.healPulseCd || 0) - dt);
         if (u.healPulseCd <= 0) {
@@ -750,7 +699,6 @@
         }
       }
 
-      // Regeneracja przy Warowni lub Koszarach
       const nearKeep = Math.abs(u.x - world.kingX) < 6;
       let nearBarracks = false;
       world.structures.forEach((st) => {
@@ -766,7 +714,6 @@
       const effRange = isRanged ? uStats.range * (elevated ? 1.25 : 1.0) : (uStats.range + 0.45);
       const isCombat = uDef.group === 'army' || uDef.group === 'merc';
 
-      // Najbliższy wróg ogólny
       let nearestEnemy = null;
       let nearestDist = Infinity;
       for (let j = 0; j < def.enemies.length; j++) {
@@ -776,7 +723,7 @@
         if (d < nearestDist) { nearestDist = d; nearestEnemy = e; }
       }
 
-      // --- A. ROZKAZY RĘCZNE GRACZA ---
+      // --- A. ROZKAZY RĘCZNE ---
       if (u.orderMode === 'move' || u.orderMode === 'retreat') {
         const tgt = u.orderTarget;
         if (tgt && Math.hypot(u.x - tgt.x, u.y - tgt.y) > 0.9) {
@@ -815,7 +762,6 @@
           continue;
         }
 
-        // Okazjonalne zniszczenie wrogiego mostu, jeśli gracz posłał jednostkę tuż obok niego!
         if (isCombat && (!nearestEnemy || nearestDist > 4.5)) {
           const nearBridge = findVeryCloseEnemyBridge(world, u);
           if (nearBridge) {
@@ -823,8 +769,7 @@
             u.stateLabel = 'Rozbija wrogi most';
             if (u.atkCooldown <= 0) {
               u.atkCooldown = 0.9;
-              const mult = u.role === 'engineer' ? 1.8 : 1.0;
-              nearBridge.hp -= Math.round(uStats.dmg * mult);
+              nearBridge.hp -= Math.round(uStats.dmg * (u.role === 'engineer' ? 1.8 : 1.0));
               if (callbacks.onStructHit) callbacks.onStructHit(nearBridge, uStats.dmg, false);
               if (nearBridge.hp <= 0) {
                 sil.unregisterStructure(world, nearBridge.uid);
@@ -836,7 +781,7 @@
         continue;
       }
 
-      // --- B. CYWILE PODCZAS FALI: OBRONA OSTATECZNA LUB SPOKOJNE SCHRONIENIE ---
+      // --- B. CYWILE PODCZAS FALI ---
       if (!isCombat && isWave) {
         if (u.assignedDigKey) {
           const o = world.digOrders.get(u.assignedDigKey);
@@ -844,14 +789,7 @@
           u.assignedDigKey = null;
         }
 
-        const lastStand = Boolean(
-          nearestEnemy && (
-            aliveSoldiers === 0 ||
-            nearestDist <= 3.6 ||
-            nearestEnemy.x <= world.kingX + 14
-          )
-        );
-
+        const lastStand = Boolean(nearestEnemy && (aliveSoldiers === 0 || nearestDist <= 3.6 || nearestEnemy.x <= world.kingX + 14));
         if (lastStand && nearestEnemy) {
           if (nearestDist <= uStats.range + 0.45) {
             u.vx = 0;
@@ -885,9 +823,8 @@
         continue;
       }
 
-      // --- C. AUTO AI WOJSKA (Z HISTEREZĄ LECZENIA 28% -> 68% I LINIĄ WZROKU!) ---
+      // --- C. AUTO AI WOJSKA ---
       if (isCombat) {
-        // Histereza wycofania po leczenie (bez migania w tę i we w tę!)
         if (u.contractSec <= 0) {
           if (!u.retreatingForHeal && u.hp < u.maxHp * 0.28 && (!nearestEnemy || nearestEnemy.x > world.kingX + 10)) {
             u.retreatingForHeal = true;
@@ -899,14 +836,10 @@
         if (u.retreatingForHeal) {
           let healX = world.kingX + 4;
           let healY = world.surfaceY[healX] - 1;
-          world.structures.forEach((st) => {
-            if (st.defId === 'barracks') { healX = st.x + 1; healY = st.y; }
-          });
+          world.structures.forEach((st) => { if (st.defId === 'barracks') { healX = st.x + 1; healY = st.y; } });
           if (Math.hypot(u.x - healX, u.y - healY) > 1.8) {
             u.stateLabel = 'Odwrót po leczenie';
-            if (u.repathTimer <= 0 || u.path.length === 0) {
-              sil.setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 1.0 });
-            }
+            if (u.repathTimer <= 0 || u.path.length === 0) sil.setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 1.0 });
             sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.15, 'ally');
           } else {
             u.stateLabel = 'Leczy rany';
@@ -915,7 +848,6 @@
           continue;
         }
 
-        // Inżynier Oblężniczy w czasie pokoju błyskawicznie naprawia mury, bramy i mosty (2.2x)!
         if (u.role === 'engineer' && !isWave) {
           let damaged = null;
           let dDist = Infinity;
@@ -943,9 +875,7 @@
 
         if (isRanged) {
           const { bestVisible, nearestBlocked } = selectBestVisibleRangedTarget(session, u, effRange);
-
           if (bestVisible) {
-            // Taktyczny odskok tylko jeśli wróg podszedł bardzo blisko na ziemi (nie na murze!)
             if (!elevated && nearestEnemy && nearestDist < 2.8 && nearestEnemy.x > u.x && u.stateLockTimer <= 0) {
               u.stateLabel = 'Utrzymuje dystans';
               u.stateLockTimer = 1.1;
@@ -957,11 +887,8 @@
               u.facing = bestVisible.x >= u.x ? 1 : -1;
               u.stateLabel = elevated ? 'Ostrzał z wysokości' : 'Ostrzał celu';
             }
-            if (u.atkCooldown <= 0) {
-              fireAllyProjectile(session, u, uStats, bestVisible, aura, elevated, callbacks);
-            }
+            if (u.atkCooldown <= 0) fireAllyProjectile(session, u, uStats, bestVisible, aura, elevated, callbacks);
           } else if (nearestBlocked) {
-            // Wróg jest w pobliżu, ale ŚCIANA / PODŁOGA ZASŁANIA WIDOK -> szukamy pozycji z czystym LOS!
             u.stateLabel = 'Szuka czystej linii strzału';
             if (u.repathTimer <= 0 || u.path.length === 0) {
               const vantage = findVantagePointWithLOS(world, u, nearestBlocked, effRange);
@@ -979,7 +906,6 @@
             }
             sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
           } else {
-            // Brak wroga w zasięgu -> zajmij stabilne stanowisko na murze / wieży / moście (z histerezą!)
             const highSpot = findBestHighSpotForRanged(session, u, nearestEnemy);
             if (highSpot && Math.hypot(u.x - highSpot.x, u.y - highSpot.y) > 0.75) {
               u.stateLabel = 'Wchodzi na mury';
@@ -995,7 +921,6 @@
               }
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             } else {
-              // Okazjonalnie: jeśli stoi bardzo blisko wrogiego mostu, rozbija go
               const nearBridge = findVeryCloseEnemyBridge(world, u);
               if (nearBridge) {
                 u.vx = 0;
@@ -1018,7 +943,6 @@
             }
           }
         } else {
-          // Walka wręcz (Rycerz, Pikinier, Paladyn, Berserker)
           const meleeTarget = selectBestMeleeTarget(session, u, uDef);
           if (meleeTarget) {
             const d = Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y);
@@ -1039,7 +963,6 @@
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
             }
           } else {
-            // Okazjonalnie: jeśli żołnierz stoi bardzo blisko wrogiego mostu, niszczy go przy okazji
             const nearBridge = findVeryCloseEnemyBridge(world, u);
             if (nearBridge) {
               u.vx = 0;
@@ -1057,7 +980,6 @@
               continue;
             }
 
-            // Spokojna warta przy najbardziej wysuniętej bramie / murze (bez krążenia w kółko!)
             const frontX = findFrontmostPlayerWallX(world);
             const guardX = sil.clamp(frontX - 2 - (u.id % 4), 14, world.spawnX - 10);
             const guardY = world.surfaceY[guardX] - 1;
@@ -1077,7 +999,7 @@
         continue;
       }
 
-      // --- D. AUTO AI CYWILÓW W CZASIE POKOJU (BEZBŁĘDNY GÓRNIK + NAPRAWA + FARMA) ---
+      // --- D. AUTO AI CYWILÓW (GÓRNIK, ROBOTNIK, ROLNIK) ---
       if ((u.role === 'miner' || u.role === 'worker') && world.digOrders.size > 0) {
         let activeOrder = u.assignedDigKey ? world.digOrders.get(u.assignedDigKey) : null;
         if (activeOrder) {
@@ -1089,7 +1011,6 @@
           }
         }
 
-        // Wybierz lub zweryfikuj osiągalne zlecenie z pełnym testem ścieżki A*
         if (!activeOrder || (u.path.length === 0 && Math.hypot(u.x - activeOrder.x, u.y - activeOrder.y) > 1.65)) {
           const picked = findReachableDigOrder(session, u);
           if (picked) {
@@ -1115,12 +1036,11 @@
         if (activeOrder) {
           const distToTile = Math.hypot(u.x - activeOrder.x, u.y - activeOrder.y);
           if (distToTile <= 1.65) {
-            // Na miejscu — kopie bez zacinania!
             u.vx = 0;
             u.path = [];
             u.digStuckTimer = 0;
             u.facing = activeOrder.x >= u.x ? 1 : -1;
-            u.stateLabel = activeOrder.auto ? 'Kopie rudy (auto)' : 'Kopie wyznaczony tunel';
+            u.stateLabel = activeOrder.auto ? 'Kopie tunele i rudy' : 'Kopie wyznaczony tunel';
             const digSpeed = (u.role === 'miner' ? 1.55 : 0.80) * uStats.workMult * aura.workMult;
             activeOrder.progress += digSpeed * dt;
             if (activeOrder.progress >= 1.0) {
@@ -1134,8 +1054,7 @@
             }
             sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally');
 
-            // Bezpiecznik zatoru: jeśli górnik przez 2.6 s nie przesunął się -> pomiń ten blok na 8 s i weź następny!
-            if (Math.hypot(u.x - (u.lastDigX || u.x), u.y - (u.lastDigY || u.y)) < 0.1) {
+            if (Math.hypot(u.x - (u.lastDigX || u.x), u.y - (u.lastDigY || u.y)) < 0.08) {
               u.digStuckTimer = (u.digStuckTimer || 0) + dt;
               if (u.digStuckTimer >= 2.6) {
                 activeOrder.skipUntil = now + 8.0;
@@ -1154,7 +1073,6 @@
         }
       }
 
-      // Robotnik naprawia uszkodzone mury i mosty
       if (u.role === 'worker') {
         let damaged = null;
         let dDist = Infinity;
@@ -1180,7 +1098,6 @@
         }
       }
 
-      // Rolnik pracuje spokojnie na farmie (zmienia kłos co ~5s, nie biega w kółko!)
       if (u.role === 'farmer') {
         let farm = null;
         world.structures.forEach((st) => { if (!farm && st.defId === 'farm_wheat') farm = st; });
@@ -1200,7 +1117,6 @@
         }
       }
 
-      // Jeśli górnik skończył kopać i jest pod ziemią -> wychodzi czysto drabiną na górę
       if (Math.round(u.y) > world.surfaceY[gx]) {
         u.stateLabel = 'Wychodzi szybem na powierzchnię';
         if (u.repathTimer <= 0 || u.path.length === 0) {
@@ -1210,7 +1126,6 @@
         continue;
       }
 
-      // Spokojny postój w osadzie (z przerwą 7–12 sekund zamiast ciągłego krążenia!)
       if (u.path.length > 0) {
         u.stateLabel = 'Spacer po osadzie';
         sil.moveEntityAlongPath(u, world, dt, uStats.speed * 0.55, 'ally');
@@ -1227,7 +1142,7 @@
   }
 
   // =========================================================================
-  // 7. SYSTEM FAL (AWANGARDA BUDOWNICZYCH -> MASZYNY Z PRZODU -> PIECHOTA)
+  // 7. SYSTEM FAL I ADAPTACYJNE AI WROGÓW
   // =========================================================================
   function updateEnemyAdaptationAfterWave(session) {
     const sil = S();
@@ -1263,7 +1178,7 @@
     const unbridgedRivers = findUnbridgedWaterSpots(session.world).length > 0;
 
     if (nextIsBreather) {
-      mem.lastAdaptationNote = 'Po ciężkim starciu wróg wyśle lżejszy zwiad (fala wytchnienia) — idealny czas na rozbudowę i awanse!';
+      mem.lastAdaptationNote = 'Po ciężkim starciu wróg wyśle lżejszy zwiad (fala wytchnienia) — idealny czas na rozbudowę!';
     } else if (unbridgedRivers && nextWaveNum >= 2) {
       mem.lastAdaptationNote = 'Wywiad: wróg szykuje Budowniczych z eskortą do zmostowania rzeki przed wjazdem maszyn oblężniczych!';
     } else if (mem.rangedThreat >= mem.wallThreat && mem.rangedThreat > 1.8) {
@@ -1271,7 +1186,7 @@
     } else if (mem.wallThreat > 1.8) {
       mem.lastAdaptationNote = 'Twoje mury zatrzymały szturm — wróg wysyła Tarany i Wieże Oblężnicze na samym czele fali!';
     } else if (mem.quickDefeatStreak >= 2) {
-      mem.lastAdaptationNote = 'Rozbiłeś ostatnie fale zbyt łatwo — w kolejnym natarciu wróg rzuci większe i szybsze siły!';
+      mem.lastAdaptationNote = 'Rozbiłeś ostatnie fale zbyt łatwo — w kolejnym natarciu wróg rzuci większe siły!';
     } else {
       mem.lastAdaptationNote = 'Wróg formuje zróżnicowane oddziały osłaniane przez ciężkie maszyny oblężnicze.';
     }
@@ -1306,16 +1221,11 @@
     else if (w >= 6) profileName = 'Żelazna Armia Oblężnicza';
     else if (w >= 3) profileName = 'Natarcie Oblężnicze';
 
-    // 3 wyraźne rzuty formacji:
-    // 1) vanguard: Budowniczowie Wrogów + 2-3 eskortujących piechurów (jeśli jest rzeka do zmostowania)
-    // 2) spearhead: Maszyny oblężnicze (Taran, Wieża Oblężnicza, Katapulta) — JADĄ PIERWSZE W GŁÓWNEJ FALI!
-    // 3) mainForce: Piechota maszerująca W OSŁONIE ZA MASZYNAMI (plus flankujący Wilczy Jeźdźcy)
     const vanguard = [];
     const spearhead = [];
     const mainForce = [];
 
     if (hasUnbridgedRiver && w >= 2 && !isBreather) {
-      // Eskorta (2-3 piechurów przed/obok Budowniczego) + 1-2 Budowniczych Wroga
       vanguard.push({ kind: w >= 2 ? 'shieldbearer' : 'raider', roleTag: 'vanguard' });
       vanguard.push({ kind: 'raider', roleTag: 'vanguard' });
       vanguard.push({ kind: 'enemy_builder', roleTag: 'vanguard' });
@@ -1334,7 +1244,6 @@
         else mainForce.push({ kind: 'raider', roleTag: 'main' });
       }
     } else {
-      // Maszyny oblężnicze NA CZELE głównej fali!
       if (w >= 3 && (antiWall || w % 2 === 1)) spearhead.push({ kind: 'ram', roleTag: 'spearhead' });
       if (w >= 5 && (antiWall || w % 3 === 2)) spearhead.push({ kind: 'siege_tower', roleTag: 'spearhead' });
       if (w >= 4 && (antiRanged || w % 2 === 0)) {
@@ -1343,11 +1252,9 @@
       }
       if (includeBoss) spearhead.push({ kind: 'boss', roleTag: 'spearhead' });
 
-      // Piechota eskortująca ZA maszynami
       for (let i = 0; i < totalInfantry; i++) {
         const r = session.rng.next();
         let kind = 'raider';
-
         if (antiRanged) {
           if (r < 0.26) kind = 'shieldbearer';
           else if (w >= 4 && r < 0.42) kind = 'heavy_crossbow';
@@ -1376,16 +1283,13 @@
         }
         mainForce.push({ kind, roleTag: kind === 'wolf_rider' ? 'flanker' : 'main' });
       }
-      if (w >= 5 && !mainForce.some((x) => x.kind === 'war_shaman')) {
-        mainForce.push({ kind: 'war_shaman', roleTag: 'main' });
-      }
+      if (w >= 5 && !mainForce.some((x) => x.kind === 'war_shaman')) mainForce.push({ kind: 'war_shaman', roleTag: 'main' });
     }
 
     const queue = [].concat(vanguard, spearhead, mainForce);
     const breatherScale = isBreather ? 0.88 : 1.0;
     const scaleHp = (1 + (w - 1) * 0.18) * diff.enemyHpMult * breatherScale;
     const scaleDmg = (1 + (w - 1) * 0.12) * diff.enemyDmgMult * breatherScale;
-
     return { queue, profileName, isBreather, scaleHp, scaleDmg };
   }
 
@@ -1399,39 +1303,15 @@
     const hp = Math.round(def.hp * scaleHp);
 
     return {
-      id,
-      kind: def.id,
-      roleTag,
-      x: sx,
-      y: sy,
-      vx: 0,
-      vy: 0,
-      falling: false,
-      inWater: false,
-      hp,
-      maxHp: hp,
-      dmg: Math.round(def.dmg * scaleDmg),
-      armor: def.armor || 0,
-      arrowResist: def.arrowResist || 0,
-      armorPierce: Boolean(def.armorPierce),
-      speed: def.speed,
-      range: def.range,
-      structMult: def.structMult,
-      reward: def.reward,
-      isVehicle: Boolean(def.isVehicle),
-      isCavalry: Boolean(def.isCavalry),
-      isHealer: Boolean(def.isHealer),
-      isBridgeBuilder: Boolean(def.isBridgeBuilder),
-      troopsInside: def.carriesTroops || 0,
-      buildProgress: 0,
-      atkCooldown: 0,
-      healCooldown: 2.0,
-      fireAnim: 0,
-      scaleHp,
-      scaleDmg,
-      path: [],
-      pathNavVersion: 0,
-      repathTimer: 0
+      id, kind: def.id, roleTag, x: sx, y: sy, vx: 0, vy: 0, falling: false, inWater: false,
+      hp, maxHp: hp, dmg: Math.round(def.dmg * scaleDmg), armor: def.armor || 0,
+      arrowResist: def.arrowResist || 0, armorPierce: Boolean(def.armorPierce),
+      speed: def.speed, range: def.range, structMult: def.structMult, reward: def.reward,
+      isVehicle: Boolean(def.isVehicle), isCavalry: Boolean(def.isCavalry),
+      isHealer: Boolean(def.isHealer), isBridgeBuilder: Boolean(def.isBridgeBuilder),
+      troopsInside: def.carriesTroops || 0, buildProgress: 0,
+      atkCooldown: 0, healCooldown: 2.0, fireAnim: 0, scaleHp, scaleDmg,
+      path: [], pathNavVersion: 0, repathTimer: 0
     };
   }
 
@@ -1452,16 +1332,10 @@
     def.waveMeleeKills = 0;
     def.waveWallStallSec = 0;
 
-    def.spawnQueue = comp.queue.map((item) => ({
-      kind: item.kind,
-      roleTag: item.roleTag,
-      scaleHp: comp.scaleHp,
-      scaleDmg: comp.scaleDmg
-    }));
+    def.spawnQueue = comp.queue.map((item) => ({ kind: item.kind, roleTag: item.roleTag, scaleHp: comp.scaleHp, scaleDmg: comp.scaleDmg }));
     def.spawnTimer = 0;
     session.guide.steps.startedWave = true;
 
-    // Natychmiast wypuść pierwszą grupkę (Awangardę lub szpicę maszyn!), by akcja ruszyła od pierwszej sekundy
     const instantCount = Math.min(3, def.spawnQueue.length);
     for (let i = 0; i < instantCount; i++) {
       const item = def.spawnQueue.shift();
@@ -1477,7 +1351,7 @@
   }
 
   // =========================================================================
-  // 8. GŁÓWNA PĘTLA WALKI, WIEŻ (Z LOS!), POCISKÓW I AI WROGÓW
+  // 8. PĘTLA WALKI, WIEŻ (Z LOS!), POCISKÓW I AI WROGÓW
   // =========================================================================
   function tickEnemiesAndCombat(session, dt, callbacks) {
     const sil = S();
@@ -1493,8 +1367,6 @@
     if (def.phase !== 'active') return;
 
     def.waveElapsedSec += dt;
-
-    // Wylicz bieżącą intensywność bitwy (0..1) dla dynamicznej muzyki
     const hasHeavyThreat = def.enemies.some((e) => e && e.hp > 0 && (e.isVehicle || e.kind === 'boss' || e.kind === 'juggernaut'));
     const rawIntensity = sil.clamp((def.enemies.length / 14) + (hasHeavyThreat ? 0.35 : 0), 0.15, 1.0);
     def.combatIntensity = (def.combatIntensity || 0) + (rawIntensity - (def.combatIntensity || 0)) * Math.min(1, dt * 2.5);
@@ -1504,13 +1376,12 @@
       if (def.spawnTimer <= 0) {
         const next = def.spawnQueue.shift();
         def.enemies.push(spawnEnemyFromKind(session, next.kind, next.scaleHp, next.scaleDmg, null, null, next.roleTag));
-        // Jeśli po awangardzie wchodzi główna fala, daj Budowniczym chwilę przewagi!
         const nextIsMainAfterVanguard = next.roleTag === 'vanguard' && def.spawnQueue.length > 0 && def.spawnQueue[0].roleTag !== 'vanguard';
         def.spawnTimer = nextIsMainAfterVanguard ? 3.2 : (next.kind === 'ram' || next.kind === 'siege_tower' || next.kind === 'catapult' ? 1.5 : 0.72);
       }
     }
 
-    // 1. Wieże łucznicze gracza — Z POSZANOWANIEM LINII WZROKU (LOS)!
+    // 1. Wieże łucznicze (z LOS)
     const aura = sil.getAuraMultiplier(session);
     world.structures.forEach((st) => {
       const bDef = sil.BLOCK_MAP.get(st.defId);
@@ -1543,27 +1414,19 @@
         const dist = Math.max(0.2, Math.hypot(dx, dy));
         const spd = 23;
         def.projectiles.push({
-          x: ox, y: oy,
-          vx: (dx / dist) * spd,
-          vy: (dy / dist) * spd - 1.15,
+          x: ox, y: oy, vx: (dx / dist) * spd, vy: (dy / dist) * spd - 1.15,
           dmg: Math.round(bDef.damage * (1 + (lvl - 1) * 0.28) * aura.atkMult),
-          color: '#fbbf24',
-          kind: 'arrow',
-          armorPierce: lvl >= 3,
-          splashRadius: 0,
-          ownerUnit: null,
-          life: 2.3
+          color: '#fbbf24', kind: 'arrow', armorPierce: lvl >= 3, splashRadius: 0, ownerUnit: null, life: 2.3
         });
         if (callbacks.onShoot) callbacks.onShoot(false);
       }
     });
 
-    // 2. Pociski gracza (strzały, bełty, granaty Inżyniera, kule armatnie Kanoniera)
+    // 2. Pociski gracza
     for (let i = def.projectiles.length - 1; i >= 0; i--) {
       const p = def.projectiles[i];
       p.life -= dt;
-      const grav = p.kind === 'grenade' ? 9.5 : (p.kind === 'cannonball' ? 8.5 : 5.0);
-      p.vy += grav * dt;
+      p.vy += (p.kind === 'grenade' ? 9.5 : (p.kind === 'cannonball' ? 8.5 : 5.0)) * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
@@ -1576,7 +1439,7 @@
         sil.BLOCK_MAP.get(hitStruct.defId) &&
         sil.BLOCK_MAP.get(hitStruct.defId).blocksSight &&
         !(sil.BLOCK_MAP.get(hitStruct.defId).isGate && hitStruct.isOpen) &&
-        p.life < 2.25 // nie blokuj na własnym murze tuż przy wylocie
+        p.life < 2.25
       );
 
       let hitEnemy = null;
@@ -1599,7 +1462,6 @@
               damageEnemy(session, e, Math.round(p.dmg * mult), p.ownerUnit, callbacks, { isArrow: false, armorPierce: true });
             }
           }
-          // Granaty Inżyniera dodatkowo uszkadzają wrogie mosty w polu rażenia!
           if (p.kind === 'grenade') {
             world.structures.forEach((st) => {
               if (st.defId === 'enemy_bridge' && Math.hypot(st.x + 0.5 - p.x, st.y - p.y) <= rad) {
@@ -1619,7 +1481,7 @@
       }
     }
 
-    // 3. Pociski wrogów (strzały, ciężkie bełty, płonące butelki, głazy katapult)
+    // 3. Pociski wrogów
     const eProjs = def.enemyProjectiles || (def.enemyProjectiles = []);
     for (let i = eProjs.length - 1; i >= 0; i--) {
       const p = eProjs[i];
@@ -1639,9 +1501,7 @@
         for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
           const u = session.units[uIdx];
           if (u && u.hp > 0 && Math.hypot(u.x + 0.5 - p.x, u.y + 0.3 - p.y) < 0.85) {
-            if (p.kind !== 'firebomb') {
-              damageUnit(session, u, p.dmg, callbacks, { armorPierce: p.kind === 'heavy_bolt' });
-            }
+            if (p.kind !== 'firebomb') damageUnit(session, u, p.dmg, callbacks, { armorPierce: p.kind === 'heavy_bolt' });
             impacted = true;
             break;
           }
@@ -1656,7 +1516,7 @@
             const bDef = sil.BLOCK_MAP.get(st.defId);
             if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return;
             if (Math.hypot(st.x + st.w * 0.5 - p.x, st.y - p.y) <= rad) {
-              const woodBonus = isFire && (st.defId === 'wall_wood' || st.defId === 'bridge_wood' || st.defId === 'stairs_wood' || st.defId === 'house_cottage') ? 1.8 : 1.0;
+              const woodBonus = isFire && (st.defId === 'wall_wood' || st.defId === 'bridge_wood' || st.defId === 'stairs_wood' || st.defId === 'house_cottage' || st.defId === 'sawmill') ? 1.8 : 1.0;
               st.hp -= Math.round(p.dmg * (isFire ? 1.2 * woodBonus : 1.45));
               if (callbacks.onStructHit) callbacks.onStructHit(st, p.dmg, !isFire);
               if (st.hp <= 0) {
@@ -1686,26 +1546,21 @@
       }
     }
 
-    // 4. Wyznacz liderów formacji (maszyny oblężnicze z przodu, Budowniczowie w awangardzie)
+    // 4. Liderzy formacji i rzeki
     let leadSiegeEngine = null;
     let activeBuilder = null;
     for (let i = 0; i < def.enemies.length; i++) {
       const en = def.enemies[i];
       if (!en || en.hp <= 0) continue;
-      if ((en.kind === 'ram' || en.kind === 'siege_tower') && (!leadSiegeEngine || en.x < leadSiegeEngine.x)) {
-        leadSiegeEngine = en;
-      }
-      if (en.isBridgeBuilder && (!activeBuilder || en.x < activeBuilder.x)) {
-        activeBuilder = en;
-      }
+      if ((en.kind === 'ram' || en.kind === 'siege_tower') && (!leadSiegeEngine || en.x < leadSiegeEngine.x)) leadSiegeEngine = en;
+      if (en.isBridgeBuilder && (!activeBuilder || en.x < activeBuilder.x)) activeBuilder = en;
     }
 
     const frontWallX = findFrontmostPlayerWallX(world);
     const unbridgedSpots = findUnbridgedWaterSpots(world);
     const throneTargetX = world.kingX + 3;
-    const throneTargetY = world.kingGroundY - 1;
 
-    // 5. Pętla AI wszystkich 15 typów wrogów
+    // 5. Pętla AI wrogów
     for (let i = def.enemies.length - 1; i >= 0; i--) {
       const e = def.enemies[i];
       if (!e || e.hp <= 0) {
@@ -1714,16 +1569,12 @@
         continue;
       }
 
-      // FIZYKA GRAWITACJI WROGA (ZERO LEWITOWANIA!)
-      if (sil.stepEntityGravity(e, world, dt, 'enemy')) {
-        continue;
-      }
+      if (sil.stepEntityGravity(e, world, dt, 'enemy')) continue;
 
       e.atkCooldown = Math.max(0, e.atkCooldown - dt);
       e.repathTimer = Math.max(0, e.repathTimer - dt);
       e.fireAnim = Math.max(0, (e.fireAnim || 0) - dt * 1.4);
 
-      // Szaman Wojenny leczy pobliskich wrogów
       if (e.isHealer) {
         e.healCooldown = Math.max(0, (e.healCooldown || 0) - dt);
         if (e.healCooldown <= 0) {
@@ -1740,13 +1591,11 @@
         }
       }
 
-      // Pułapki gracza pod stopami
       const stUnder = sil.getStructureAt(world, Math.round(e.x), Math.round(e.y));
       if (stUnder) {
         const bDef = sil.BLOCK_MAP.get(stUnder.defId);
         if (bDef && bDef.isSpikes) {
-          const cavBonus = e.isCavalry ? 1.8 : 1.0;
-          e.hp -= bDef.dps * cavBonus * dt;
+          e.hp -= bDef.dps * (e.isCavalry ? 1.8 : 1.0) * dt;
           stUnder.hp -= 4 * dt;
           if (stUnder.hp <= 0) sil.unregisterStructure(world, stUnder.uid);
           if (e.hp <= 0) { damageEnemy(session, e, 1, null, callbacks); continue; }
@@ -1763,9 +1612,8 @@
         }
       }
 
-      // --- A. BUDOWNICZY WROGA: ZATRZYMUJE SIĘ PRZED RZEKĄ I BUDUJE MOST KLOCEK PO KLOCKU ---
+      // Budowniczy Wroga mostuje rzekę
       if (e.isBridgeBuilder && unbridgedSpots.length > 0) {
-        // Wybierz najbliższy nieprzeprawiony kafelek wody przed nim (od prawej strony rzeki!)
         let targetSpot = null;
         let bestD = Infinity;
         for (let s = 0; s < unbridgedSpots.length; s++) {
@@ -1775,13 +1623,12 @@
             if (d < bestD) { bestD = d; targetSpot = sp; }
           }
         }
-
         if (targetSpot) {
           const standX = targetSpot.x + 1;
           const standY = targetSpot.y - 1;
           if (Math.hypot(e.x - standX, e.y - standY) <= 1.65) {
             e.vx = 0;
-            e.fireAnim = 1.0; // animacja młota!
+            e.fireAnim = 1.0;
             e.buildProgress = (e.buildProgress || 0) + dt / 2.4;
             if (e.buildProgress >= 1.0) {
               e.buildProgress = 0;
@@ -1802,7 +1649,6 @@
         e.buildProgress = 0;
       }
 
-      // --- B. KATAPULTA — OSTRZAŁ ŁUKIEM PONAD MURAMI ---
       if (e.kind === 'catapult') {
         let catTarget = null;
         let bestDist = e.range;
@@ -1812,9 +1658,7 @@
           const d = Math.hypot(st.x - e.x, st.y - e.y);
           if (d <= bestDist && st.x < e.x - 4) { bestDist = d; catTarget = { x: st.x + st.w * 0.5, y: st.y - st.h * 0.5 }; }
         });
-        if (!catTarget && Math.abs(e.x - world.kingX) <= e.range) {
-          catTarget = { x: world.kingX + 1, y: world.kingGroundY - 2 };
-        }
+        if (!catTarget && Math.abs(e.x - world.kingX) <= e.range) catTarget = { x: world.kingX + 1, y: world.kingGroundY - 2 };
         if (catTarget) {
           e.vx = 0;
           if (e.atkCooldown <= 0) {
@@ -1824,8 +1668,7 @@
             const ox = e.x + 0.3;
             const oy = e.y - 0.8;
             eProjs.push({
-              x: ox, y: oy,
-              vx: (catTarget.x - ox) / flightT,
+              x: ox, y: oy, vx: (catTarget.x - ox) / flightT,
               vy: (catTarget.y - oy - 0.5 * 11.5 * flightT * flightT) / flightT,
               dmg: e.dmg, kind: 'boulder', life: flightT + 0.5
             });
@@ -1835,7 +1678,6 @@
         }
       }
 
-      // --- C. PODPALACZ — Z LINIĄ WZROKU (LEKKI ŁUK PONAD NISKIM PROGIEM) ---
       if (e.kind === 'pyromancer') {
         let fireTgt = null;
         let bestD = e.range;
@@ -1865,8 +1707,7 @@
             const ox = e.x + 0.2;
             const oy = e.y - 0.4;
             eProjs.push({
-              x: ox, y: oy,
-              vx: (fireTgt.x - ox) / flightT,
+              x: ox, y: oy, vx: (fireTgt.x - ox) / flightT,
               vy: (fireTgt.y - oy - 0.5 * 9.5 * flightT * flightT) / flightT,
               dmg: e.dmg, kind: 'firebomb', life: flightT + 0.4
             });
@@ -1876,7 +1717,6 @@
         }
       }
 
-      // --- D. ŁUCZNIK WROGA I CIĘŻKI KUSZNIK — STRZELAJĄ TYLKO Z CZYSTĄ LINIĄ WZROKU (LOS)! ---
       if (e.kind === 'archer_enemy' || e.kind === 'heavy_crossbow') {
         let bestU = null;
         let bestUD = e.range;
@@ -1884,9 +1724,7 @@
           const u = session.units[uIdx];
           if (!u || u.hp <= 0) continue;
           const d = Math.hypot(u.x - e.x, u.y - e.y);
-          if (d < bestUD && sil.hasLineOfSight(world, e.x, e.y, u.x, u.y)) {
-            bestUD = d; bestU = u;
-          }
+          if (d < bestUD && sil.hasLineOfSight(world, e.x, e.y, u.x, u.y)) { bestUD = d; bestU = u; }
         }
         if (bestU) {
           e.vx = 0;
@@ -1899,12 +1737,8 @@
             const dist = Math.max(0.3, Math.hypot(dx, dy));
             const spd = e.kind === 'heavy_crossbow' ? 22 : 19;
             eProjs.push({
-              x: ox, y: oy,
-              vx: (dx / dist) * spd,
-              vy: (dy / dist) * spd - 1.05,
-              dmg: e.dmg,
-              kind: e.kind === 'heavy_crossbow' ? 'heavy_bolt' : 'arrow',
-              life: 2.0
+              x: ox, y: oy, vx: (dx / dist) * spd, vy: (dy / dist) * spd - 1.05,
+              dmg: e.dmg, kind: e.kind === 'heavy_crossbow' ? 'heavy_bolt' : 'arrow', life: 2.0
             });
             if (callbacks.onShoot) callbacks.onShoot(false);
           }
@@ -1912,20 +1746,15 @@
         }
       }
 
-      // --- E. SZAMAN WOJENNY — TRZYMA DYSTANS ZA SOJUSZNIKAMI ---
       if (e.isHealer) {
         let frontAllyX = Infinity;
         for (let k = 0; k < def.enemies.length; k++) {
           const o = def.enemies[k];
           if (o && o !== e && o.hp > 0 && !o.isHealer && o.x < frontAllyX) frontAllyX = o.x;
         }
-        if (frontAllyX < Infinity && e.x <= frontAllyX + 4.5 && e.x > world.kingX + 8) {
-          e.vx = 0;
-          continue;
-        }
+        if (frontAllyX < Infinity && e.x <= frontAllyX + 4.5 && e.x > world.kingX + 8) { e.vx = 0; continue; }
       }
 
-      // --- F. DOTARCIE DO WAROWNI KRÓLA ---
       if (e.x <= world.kingX + 3.5) {
         e.vx = 0;
         if (e.atkCooldown <= 0) {
@@ -1941,7 +1770,6 @@
         continue;
       }
 
-      // --- G. WALKA WRĘCZ Z ŻOŁNIERZEM LUB BRONIĄCYM SIĘ CYWILEM ---
       let meleeTarget = null;
       for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
         const u = session.units[uIdx];
@@ -1957,7 +1785,6 @@
         continue;
       }
 
-      // --- H. TWARDA DETEKCJA MURU / BRAMY / WIEŻY PRZED WROGIEM ---
       const wallHit = findBlockingStructureInFrontOfEnemy(world, e.x, e.y);
       const climberCanPass = e.kind === 'climber' && e.path && e.path.length > 0 && e.path[0].y < Math.round(e.y);
 
@@ -1965,9 +1792,7 @@
         e.vx = 0;
         e.path = [];
         def.waveWallStallSec += dt;
-
         if (e.kind === 'siege_tower' && e.troopsInside > 0) deploySiegeTowerTroops(session, e, callbacks);
-
         if (e.atkCooldown <= 0) {
           e.atkCooldown = e.isVehicle ? 1.35 : 0.92;
           const rawDmg = Math.max(5, Math.round(e.dmg * e.structMult - (wallHit.def.armor || 0)));
@@ -1981,30 +1806,25 @@
         continue;
       }
 
-      // --- I. FORMACJA MARSZU: PIECHOTA TRZYMA SIĘ ZA MASZYNAMI OBLĘŻNICZYMI (A ESKORTA PRZY BUDOWNICZYM)! ---
       let effSpeed = e.speed;
-
-      // Główna piechota nie wyprzedza jadących z przodu Taranów / Wież Oblężniczych (póki daleko od muru)
       if (e.roleTag === 'main' && !e.isVehicle && e.kind !== 'climber' && leadSiegeEngine && e.x > frontWallX + 7) {
-        if (e.x < leadSiegeEngine.x - 1.2 && leadSiegeEngine.x - e.x < 16) {
-          effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.35);
-        } else if (e.x < leadSiegeEngine.x + 1.8 && e.x >= leadSiegeEngine.x - 1.2) {
-          effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.96);
-        }
+        if (e.x < leadSiegeEngine.x - 1.2 && leadSiegeEngine.x - e.x < 16) effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.35);
+        else if (e.x < leadSiegeEngine.x + 1.8 && e.x >= leadSiegeEngine.x - 1.2) effSpeed = Math.min(e.speed, leadSiegeEngine.speed * 0.96);
       }
-
-      // Eskorta awangardy chroni Budowniczego przy rzece (nie zostawia go samego z tyłu!)
       if (e.roleTag === 'vanguard' && !e.isBridgeBuilder && activeBuilder && unbridgedSpots.length > 0) {
-        if (e.x < activeBuilder.x - 2.8) {
-          e.vx = 0;
-          continue; // czeka 2-3 pola przed Budowniczym, żeby go osłaniać przed Twoim wojskiem!
-        }
+        if (e.x < activeBuilder.x - 2.8) { e.vx = 0; continue; }
       }
 
+      // Etapowe A* z gwarantowanym osiągalnym celem (także gdy cel wypada nad nieprzeprawioną wodą!)
       if (e.repathTimer <= 0 || e.pathNavVersion !== world.navVersion || e.path.length === 0) {
-        sil.setEntityTarget(e, world, throneTargetX, throneTargetY, 'enemy', {
-          repathInterval: 0.9,
-          canClimbWalls: e.kind === 'climber'
+        const stepGoalX = Math.max(throneTargetX, Math.round(e.x - 26));
+        const sy = world.surfaceY[stepGoalX];
+        const isUnbridgedWater = world.getTile(stepGoalX, sy) === sil.TILES.WATER && !sil.getStructureAt(world, stepGoalX, sy);
+        const stepGoalY = isUnbridgedWater ? sy : (sy - 1);
+        sil.setEntityTarget(e, world, stepGoalX, stepGoalY, 'enemy', {
+          repathInterval: 0.95,
+          canClimbWalls: e.kind === 'climber',
+          maxNodes: 720
         });
       }
 
@@ -2012,7 +1832,7 @@
       else e.vx = 0;
     }
 
-    // 6. Zwycięstwo w fali + odblokowanie nowych jednostek + adaptacja AI
+    // 6. Zwycięstwo w fali
     if (def.spawnQueue.length === 0 && def.enemies.length === 0) {
       updateEnemyAdaptationAfterWave(session);
       const clearedNum = def.waveNumber;
