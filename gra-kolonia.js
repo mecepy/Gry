@@ -1,6 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Etap 4/4 — HD + 10 Skórek + Dowódca + Poz. 5/7 + PPM)
+   Plik: gra-kolonia.js (Etap 4/4 — v8.0: Place Budowy + Formacje + Głęboki
+   Świat 15 Bloków + 10 Skórek HD + Dowódca + Poz. 5/7 + 50 Utworów)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -16,7 +17,7 @@
 
   const GAME_ID = 'kolonia';
   const STYLE_ID = 'kol-v6-forged-styles';
-  const CACHE_VER = '14';
+  const CACHE_VER = '15';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -994,6 +995,13 @@
         50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
       }
 
+      .kol-queue-pill {
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 3px 8px; border-radius: 3px;
+        background: rgba(217, 119, 6, 0.18); border: 1px solid rgba(251, 191, 36, 0.45);
+        color: #fde68a; font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums;
+      }
+
       .kol-quest-box {
         position: absolute; top: 54px; left: 12px; z-index: 22; width: 258px;
         padding: 9px 12px;
@@ -1092,7 +1100,6 @@
       .kol-task-item.is-standby { color: #94a3b8; opacity: 0.85; }
       .kol-task-item.is-standby .kol-task-dot { background: #475569; border: 1px solid #94a3b8; }
 
-      /* Galeria 10 Skórek (Przebieralnia) w Inspektorze */
       .kol-skin-grid {
         display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
       }
@@ -1113,9 +1120,7 @@
         background: linear-gradient(180deg, rgba(230, 184, 92, 0.26), rgba(180, 83, 9, 0.16));
         box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.35);
       }
-      .kol-skin-btn.is-locked {
-        opacity: 0.48; cursor: not-allowed;
-      }
+      .kol-skin-btn.is-locked { opacity: 0.48; cursor: not-allowed; }
       .kol-skin-btn img { width: 40px; height: 40px; display: block; }
       .kol-skin-lbl {
         font-size: 0.58rem; font-weight: 700; line-height: 1.1; text-align: center;
@@ -1705,7 +1710,7 @@
           ${mkSwitch('showLighting', settings.showLighting)}
         </div>
         <div class="kol-row">
-          <span>Pływające liczby obrażeń i wydobycia</span>
+          <span>Pływające liczby obrażeń, bloków tarczą i wydobycia</span>
           ${mkSwitch('showDamageNumbers', settings.showDamageNumbers)}
         </div>
         <div class="kol-row">
@@ -1787,7 +1792,7 @@
               <button type="button" class="kol-x-btn" data-menu-act="close-drawer" title="Zamknij">×</button>
             </div>
             <div class="kol-drawer-body">
-              <div class="kol-sec-label">Rozmiar królestwa i ziarno (Seed)</div>
+              <div class="kol-sec-label">Rozmiar i głębokość królestwa + Seed</div>
               <div class="kol-size-grid">${sizeCards}</div>
               <div class="kol-row">
                 <span>Seed świata</span>
@@ -1797,7 +1802,7 @@
                 </div>
               </div>
 
-              <div class="kol-sec-label">Ukształtowanie terenu</div>
+              <div class="kol-sec-label">Ukształtowanie terenu i bogactwa podziemi</div>
               <div class="kol-preset-grid">${presetCards}</div>
 
               <div class="kol-sec-label">Poziom trudności</div>
@@ -1844,9 +1849,9 @@
               <div class="kol-sec-label">Sterowanie</div>
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
                 <span><strong>WASD / Strzałki / Przytrzymany PPM lub ŚPM:</strong> przesuwanie kamery</span>
+                <span><strong>Budowanie [1]:</strong> stawia plac budowy (maks. ${sil.MAX_BUILD_QUEUE} naraz) — Robotnicy muszą podejść!</span>
                 <span><strong>Narzędzie Kop [2]:</strong> LPM zaznacza bloki · <strong>PPM przeciągnięcie odznacza</strong></span>
                 <span><strong>Kliknięcie na postać:</strong> Inspektor, Przebieralnia 10 skórek, Awans (Poz. 1–7) i Rozkazy</span>
-                <span><strong>Krótki PPM (gdy zaznaczona postać):</strong> szybki rozkaz „Idź tu”</span>
                 <span><strong>Klawisze 1–5:</strong> narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
               </div>
             </div>
@@ -1929,7 +1934,7 @@
             <button type="button" class="kol-vitem ${!auto && !activeDrawer ? 'is-primary' : ''} ${activeDrawer === 'generator' ? 'is-active' : ''}" data-open-drawer="generator">
               <div>
                 <span class="kol-vitem-label">Nowa kampania</span>
-                <span class="kol-vitem-sub">Rozmiar mapy, generator świata i trudność</span>
+                <span class="kol-vitem-sub">Głęboki świat, 15 bloków, jaskinie i trudność</span>
               </div>
             </button>
             <button type="button" class="kol-vitem" data-menu-act="import">
@@ -1953,8 +1958,8 @@
           </nav>
 
           <div class="kol-title-foot">
-            <span>Silnik <strong>GameEngine v2.0</strong> · 13 klas (z Dowódcą) · 15 typów wrogów</span>
-            <span>Wersja 7.0 · HD · 10 Skórek · Poz. 5/7 · 50 utworów</span>
+            <span>Silnik <strong>GameEngine v2.0</strong> · 13 klas · 15 typów wrogów · 15 bloków nat.</span>
+            <span>Wersja 8.0 · Głęboki Świat · Place Budowy · Formacje · 50 utworów</span>
           </div>
         </div>
 
@@ -2094,7 +2099,7 @@
         width: initW,
         height: initH,
         x: Math.max(initW * 0.5, 20 * ts),
-        y: (session.world.kingGroundY - 3) * ts,
+        y: (session.world.kingGroundY - 2) * ts,
         zoom: 1.0,
         minZoom: 0.55,
         maxZoom: 1.85,
@@ -2135,6 +2140,7 @@
 
         <div class="kol-wave-bar">
           <span class="kol-wave-crest" data-el="wave-pill">${gfx.renderIconSvg('sword', 14)}<span data-v="wave">Fala 1</span></span>
+          <span class="kol-queue-pill" data-el="build-queue" style="display:none;" title="Otwarte place budowy (limit kolejki)">${gfx.renderIconSvg('hammer', 13)}<span data-v="bqueue">0/6</span></span>
           <button type="button" class="kol-btn kol-btn-sm" data-top-act="delay" title="Przesuń następną falę o losowe +30 do +45 sekund">+30-45s</button>
           <button type="button" class="kol-btn kol-btn-sm kol-btn-red" data-top-act="call-wave">Szturm</button>
           <button type="button" class="kol-btn kol-btn-sm kol-btn-green" data-top-act="repair-all" style="display:none;">${gfx.renderIconSvg('wrench', 13)}<span data-v="repair-txt">Napraw</span></button>
@@ -2247,6 +2253,28 @@
     const simCallbacks = {
       onToast(msg) { ctx.toast(msg, 'info'); },
       onShoot(isHeavy) { playSfx('playTile', isHeavy ? 2 : 5); },
+      onBuildComplete(st, def) {
+        const wx = (st.x + st.w * 0.5) * ts;
+        const wy = (st.y - st.h * 0.5 + 0.5) * ts;
+        playSfx('playTile', 5);
+        if (particles) {
+          particles.burst(wx, wy, { count: 22, speedMin: 40, speedMax: 170, colors: ['#fde047', '#34d399', '#f8fafc'], gravity: 170 });
+          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 12, 'GOTOWE!', { color: '#6ee7b7', size: 12, life: 0.9 });
+        }
+        ctx.toast(`Ukończono budowę: ${def ? def.name : 'budowla'}!`, 'ok');
+        updateTopBarValues();
+        updateDockAffordability();
+        updateGuideVisibility();
+        syncInspector(true);
+      },
+      onShieldBlock(x, y) {
+        const wx = x * ts + ts * 0.5;
+        const wy = y * ts + ts * 0.15;
+        if (particles) {
+          particles.burst(wx, wy, { count: 7, speedMin: 30, speedMax: 95, colors: ['#38bdf8', '#e0f2fe', '#fde047'], lifeMin: 0.16, lifeMax: 0.34, sizeMin: 1.8, sizeMax: 3.0 });
+          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 12, 'BLOK', { color: '#38bdf8', size: 11, life: 0.65 });
+        }
+      },
       onHit(x, y, dmg, color, isCrit) {
         const wx = x * ts + ts * 0.5;
         const wy = y * ts + ts * 0.3;
@@ -2275,9 +2303,18 @@
         const wy = y * ts + ts * 0.5;
         playSfx('playTile', 2);
         if (particles) {
-          const col = tid === sil.TILES.ORE_GOLD ? '#fde047' : (tid === sil.TILES.ORE_IRON ? '#7dd3fc' : '#94a3b8');
+          const T = sil.TILES;
+          let col = '#94a3b8';
+          if (tid === T.ORE_CRYSTAL) col = '#e879f9';
+          else if (tid === T.ORE_GOLD) col = '#fde047';
+          else if (tid === T.ORE_IRON) col = '#7dd3fc';
+          else if (tid === T.ORE_COPPER) col = '#fb923c';
+          else if (tid === T.ORE_COAL) col = '#cbd5e1';
+          else if (tid === T.CLAY) col = '#d97757';
+          else if (tid === T.GRANITE) col = '#a78bfa';
+          else if (tid === T.MOSSY_STONE) col = '#4ade80';
           particles.burst(wx, wy, { count: 14, gravity: 240, colors: [col, '#64748b'], sizeMin: 2, sizeMax: 4.5 });
-          if (rewardTxt && settings.showDamageNumbers) particles.floatingText(wx, wy - 8, rewardTxt, { color: col, size: 13, life: 0.95 });
+          if (rewardTxt && settings.showDamageNumbers) particles.floatingText(wx, wy - 8, rewardTxt, { color: col, size: 12, life: 0.95 });
         }
       },
       onEnemyBridgeBuilt(x, y) {
@@ -2389,7 +2426,7 @@
         ctx.toast(
           isBreather
             ? `Fala ${num}: ${profileName} — lżejszy zwiad na złapanie oddechu!`
-            : `Fala ${num}: ${profileName}! Kliknij wroga lub pojazd, aby zobaczyć opis.`,
+            : `Fala ${num}: ${profileName}! Wojsko ustawia formację bojową.`,
           isBreather ? 'info' : 'warn'
         );
         updateTopBarValues();
@@ -2463,7 +2500,7 @@
     };
 
     // =======================================================================
-    // 8. GRAFICZNY INSPEKTOR (PRZEBIERALNIA 10 SKÓREK, DOWÓDCA, POZ. 1–5/7)
+    // 8. GRAFICZNY INSPEKTOR (PLACE BUDOWY, PRZEBIERALNIA 10 SKÓREK, POZ. 5/7)
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
@@ -2577,7 +2614,7 @@
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA (Z PRZEBIERALNIĄ 10 SKÓREK I POZ. 1–7) ---
+      // --- B. INSPEKCJA POSTACI GRACZA ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
@@ -2698,13 +2735,66 @@
         return;
       }
 
-      // --- C. INSPEKCJA BUDOWLI (Z PODGLĄDEM POZIOMÓW 1–5 I BONUSÓW) ---
+      // --- C. INSPEKCJA PLACU BUDOWY LUB UKOŃCZONEJ BUDOWLI ---
       if (st) {
         const bDef = stDef || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
+        const isSite = Boolean(st.underConstruction);
+        const lvl = st.level || 1;
+        const key = `s_${st.uid}_${isSite ? 'site' : 'done'}_${lvl}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
+
+        if (isSite) {
+          const progPct = Math.round((st.buildProgress || 0) * 100);
+          const bCnt = st.activeBuilders || 0;
+          const siteStatusTxt = bCnt > 0
+            ? `Pracuje budowniczych: ${bCnt} (wspólna budowa przyspiesza!)`
+            : 'Wstrzymane — czeka na podejście Robotnika lub Inżyniera';
+
+          if (forceFull || key !== inspRenderKey) {
+            inspRenderKey = key;
+            const thumb = gfx.getStructureThumbnail(st.defId, st.w, st.h, st.dir, 1);
+            inspectorEl.innerHTML = `
+              <div class="kol-insp-head">
+                <div class="kol-insp-portrait"><img src="${thumb}" alt="" /></div>
+                <div class="kol-insp-title-box">
+                  <span class="kol-insp-badge">PLAC BUDOWY · ${st.w}×${st.h}</span>
+                  <h4 class="kol-insp-name">${esc(bDef.name)}</h4>
+                  <div class="kol-insp-sub" data-insp-site-sub="1" style="color:${bCnt > 0 ? '#fde68a' : '#f87171'};">${esc(siteStatusTxt)}</div>
+                </div>
+                <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
+              </div>
+
+              <div class="kol-stat-bars">
+                ${statBarHtml('Postęp budowy', `${progPct}%`, progPct, '#fbbf24', 'bprog')}
+                ${statBarHtml('Czas bazowy (1 Robotnik)', `${(st.buildTimeTotal || 4).toFixed(1)} s`, clampPct(st.buildTimeTotal || 4, 28), '#38bdf8')}
+              </div>
+
+              <div class="kol-insp-desc">${esc(bDef.desc)}</div>
+              <div class="kol-insp-tip"><strong>Zasada budowy:</strong> Budowa rusza dopiero, gdy Robotnik lub Inżynier podejdzie bezpośrednio obok. Więcej budowniczych przyspiesza duże konstrukcje!</div>
+
+              ${!isWave ? `
+                <div class="kol-insp-actions">
+                  <button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">
+                    ${gfx.renderIconSvg('trash', 13)} Anuluj plac budowy (zwrot 100% surowców)
+                  </button>
+                </div>
+              ` : ''}
+            `;
+          } else {
+            const pV = inspectorEl.querySelector('[data-insp-v="bprog"]');
+            const pF = inspectorEl.querySelector('[data-insp-f="bprog"]');
+            const subEl = inspectorEl.querySelector('[data-insp-site-sub]');
+            if (pV) pV.textContent = `${progPct}%`;
+            if (pF) pF.style.width = `${progPct}%`;
+            if (subEl) {
+              subEl.textContent = siteStatusTxt;
+              subEl.style.color = bCnt > 0 ? '#fde68a' : '#f87171';
+            }
+          }
+          return;
+        }
+
         const upgCost = sil.getStructureUpgradeCost(st);
         const nextPerk = sil.getStructureNextPerk(st);
-        const lvl = st.level || 1;
-        const key = `s_${st.uid}_${lvl}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
           const thumb = gfx.getStructureThumbnail(st.defId, st.w, st.h, st.dir, lvl);
@@ -2768,7 +2858,7 @@
     }
 
     // =======================================================================
-    // 9. AKTUALIZACJA HUD, DOKU RTS I MODALU OPCJI
+    // 9. AKTUALIZACJA HUD, KOLEJKI BUDOWY, DOKU RTS I MODALU OPCJI
     // =======================================================================
     function updateTopBarValues() {
       if (!topBarEl || !session) return;
@@ -2802,9 +2892,16 @@
       setV('throne', `${Math.ceil(def.throne.hp)}`);
 
       const pill = topBarEl.querySelector('[data-el="wave-pill"]');
+      const bqPill = topBarEl.querySelector('[data-el="build-queue"]');
       const delayBtn = topBarEl.querySelector('[data-top-act="delay"]');
       const callBtn = topBarEl.querySelector('[data-top-act="call-wave"]');
       const repairBtn = topBarEl.querySelector('[data-top-act="repair-all"]');
+
+      const activeSites = sil.getActiveBuildSiteCount(session);
+      if (bqPill) {
+        bqPill.style.display = activeSites > 0 ? '' : 'none';
+        if (activeSites > 0) setV('bqueue', `${activeSites}/${sil.MAX_BUILD_QUEUE}`);
+      }
 
       if (pill) {
         pill.classList.toggle('is-active', isWave && !def.isBreatherWave);
@@ -2854,7 +2951,7 @@
           <button type="button" class="kol-x-btn" data-guide-close="1" title="Ukryj">×</button>
         </div>
         <ul class="kol-quest-list">
-          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw Tartak (Kolonia) lub fortyfikację</li>
+          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Wyznacz plac budowy (np. Tartak) — Robotnicy go wzniosą</li>
           <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (LPM zaznacz · PPM odznacz)</li>
           <li class="${g.steps.startedWave ? 'is-done' : ''}">Rozpocznij walkę przyciskiem „Szturm”</li>
           <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera + skórkę</li>
@@ -2904,8 +3001,9 @@
           const unlocked = sil.isDlcUnlocked(session, b.dlcKey);
           const thumb = gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir, 1);
           const sel = session.selectedBlockId === b.id;
+          const bSec = sil.computeBuildTimeSec(b);
           return `
-            <button type="button" class="kol-slot ${sel ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}" data-pick-block="${b.id}" data-tip="${esc(`${b.name}: ${b.desc}`)}" ${!unlocked ? 'disabled' : ''}>
+            <button type="button" class="kol-slot ${sel ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}" data-pick-block="${b.id}" data-tip="${esc(`${b.name} (${bSec}s budowy): ${b.desc}`)}" ${!unlocked ? 'disabled' : ''}>
               <div class="kol-slot-thumb"><img src="${thumb}" alt="" /></div>
               <div class="kol-slot-info">
                 <div class="kol-slot-name">${esc(b.name)}</div>
@@ -2916,9 +3014,11 @@
         }).join('')}</div>`;
 
         const activeDef = sil.BLOCK_MAP.get(session.selectedBlockId);
+        const bSec = activeDef ? sil.computeBuildTimeSec(activeDef) : 0;
+        const usedQ = sil.getActiveBuildSiteCount(session);
         defaultHint = activeDef && !activeDef.autoOnly
-          ? `<strong>${esc(activeDef.name)}:</strong> ${esc(activeDef.desc)}`
-          : 'Wybierz obiekt i kliknij na siatce. Kliknij postawioną budowlę, aby ulepszyć ją do Poz. 4–5!';
+          ? `<strong>${esc(activeDef.name)} (${bSec}s):</strong> ${esc(activeDef.desc)} (Kolejka: ${usedQ}/${sil.MAX_BUILD_QUEUE})`
+          : `Wybierz obiekt (kolejka budowania: ${usedQ}/${sil.MAX_BUILD_QUEUE}). Robotnicy muszą podejść, aby rozpocząć budowę!`;
       } else if (tool === 'units') {
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
@@ -2940,16 +3040,16 @@
         }).join('')}</div>`;
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
         defaultHint = isWave
-          ? 'Kliknij wroga, pojazd lub most, aby sprawdzić kontrę. Najemnicy wchodzą od razu!'
-          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe klasy (m.in. Dowódca od Fali 4!) oraz skórki postaci odblokowują się wraz z falami.');
+          ? 'Wojsko samo utrzymuje formację: tarczownicy z przodu blokują strzały, strzelcy z tyłu!'
+          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Robotnicy wznoszą place budowy. Wojsko samo ustawia formację tarczowników i strzelców!');
       } else if (tool === 'dig') {
         const maxDig = sil.MAX_MANUAL_DIG_ORDERS || 16;
         defaultHint = `<strong>LPM przeciągnij:</strong> zaznacz do wykopania (maks. ${maxDig} pól) · <strong>PPM przeciągnij:</strong> odznacz zaznaczone bloki!`;
       } else if (tool === 'inspect') {
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
-        defaultHint = `Kliknij postać (Przebieralnia 10 skórek + awans do Poz. 7) lub budowlę (ulepszenia do Poz. 5). ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
+        defaultHint = `Kliknij postać (10 skórek + awans Poz. 1–7), plac budowy (postęp/anulowanie) lub budowlę (Poz. 1–5). ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
-        defaultHint = 'Kliknij swoją budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
+        defaultHint = 'Kliknij plac budowy (zwrot 100% surowców) albo gotową budowlę (zwrot 65% surowców).';
       }
 
       dockEl.innerHTML = `
@@ -3037,7 +3137,7 @@
     }
 
     // =======================================================================
-    // 10. ZDARZENIA HUD, INSPEKTORA (SKÓRKI), KAMERY, MYSZY (PPM ODZNACZANIE)
+    // 10. ZDARZENIA HUD, INSPEKTORA, KAMERY, MYSZY I KLAWIATURY
     // =======================================================================
     function bindTopBarEvents(el) {
       el.addEventListener('click', (e) => {
@@ -3084,7 +3184,7 @@
         const act = btn.dataset.camAct;
         playSfx('playClick');
         if (act === 'king') {
-          camera.setPosition(Math.max(camera.width * 0.5, 18 * ts), (session.world.kingGroundY - 3) * ts);
+          camera.setPosition(Math.max(camera.width * 0.5, 18 * ts), (session.world.kingGroundY - 2) * ts);
         } else if (act === 'front') {
           let fx = 30;
           if (session.defense.enemies.length > 0) fx = session.defense.enemies[0].x - 4;
@@ -3092,7 +3192,7 @@
             const b = sil.BLOCK_MAP.get(st.defId);
             if (b && !b.isEnemyStruct && st.x > fx) fx = st.x;
           });
-          camera.setPosition(fx * ts, (session.world.kingGroundY - 3) * ts);
+          camera.setPosition(fx * ts, (session.world.kingGroundY - 2) * ts);
         } else if (act === 'zoom-in') {
           camera.setZoom(camera.zoom + 0.18);
         } else if (act === 'zoom-out') {
@@ -3194,7 +3294,6 @@
       el.addEventListener('click', (e) => {
         if (!session) return;
 
-        // Wybór skórki w Przebieralni
         const skinBtn = e.target.closest('[data-pick-skin]');
         if (skinBtn && session.selectedUnitId) {
           const r = sil.setUnitSkin(session, session.selectedUnitId, skinBtn.dataset.pickSkin);
@@ -3291,8 +3390,9 @@
             const r = sil.salvageStructureAt(session, st.x, st.y);
             if (r.ok) {
               playSfx('playTile', 1);
-              ctx.toast('Usunięto konstrukcję.', 'info');
+              ctx.toast(r.wasSite ? 'Anulowano plac budowy (zwrot 100% surowców).' : 'Rozebrano budowlę (+65% surowców).', 'info');
               updateTopBarValues();
+              renderDock();
               syncInspector(true);
             } else {
               playSfx('playError');
@@ -3389,7 +3489,6 @@
         const gy = Math.floor(pointer.worldY);
         const isWave = session.defense.phase === 'active';
 
-        // PPM w narzędziu Kop [2] -> przeciąganie odznaczania bloków do wykopania!
         if (e.button === 2 && session.tool === 'dig' && !isWave && !session.commandingMoveUnitId) {
           pointer.undigDragging = true;
           pointer.digDragging = false;
@@ -3438,15 +3537,19 @@
             onBuild(st) {
               if (particles) {
                 particles.burst((st.x + st.w * 0.5) * ts, (st.y - st.h * 0.5 + 0.5) * ts, {
-                  count: 14, colors: ['#fde047', '#cbd5e1'], gravity: 180
+                  count: 10, colors: ['#d99b52', '#fde047'], gravity: 180
                 });
               }
             }
           });
           if (r.ok) {
             playSfx('playTile', 3);
+            const hasBuilder = session.units.some((u) => u && u.hp > 0 && (u.role === 'worker' || u.role === 'engineer'));
+            if (!hasBuilder) {
+              ctx.toast('Wyznaczono plac budowy, ale nie masz Robotników ani Inżynierów!', 'warn');
+            }
             updateTopBarValues();
-            updateDockAffordability();
+            renderDock();
             updateGuideVisibility();
           } else {
             playSfx('playError');
@@ -3467,8 +3570,9 @@
           const r = sil.salvageStructureAt(session, gx, gy);
           if (r.ok) {
             playSfx('playTile', 1);
-            ctx.toast('Usunięto budowlę.', 'info');
+            ctx.toast(r.wasSite ? 'Anulowano plac budowy (zwrot 100%).' : 'Rozebrano budowlę (+65%).', 'info');
             updateTopBarValues();
+            renderDock();
             syncInspector(true);
           } else {
             playSfx('playError');
