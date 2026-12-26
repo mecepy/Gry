@@ -1,6 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Etap 2/4 — Dowódca + Poz. 5/7 + Skórki + Odznaczanie)
+   Plik: gra-kolonia-silnik.js (Etap 2/4 — Głęboki Świat 15 Bloków + Place
+   Budowy + Fix Zapisu Tuneli + SpeedJitter + Dowódca + Poz. 5/7)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
      - gra-kolonia-ai.js      (window.KoloniaAI)
@@ -15,10 +16,25 @@
   const SETTINGS_KEY = 'mecepy_kolonia_settings_v2';
   const AUTOSAVE_KEY = 'mecepy_kolonia_autosave_v2';
   const MAX_MANUAL_DIG_ORDERS = 16;
+  const MAX_BUILD_QUEUE = 6;
   const MAX_UNIT_LEVEL = 7;
 
   const TILES = Object.freeze({
-    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, ORE_IRON: 4, ORE_GOLD: 5, WATER: 6, BEDROCK: 7
+    AIR:         0,
+    GRASS:       1,
+    DIRT:        2,
+    STONE:       3,
+    ORE_IRON:    4,
+    ORE_GOLD:    5,
+    WATER:       6,
+    BEDROCK:     7,
+    CLAY:        8,
+    ORE_COAL:    9,
+    GRANITE:     10,
+    ORE_COPPER:  11,
+    ORE_CRYSTAL: 12,
+    MOSSY_STONE: 13,
+    GRAVEL:      14
   });
 
   const FOG = Object.freeze({
@@ -69,51 +85,51 @@
   }
 
   // =========================================================================
-  // 1. ROZMIARY MAP, PRESETY, TRUDNOŚĆ (MIN. 1:30 PRZERWY) I USTAWIENIA
+  // 1. ROZMIARY MAP (GŁĘBSZE PODZIEMIA!), PRESETY, TRUDNOŚĆ I USTAWIENIA
   // =========================================================================
   const WORLD_SIZES = Object.freeze([
-    { id: 'compact',  label: 'Kompaktowa',  desc: 'Szybkie starcia (96×42)',     width: 96,  height: 42 },
-    { id: 'standard', label: 'Standardowa', desc: 'Zrównoważona mapa (140×48)',  width: 140, height: 48 },
-    { id: 'large',    label: 'Ogromna',     desc: 'Rozległe królestwo (196×54)', width: 196, height: 54 },
-    { id: 'royal',    label: 'Królewska',   desc: 'Wielkie oblężenia (256×60)',  width: 256, height: 60 }
+    { id: 'compact',  label: 'Kompaktowa',  desc: 'Szybkie starcia (96×60)',     width: 96,  height: 60 },
+    { id: 'standard', label: 'Standardowa', desc: 'Zrównoważona mapa (140×68)',  width: 140, height: 68 },
+    { id: 'large',    label: 'Ogromna',     desc: 'Rozległe królestwo (196×76)', width: 196, height: 76 },
+    { id: 'royal',    label: 'Królewska',   desc: 'Wielkie oblężenia (256×84)',  width: 256, height: 84 }
   ]);
 
   const WORLD_PRESETS = Object.freeze([
     {
       id: 'classic_hills',
       name: 'Klasyczne Wzgórza',
-      desc: 'Łagodne wzgórza, bogate złoża pod ziemią i szerokie przedpole pod fortyfikacje.',
+      desc: 'Łagodne wzgórza, głębokie warstwy rud i jaskiń pod ziemią oraz szerokie przedpole.',
       hillAmp: 4.0,
       waterChance: 0.48,
       oreMult: 1.0,
-      baseGroundRatio: 0.46
+      baseGroundRatio: 0.32
     },
     {
       id: 'high_citadel',
       name: 'Górska Twierdza',
-      desc: 'Wyżej położony zamek Króla z naturalnym spadkiem terenu w stronę obozu wroga.',
+      desc: 'Wyżej położony zamek Króla z naturalnym spadkiem terenu i głębokimi pokładami granitu.',
       hillAmp: 6.0,
       waterChance: 0.28,
       oreMult: 1.12,
-      baseGroundRatio: 0.42
+      baseGroundRatio: 0.30
     },
     {
       id: 'river_valley',
       name: 'Dolina z Fosami',
-      desc: 'Płaska dolina z kilkoma naturalnymi rzekami (Budowniczowie wroga będą je mostować!).',
+      desc: 'Płaska dolina z naturalnymi rzekami, złożami gliny, żwiru i mostującymi Budowniczymi wroga.',
       hillAmp: 2.2,
       waterChance: 0.95,
-      oreMult: 0.95,
-      baseGroundRatio: 0.48
+      oreMult: 0.96,
+      baseGroundRatio: 0.34
     },
     {
       id: 'deep_mines',
       name: 'Bogate Podziemia',
-      desc: 'Głębsze warstwy skalne pełne żył żelaza i złota dla szybkiej rozbudowy.',
+      desc: 'Ogromne głębie pełne kryształów, złota, miedzi, węgla i rozległych podziemnych jaskiń.',
       hillAmp: 3.0,
       waterChance: 0.35,
       oreMult: 1.55,
-      baseGroundRatio: 0.40
+      baseGroundRatio: 0.27
     }
   ]);
 
@@ -192,7 +208,7 @@
   }
 
   // =========================================================================
-  // 2. KATALOG 17 KONSTRUKCJI (ROZSZERZONE ULEPSZENIA DO POZ. 4–5 + MECHANIKI)
+  // 2. KATALOG 17 KONSTRUKCJI (CZAS BUDOWY WG ROZMIARU I MATERIAŁÓW)
   // =========================================================================
   const BLOCKS = Object.freeze([
     {
@@ -217,7 +233,7 @@
         5: 'Marmurowa Twierdza (odbija 18 obr. + regen +14 HP/s)'
       },
       desc: 'Masywny mur z ciosanego kamienia. Na Poz. 3+ odbija obrażenia kolcami, a na Poz. 4–5 sam się naprawia!',
-      tip: 'Łącz sąsiednie mury Mostem drewnianym w powietrzu, aby strzelcy mogli swobodnie zmieniać pozycje.'
+      tip: 'Kamienny mur buduje się dłużej od palisady — kilku Robotników przyspiesza budowę.'
     },
     {
       id: 'gate_wood', name: 'Brama z kratą', cat: 'obrona', roleLabel: 'Przejście obronne', w: 1, h: 2, hp: 420, armor: 6, maxLevel: 5,
@@ -229,7 +245,7 @@
         5: 'Złota Brama Króla (odbija 15 obr. + regen +14 HP/s)'
       },
       desc: 'Wzmocniona brama przepuszczająca Twoich ludzi i wojsko, a twardo zatrzymująca wrogów.',
-      tip: 'Pozwala Rycerzom, Pikinierom i Dowódcy wybiegać na szarżę i wracać po leczenie.'
+      tip: 'Pozwala Rycerzom, Pikinierom i Dowódcy wybiegać w formacji przed mur i wracać po leczenie.'
     },
     {
       id: 'tower_archer', name: 'Wieża łucznicza', cat: 'obrona', roleLabel: 'Obrona dystansowa', w: 2, h: 3, hp: 460, armor: 6, maxLevel: 5,
@@ -242,7 +258,7 @@
         5: 'Ognista Baszta (ogniste strzały obszarowe + światło!)'
       },
       desc: 'Wysoka baszta ostrzeliwująca widocznych najeźdźców. Na Poz. 4 strzela w dwa cele naraz, a na Poz. 5 miota ogniste strzały obszarowe!',
-      tip: 'Wieża respektuje linię wzroku — stawiaj ją tak, by wysokie mury nie zasłaniały jej przedpola.'
+      tip: 'Duża budowla — z kilkoma Robotnikami albo Inżynierem powstanie znacznie szybciej.'
     },
     {
       id: 'spikes', name: 'Kolce obronne', cat: 'obrona', roleLabel: 'Pułapka frontowa', w: 1, h: 1, hp: 160, armor: 1, maxLevel: 5,
@@ -293,7 +309,7 @@
       id: 'torch_post', name: 'Pochodnia', cat: 'przejscia', roleLabel: 'Oświetlenie', w: 1, h: 1, hp: 70, armor: 0, maxLevel: 1,
       cost: { wood: 6, gold: 4 }, solidForEnemy: false, solidForAlly: false, lightRadius: 7.2,
       desc: 'Żelazny koksownik rozświetlający ciemne tunele i mury. W ciemnych podziemiach górnicy stawiają je też automatycznie.',
-      tip: 'Trwale rozprasza podziemną mgłę w szerokim promieniu — pomaga wypatrzeć żyły złota.'
+      tip: 'Trwale rozprasza podziemną mgłę w szerokim promieniu — pomaga wypatrzeć żyły złota i kryształów.'
     },
     {
       id: 'mine_shaft', name: 'Szyb z drabiną', cat: 'przejscia', roleLabel: 'Automatyczny szyb górniczy',
@@ -375,16 +391,25 @@
 
   const BLOCK_MAP = new Map(BLOCKS.map((b) => [b.id, b]));
 
+  // Czas budowy (w sekundach dla 1 Robotnika Poz. 1) zależny od rozmiaru i materiałów!
+  function computeBuildTimeSec(def) {
+    if (!def || def.autoOnly) return 0;
+    const area = Math.max(1, (def.w || 1) * (def.h || 1));
+    const c = def.cost || {};
+    const matSec = (c.wood || 0) * 0.08 + (c.stone || 0) * 0.16 + (c.iron || 0) * 0.25 + (c.gold || 0) * 0.05;
+    return Number(clamp(1.8 + area * 1.45 + matSec, 2.5, 28.0).toFixed(1));
+  }
+
   // =========================================================================
-  // 3. KATALOG 13 JEDNOSTEK GRACZA (Z NOWYM DOWÓDCĄ OD FALI 4 + POZ. 1–7)
+  // 3. KATALOG 13 JEDNOSTEK GRACZA (Z DOWÓDCĄ, FORMACJAMI I POZ. 1–7)
   // =========================================================================
   const UNITS = Object.freeze([
     {
       id: 'worker', name: 'Robotnik', group: 'civil', roleLabel: 'Cywil · Budowniczy', unlockWave: 1,
       weaponName: 'młot', hp: 105, dmg: 9, armor: 1, range: 1.5, speed: 4.5,
       cost: { gold: 25, food: 15 },
-      desc: 'Naprawia uszkodzone mury, wspiera Tartak i pomaga przy ręcznych wykopach. W ostateczności broni wioski młotem.',
-      tip: 'Podczas fali chowa się przy Zamku, ale jeśli padnie wojsko lub wróg się przedrze — stanie do walki.'
+      desc: 'Wznosi place budowy (dzieli się pracą lub łączy siły z innymi przy dużych konstrukcjach!), naprawia mury, wspiera Tartak i pomaga kopać.',
+      tip: 'Bez Robotników place budowy stoją w miejscu — rekrutuj ich kilku, by szybko stawiać twierdzę!'
     },
     {
       id: 'farmer', name: 'Rolnik', group: 'civil', roleLabel: 'Cywil · Gospodarka', unlockWave: 1,
@@ -397,64 +422,64 @@
       id: 'miner', name: 'Górnik', group: 'civil', roleLabel: 'Cywil · Wydobycie', unlockWave: 1,
       weaponName: 'kilof', hp: 135, dmg: 12, armor: 2, range: 1.5, speed: 4.2,
       cost: { gold: 35, food: 15 },
-      desc: 'Sam stawia drabiny i pochodnie w ciemnych tunelach, drąży głębokie warstwy z 1 kratką podłogi i wydobywa rudy 2x szybciej.',
-      tip: 'Twoje ręczne zaznaczenia kopania (do 16 pól naraz, odznaczanie PPM) mają dla niego zawsze najwyższy priorytet.'
+      desc: 'Sam stawia drabiny i pochodnie w ciemnych tunelach, drąży głębokie warstwy w poszukiwaniu miedzi, węgla, żelaza, złota i kryształów.',
+      tip: 'Twoje ręczne zaznaczenia kopania (do 16 pól naraz, odznaczanie PPM) mają dla niego najwyższy priorytet.'
     },
     {
-      id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Ciężka piechota', unlockWave: 1,
-      weaponName: 'miecz', hp: 245, dmg: 26, armor: 6, range: 1.8, speed: 4.7,
+      id: 'knight', name: 'Rycerz', group: 'army', roleLabel: 'Armia · Tarczownik frontowy', unlockWave: 1,
+      weaponName: 'miecz', hp: 245, dmg: 26, armor: 6, range: 1.8, speed: 4.7, isShieldUnit: true,
       cost: { gold: 50, iron: 8, food: 20 },
-      desc: 'Zakuty w stal obrońca królestwa. Przechwytuje wrogów przed bramą i sam wycofuje się pod Koszary przy niskim HP.',
-      tip: 'Wyślij go rozkazem „Idź tu” na Katapulty, Budowniczych lub wrogie mosty.'
+      desc: 'Staje w pierwszej linii formacji z uniesioną tarczą, realnie przechwytując i blokując wrogie strzały chroniąc łuczników za sobą!',
+      tip: 'W formacji trzyma przód, a gdy ktoś padnie — formacja automatycznie się domyka.'
     },
     {
-      id: 'archer', name: 'Łucznik', group: 'army', roleLabel: 'Armia · Strzelec', unlockWave: 1,
+      id: 'archer', name: 'Łucznik', group: 'army', roleLabel: 'Armia · Strzelec tylnej linii', unlockWave: 1,
       weaponName: 'łuk', hp: 130, dmg: 21, armor: 1, range: 13.5, speed: 4.9,
       cost: { gold: 45, wood: 15, food: 15 },
-      desc: 'Zwinny strzelec wchodzący po schodach na mury (+25% zasięgu i +20% obrażeń z wysokości). Wymaga czystej linii wzroku do celu.',
-      tip: 'Gdy ściana zasłania wroga, sam przechodzi na wyższą lub czystszą pozycję strzelecką.'
+      desc: 'Zajmuje mury albo tylną linię formacji za plecami tarczowników. Wymaga czystej linii wzroku do celu.',
+      tip: 'Z tyłu formacji jest chroniony przez tarcze Rycerzy i Paladynów.'
     },
     {
-      id: 'pikeman', name: 'Pikinier', group: 'army', roleLabel: 'Armia · Anty-kawaleria (Od Fali 2)', unlockWave: 2,
+      id: 'pikeman', name: 'Pikinier', group: 'army', roleLabel: 'Armia · 2. linia / Anty-kawaleria (Od Fali 2)', unlockWave: 2,
       weaponName: 'pika', hp: 215, dmg: 24, armor: 4, range: 2.8, speed: 4.6, antiHeavyMult: 1.8,
       cost: { gold: 55, wood: 18, iron: 8, food: 20 },
-      desc: 'Długa pika sięga aż na 2.8 pola i zadaje +80% obrażeń Wilczym Jeźdźcom oraz wszystkim pojazdom oblężniczym!',
-      tip: 'Świetna osłona bramy przeciwko Taranom i Wieżom Oblężniczym jadącym na czele fali.'
+      desc: 'Walczy tuż za tarczownikami — długa pika (2.8 pola) sięga ponad pierwszą linią i zadaje +80% obrażeń kawalerii oraz pojazdom!',
+      tip: 'W razie utraty tarczowników automatycznie wysuwa się na czoło formacji.'
     },
     {
       id: 'crossbowman', name: 'Kusznik Gwardii', group: 'army', roleLabel: 'Armia · Przebicie (Od Fali 3)', unlockWave: 3,
       weaponName: 'kusza', hp: 150, dmg: 31, armor: 3, range: 15.0, speed: 4.6, armorPierce: true,
       cost: { gold: 65, wood: 20, iron: 12, food: 20 },
-      desc: 'Ciężkozbrojny strzelec z przebiciem pancerza. Jego bełty ignorują pawęże Tarczowników i pancerz Ciężkich Młotów.',
-      tip: 'Wchodzi na mury i mosty — idealny trzon obrony od 3. fali wzwyż.'
+      desc: 'Ciężkozbrojny strzelec tylnej linii z przebiciem pancerza. Jego bełty ignorują pawęże Tarczowników i pancerz Ciężkich Młotów.',
+      tip: 'Wchodzi na mury i mosty albo trzyma tylny szereg formacji.'
     },
     {
-      id: 'engineer', name: 'Inżynier Oblężniczy', group: 'army', roleLabel: 'Armia · Granaty / Naprawa (Od Fali 4)', unlockWave: 4,
+      id: 'engineer', name: 'Inżynier Oblężniczy', group: 'army', roleLabel: 'Armia · Granaty / Budowa (Od Fali 4)', unlockWave: 4,
       weaponName: 'granat prochowy', hp: 165, dmg: 32, armor: 3, range: 10.5, speed: 4.5, splashRadius: 2.3, repairMult: 2.2,
       cost: { gold: 75, iron: 14, wood: 15, food: 20 },
-      desc: 'Podczas walki ciska wybuchowe granaty prochowe (+60% obrażeń w maszyny i wrogie mosty), a w czasie pokoju naprawia mury ponad 2x szybciej od robotnika!',
-      tip: 'Łączy wsparcie ogniowe z błyskawiczną odbudową zniszczonych fortyfikacji.'
+      desc: 'Podczas walki ciska wybuchowe granaty prochowe (+60% w maszyny), a w czasie pokoju buduje i naprawia konstrukcje 2.2x szybciej od robotnika!',
+      tip: 'Nieoceniony przy wznoszeniu dużych Wież i Koszar oraz szybkiej odbudowie murów.'
     },
     {
       id: 'commander', name: 'Dowódca', group: 'army', roleLabel: 'Armia · Oficer / Aura (Od Fali 4)', unlockWave: 4,
-      weaponName: 'miecz oficerski', hp: 310, dmg: 30, armor: 8, range: 2.0, speed: 4.9, commandAura: true,
+      weaponName: 'miecz oficerski', hp: 310, dmg: 30, armor: 8, range: 2.0, speed: 4.9, commandAura: true, isShieldUnit: true,
       cost: { gold: 95, iron: 16, food: 25 },
-      desc: 'Oficer w ciężkiej zbroi z wysokim sztandarem bojowym. Wzmacnia wszystkich pobliskich sojuszników (+22% obrażeń, +12% szybkości, +2 pancerza) i co kilka sekund rzuca Okrzyk Bojowy leczący morale!',
-      tip: 'Ustaw Dowódcę w sercu armii przy bramie — podnosi siłę zarówno piechoty, jak i strzelców na murach nad nim.'
+      desc: 'Oficer w ciężkiej zbroi ze sztandarem. Maszeruje w centrum formacji, daje aurę (+22% obr., +12% ruchu, +2 panc.) i rzuca Okrzyk Bojowy!',
+      tip: 'Koordynuje formację zbrojną i potrafi zastąpić poległych tarczowników na froncie.'
     },
     {
-      id: 'paladin', name: 'Paladyn Królewski', group: 'army', roleLabel: 'Armia · Elita / Leczenie (Od Fali 5)', unlockWave: 5,
-      weaponName: 'święty miecz', hp: 380, dmg: 34, armor: 10, range: 1.9, speed: 4.8, auraHeal: true,
+      id: 'paladin', name: 'Paladyn Królewski', group: 'army', roleLabel: 'Armia · Elitarny Tarczownik (Od Fali 5)', unlockWave: 5,
+      weaponName: 'święty miecz', hp: 380, dmg: 34, armor: 10, range: 1.9, speed: 4.8, auraHeal: true, isShieldUnit: true,
       cost: { gold: 105, iron: 20, food: 30 },
-      desc: 'Elitarny czempion w białej zbroi. Wytrzymuje najcięższe ciosy i pasywnie leczy sojuszników walczących obok niego!',
-      tip: 'Paladyn wspierany przez Dowódcę tworzy niemal niezniszczalną linię frontu.'
+      desc: 'Elitarny czempion pierwszej linii. Blokuje wrogie strzały tarczą, wytrzymuje najcięższe ciosy i pasywnie leczy sojuszników obok!',
+      tip: 'Razem z Rycerzami i Dowódcą tworzy szczelną ścianę tarcz.'
     },
     {
       id: 'cannoneer', name: 'Kanonier', group: 'army', roleLabel: 'Armia · Artyleria (Od Fali 6)', unlockWave: 6,
       weaponName: 'kolubryna', hp: 160, dmg: 44, armor: 2, range: 16.5, speed: 4.2, splashRadius: 2.6,
       cost: { gold: 115, iron: 24, wood: 15, food: 25 },
       desc: 'Strzela wybuchowymi kulami armatnimi o obrażeniach obszarowych oraz +50% obrażeń pojazdom oblężniczym i Bossom!',
-      tip: 'Ustaw go wysoko na murze lub moście — rozbija Tarany i zgrupowania piechoty za nimi.'
+      tip: 'W formacji trzyma najbezpieczniejszą tylną linię.'
     },
     {
       id: 'merc_berserker', name: 'Najemnik: Berserker', group: 'merc', roleLabel: 'Najemnik · Szturm (60s)', unlockWave: 1,
@@ -521,7 +546,7 @@
       isVehicle: false, minWave: 2,
       desc: 'Szuka czystej linii wzroku i prowadzi ogień do Twoich obrońców stojących na murach oraz przed bramą.',
       roleTip: 'Osłabia garnizon i osłania pojazdy przed piechotą.',
-      counterTip: 'Twoi strzelcy na murach mają większy zasięg — albo wypuść Rycerzy przez bramę.'
+      counterTip: 'Tarczownicy (Rycerze/Paladyni) z przodu formacji przechwytują jego strzały!'
     },
     {
       id: 'sapper', name: 'Saper Wroga', categoryLabel: 'Wyburzacz murów',
@@ -608,7 +633,7 @@
   const ENEMY_MAP = new Map(ENEMY_CATALOG.map((e) => [e.id, e]));
 
   // =========================================================================
-  // 5. GENERATOR ŚWIATA 2D (DUŻE MAPY + SZCZELNE NIECKI WODNE)
+  // 5. ULEPSZONY GENERATOR GŁĘBOKIEGO ŚWIATA 2D (15 BLOKÓW + JASKINIE)
   // =========================================================================
   function isSolidTerrain(tileId) {
     return tileId !== TILES.AIR && tileId !== TILES.WATER;
@@ -636,7 +661,7 @@
 
     const kingX = 8;
     const spawnX = width - 8;
-    const baseY = Math.round(height * preset.baseGroundRatio);
+    const baseY = clamp(Math.round(height * preset.baseGroundRatio), 14, 24);
 
     for (let x = 0; x < width; x++) {
       let y = baseY;
@@ -647,7 +672,7 @@
         const slope = preset.id === 'high_citadel' ? ((x - 32) / Math.max(1, width - 48)) * 3.5 : 0;
         y = Math.round(baseY + (n - 0.5) * 2 * preset.hillAmp + slope);
       }
-      surfaceY[x] = clamp(y, 13, height - 18);
+      surfaceY[x] = clamp(y, 12, Math.min(28, height - 32));
     }
 
     for (let pass = 0; pass < 6; pass++) {
@@ -676,7 +701,7 @@
           const leftX = rng.int(secStart, secEnd);
           const rightX = leftX + poolW - 1;
 
-          const bankY = clamp(Math.max(surfaceY[leftX - 1], surfaceY[rightX + 1]), 14, height - 14);
+          const bankY = clamp(Math.max(surfaceY[leftX - 1], surfaceY[rightX + 1]), 12, height - 30);
           for (let bx = leftX - 2; bx <= rightX + 2; bx++) surfaceY[bx] = bankY;
           for (let k = leftX - 3; k >= 33; k--) {
             if (surfaceY[k] > surfaceY[k + 1] + 1) surfaceY[k] = surfaceY[k + 1] + 1;
@@ -693,27 +718,92 @@
       }
     }
 
+    // Warstwowe generowanie 15 naturalnych bloków (gleba, glina, żwir, węgiel, miedź, żelazo, złoto, granit, kryształy)
+    const oreBonus = (preset.oreMult - 1) * 0.11;
     for (let x = 0; x < width; x++) {
       const sy = surfaceY[x];
+      const dirtDepth = 3 + Math.round(noise.fbm(x * 0.11, 2.3, { octaves: 2 }) * 2.2);
+      const graniteStart = 22 + Math.round(noise.fbm(x * 0.08 + 5.1, 7.2, { octaves: 2 }) * 6);
+
       for (let y = 0; y < height; y++) {
         const idx = y * width + x;
-        if (y < sy) tiles[idx] = TILES.AIR;
-        else if (y === sy) tiles[idx] = TILES.GRASS;
-        else if (y <= sy + 3) tiles[idx] = TILES.DIRT;
-        else if (y >= height - 2) tiles[idx] = TILES.BEDROCK;
-        else {
+        if (y < sy) {
+          tiles[idx] = TILES.AIR;
+        } else if (y === sy) {
+          tiles[idx] = TILES.GRASS;
+        } else if (y >= height - 2) {
+          tiles[idx] = TILES.BEDROCK;
+        } else {
           const depth = y - sy;
-          const vIron = noise.fbm(x * 0.19 + 11.2, y * 0.19 + 3.1, { octaves: 2 });
-          const vGold = noise.fbm(x * 0.21 + 41.7, y * 0.21 + 19.3, { octaves: 2 });
-          const ironThresh = clamp(0.69 - (preset.oreMult - 1) * 0.12, 0.55, 0.74);
-          const goldThresh = clamp(0.75 - (preset.oreMult - 1) * 0.12, 0.61, 0.79);
-          if (depth >= 8 && vGold > goldThresh) tiles[idx] = TILES.ORE_GOLD;
-          else if (depth >= 4 && vIron > ironThresh) tiles[idx] = TILES.ORE_IRON;
-          else tiles[idx] = TILES.STONE;
+          if (depth <= dirtDepth) {
+            const nClay = noise.fbm(x * 0.16 + 3.2, y * 0.16 + 9.4, { octaves: 2 });
+            const nGrav = noise.fbm(x * 0.18 + 21.1, y * 0.18 + 1.9, { octaves: 2 });
+            if (depth >= 2 && nClay > 0.67) tiles[idx] = TILES.CLAY;
+            else if (depth >= 2 && nGrav > 0.70) tiles[idx] = TILES.GRAVEL;
+            else tiles[idx] = TILES.DIRT;
+          } else {
+            const vCoal    = noise.fbm(x * 0.18 + 6.4,  y * 0.18 + 14.2, { octaves: 2 });
+            const vCopper  = noise.fbm(x * 0.19 + 29.8, y * 0.19 + 8.7,  { octaves: 2 });
+            const vIron    = noise.fbm(x * 0.19 + 11.2, y * 0.19 + 3.1,  { octaves: 2 });
+            const vGold    = noise.fbm(x * 0.21 + 41.7, y * 0.21 + 19.3, { octaves: 2 });
+            const vCrystal = noise.fbm(x * 0.23 + 63.1, y * 0.23 + 31.5, { octaves: 2 });
+            const vMoss    = noise.fbm(x * 0.15 + 52.3, y * 0.15 + 12.6, { octaves: 2 });
+            const vGrav    = noise.fbm(x * 0.17 + 88.2, y * 0.17 + 4.4,  { octaves: 2 });
+            const vGranite = noise.fbm(x * 0.10 + 17.5, y * 0.10 + 44.1, { octaves: 2 });
+
+            const isDeepGranite = depth >= graniteStart || (depth >= 16 && vGranite > 0.66);
+
+            if (depth >= 26 && vCrystal > clamp(0.76 - oreBonus, 0.64, 0.80)) {
+              tiles[idx] = TILES.ORE_CRYSTAL;
+            } else if (depth >= 12 && vGold > clamp(0.74 - oreBonus, 0.60, 0.78)) {
+              tiles[idx] = TILES.ORE_GOLD;
+            } else if (depth >= 6 && vIron > clamp(0.68 - oreBonus, 0.55, 0.73)) {
+              tiles[idx] = TILES.ORE_IRON;
+            } else if (depth >= 5 && depth <= 26 && vCopper > clamp(0.69 - oreBonus, 0.56, 0.74)) {
+              tiles[idx] = TILES.ORE_COPPER;
+            } else if (depth >= 4 && depth <= 22 && vCoal > clamp(0.66 - oreBonus, 0.54, 0.72)) {
+              tiles[idx] = TILES.ORE_COAL;
+            } else if (depth <= 10 && vGrav > 0.74) {
+              tiles[idx] = TILES.GRAVEL;
+            } else if (!isDeepGranite && depth <= 14 && vMoss > 0.72) {
+              tiles[idx] = TILES.MOSSY_STONE;
+            } else {
+              tiles[idx] = isDeepGranite ? TILES.GRANITE : TILES.STONE;
+            }
+          }
         }
       }
     }
 
+    // Naturalne podziemne jaskinie z zamszonym kamieniem na ścianach (głębokość >= 11, bezpiecznie od powierzchni i wody)
+    const caveThresh = preset.id === 'deep_mines' ? 0.73 : 0.77;
+    for (let x = 15; x < width - 12; x++) {
+      const sy = surfaceY[x];
+      for (let y = sy + 11; y < height - 5; y++) {
+        const cv = noise.fbm(x * 0.12 + 73.1, y * 0.12 + 19.7, { octaves: 2 });
+        if (cv > caveThresh) {
+          tiles[y * width + x] = TILES.AIR;
+        }
+      }
+    }
+    // Obramuj wygenerowane jaskinie zamszonym kamieniem dla klimatu
+    for (let x = 15; x < width - 12; x++) {
+      const sy = surfaceY[x];
+      for (let y = sy + 10; y < height - 4; y++) {
+        const idx = y * width + x;
+        if (tiles[idx] !== TILES.STONE) continue;
+        if (
+          tiles[(y - 1) * width + x] === TILES.AIR ||
+          tiles[(y + 1) * width + x] === TILES.AIR ||
+          tiles[y * width + (x - 1)] === TILES.AIR ||
+          tiles[y * width + (x + 1)] === TILES.AIR
+        ) {
+          if (rng.chance(0.45)) tiles[idx] = TILES.MOSSY_STONE;
+        }
+      }
+    }
+
+    // Rzeki i fosy z brzegami z gliny/żwiru
     for (let i = 0; i < basins.length; i++) {
       const b = basins[i];
       const span = b.rightX - b.leftX + 1;
@@ -726,7 +816,7 @@
           if (wy < height - 3) tiles[wy * width + wx] = TILES.WATER;
         }
         const floorY = Math.min(height - 3, b.bankY + depth);
-        tiles[floorY * width + wx] = TILES.DIRT;
+        tiles[floorY * width + wx] = distFromEdge === 0 ? TILES.CLAY : TILES.GRAVEL;
         surfaceY[wx] = b.bankY;
       }
       for (let d = 0; d <= 3; d++) {
@@ -734,17 +824,17 @@
         if (wy >= height - 2) continue;
         const leftIdx = wy * width + (b.leftX - 1);
         const rightIdx = wy * width + (b.rightX + 1);
-        if (!isSolidTerrain(tiles[leftIdx])) tiles[leftIdx] = d === 0 ? TILES.GRASS : TILES.DIRT;
-        if (!isSolidTerrain(tiles[rightIdx])) tiles[rightIdx] = d === 0 ? TILES.GRASS : TILES.DIRT;
+        if (!isSolidTerrain(tiles[leftIdx])) tiles[leftIdx] = d === 0 ? TILES.GRASS : TILES.CLAY;
+        if (!isSolidTerrain(tiles[rightIdx])) tiles[rightIdx] = d === 0 ? TILES.GRASS : TILES.CLAY;
       }
     }
 
     for (let y = 1; y < height - 2; y++) {
       for (let x = 1; x < width - 1; x++) {
         if (tiles[y * width + x] !== TILES.WATER) continue;
-        if (tiles[y * width + (x - 1)] === TILES.AIR) tiles[y * width + (x - 1)] = tiles[(y - 1) * width + (x - 1)] === TILES.AIR ? TILES.GRASS : TILES.DIRT;
-        if (tiles[y * width + (x + 1)] === TILES.AIR) tiles[y * width + (x + 1)] = tiles[(y - 1) * width + (x + 1)] === TILES.AIR ? TILES.GRASS : TILES.DIRT;
-        if (tiles[(y + 1) * width + x] === TILES.AIR) tiles[(y + 1) * width + x] = TILES.DIRT;
+        if (tiles[y * width + (x - 1)] === TILES.AIR) tiles[y * width + (x - 1)] = tiles[(y - 1) * width + (x - 1)] === TILES.AIR ? TILES.GRASS : TILES.CLAY;
+        if (tiles[y * width + (x + 1)] === TILES.AIR) tiles[y * width + (x + 1)] = tiles[(y - 1) * width + (x + 1)] === TILES.AIR ? TILES.GRASS : TILES.CLAY;
+        if (tiles[(y + 1) * width + x] === TILES.AIR) tiles[(y + 1) * width + x] = TILES.GRAVEL;
       }
     }
 
@@ -756,6 +846,7 @@
       }
     }
 
+    // FIX ZAPISU TUNELI: metody ZAWSZE czytają world.tiles / world.fog / world.width / world.height!
     const world = {
       config: cfg,
       width,
@@ -773,17 +864,28 @@
       nextStructId: 1,
       navVersion: 1,
 
-      inBounds(x, y) { return x >= 0 && x < width && y >= 0 && y < height; },
-      getTile(x, y) { return (x >= 0 && x < width && y >= 0 && y < height) ? tiles[y * width + x] : TILES.BEDROCK; },
+      inBounds(x, y) {
+        return x >= 0 && x < world.width && y >= 0 && y < world.height;
+      },
+      getTile(x, y) {
+        return (x >= 0 && x < world.width && y >= 0 && y < world.height)
+          ? world.tiles[y * world.width + x]
+          : TILES.BEDROCK;
+      },
       setTile(x, y, val) {
-        if (x < 0 || x >= width || y < 0 || y >= height) return;
-        tiles[y * width + x] = val;
+        if (x < 0 || x >= world.width || y < 0 || y >= world.height) return;
+        world.tiles[y * world.width + x] = val;
         world.navVersion += 1;
       },
-      getFog(x, y) { return (x >= 0 && x < width && y >= 0 && y < height) ? fog[y * width + x] : FOG.HIDDEN; },
+      getFog(x, y) {
+        return (x >= 0 && x < world.width && y >= 0 && y < world.height)
+          ? world.fog[y * world.width + x]
+          : FOG.HIDDEN;
+      },
       setFog(x, y, val) {
-        if (x < 0 || x >= width || y < 0 || y >= height) return;
-        if (val > fog[y * width + x]) fog[y * width + x] = val;
+        if (x < 0 || x >= world.width || y < 0 || y >= world.height) return;
+        const i = y * world.width + x;
+        if (val > world.fog[i]) world.fog[i] = val;
       }
     };
 
@@ -818,6 +920,30 @@
     return st;
   }
 
+  function getActiveBuildSiteCount(session) {
+    let count = 0;
+    session.world.structures.forEach((st) => {
+      if (st.underConstruction) count++;
+    });
+    return count;
+  }
+
+  function completeConstructionSite(session, st, callbacks = {}) {
+    if (!st || !st.underConstruction) return false;
+    const def = BLOCK_MAP.get(st.defId);
+    st.underConstruction = false;
+    st.buildProgress = 1;
+    st.activeBuilders = 0;
+    st.hp = st.maxHp;
+    session.world.navVersion += 1;
+    session.economy.progress.totalBlocksBuilt += 1;
+    session.guide.steps.builtBlock = true;
+    recomputeRates(session);
+    refreshFogForWorld(session.world, session.units);
+    if (callbacks.onBuildComplete) callbacks.onBuildComplete(st, def);
+    return true;
+  }
+
   function placeEnemyBridgeAt(world, gx, gy) {
     if (!world.inBounds(gx, gy)) return null;
     if (getStructureAt(world, gx, gy)) return getStructureAt(world, gx, gy);
@@ -829,6 +955,10 @@
       level: 1,
       x: gx, y: gy, w: 1, h: 1,
       dir: 1, isOpen: false,
+      underConstruction: false,
+      buildProgress: 1,
+      buildTimeTotal: 0,
+      activeBuilders: 0,
       hp: def.hp, maxHp: def.hp,
       fireCooldown: 0
     };
@@ -852,6 +982,10 @@
       level: 1,
       x: gx, y: gy, w: 1, h: 1,
       dir: 1, isOpen: false,
+      underConstruction: false,
+      buildProgress: 1,
+      buildTimeTotal: 0,
+      activeBuilders: 0,
       hp: def.hp, maxHp: def.hp,
       fireCooldown: 0
     };
@@ -951,7 +1085,7 @@
 
     let nearTorch = false;
     world.structures.forEach((st) => {
-      if (st.defId === 'torch_post' && Math.hypot(st.x - gx, st.y - gy) <= 6.5) nearTorch = true;
+      if (st.defId === 'torch_post' && !st.underConstruction && Math.hypot(st.x - gx, st.y - gy) <= 6.5) nearTorch = true;
     });
     if (nearTorch) return null;
 
@@ -964,6 +1098,10 @@
       x: gx, y: gy, w: 1, h: 1,
       dir: 1, isOpen: false,
       autoPlaced: true,
+      underConstruction: false,
+      buildProgress: 1,
+      buildTimeTotal: 0,
+      activeBuilders: 0,
       hp: def.hp, maxHp: def.hp,
       fireCooldown: 0
     };
@@ -996,6 +1134,7 @@
       }
     }
     world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = BLOCK_MAP.get(st.defId);
       let lr = (def && def.lightRadius) || 0;
       if (st.defId === 'bridge_wood' && (st.level || 1) >= 4) lr = Math.max(lr, 4.5);
@@ -1010,20 +1149,25 @@
       const gx = Math.round(u.x);
       const gy = Math.round(u.y);
       if (!isSolidTerrain(world.getTile(gx, gy))) {
-        revealFogCircle(world, gx, gy, u.role === 'miner' ? 5.0 : 3.2);
+        revealFogCircle(world, gx, gy, u.role === 'miner' ? 5.2 : 3.2);
       }
     }
   }
 
   // =========================================================================
-  // 7. FIZYKA GRAWITACJI (ZERO PODSKAKIWANIA W MIEJSCU!), LOS I A*
+  // 7. FIZYKA GRAWITACJI (IGNORUJE PLACE BUDOWY!), LOS I A*
   // =========================================================================
+  function getActiveStructureAt(world, gx, gy) {
+    const st = getStructureAt(world, gx, gy);
+    return (st && !st.underConstruction) ? st : null;
+  }
+
   function isCellBlockedFor(world, gx, gy, faction) {
     if (!world.inBounds(gx, gy)) return true;
     const tid = world.getTile(gx, gy);
     if (isSolidTerrain(tid)) return true;
 
-    const st = getStructureAt(world, gx, gy);
+    const st = getActiveStructureAt(world, gx, gy);
     const def = st ? BLOCK_MAP.get(st.defId) : null;
 
     if (tid === TILES.WATER) {
@@ -1041,7 +1185,7 @@
   }
 
   function hasClimbableAt(world, gx, gy) {
-    const st = getStructureAt(world, gx, gy);
+    const st = getActiveStructureAt(world, gx, gy);
     if (!st) return false;
     const def = BLOCK_MAP.get(st.defId);
     return Boolean(def && (def.isStairs || def.isLadder));
@@ -1051,7 +1195,7 @@
     if (!world.inBounds(gx, gy + 1)) return true;
     if (isSolidTerrain(world.getTile(gx, gy + 1))) return true;
 
-    const st = getStructureAt(world, gx, gy + 1);
+    const st = getActiveStructureAt(world, gx, gy + 1);
     if (st) {
       const def = BLOCK_MAP.get(st.defId);
       if (!def) return false;
@@ -1108,7 +1252,7 @@
       if (!world.inBounds(cx, cy)) return false;
       if (isSolidTerrain(world.getTile(cx, cy))) return false;
 
-      const st = getStructureAt(world, cx, cy);
+      const st = getActiveStructureAt(world, cx, cy);
       if (st) {
         const def = BLOCK_MAP.get(st.defId);
         if (def && def.blocksSight) {
@@ -1167,7 +1311,7 @@
     const faction = opts.faction || 'ally';
     const allowPartial = opts.allowPartial !== false;
     const canClimbWalls = Boolean(opts.canClimbWalls);
-    const maxNodes = opts.maxNodes || 950;
+    const maxNodes = opts.maxNodes || 1050;
     const W = world.width;
     const H = world.height;
 
@@ -1229,7 +1373,7 @@
 
       const curG = gScore[cur.id];
       const onClimb = hasClimbableAt(world, cur.x, cur.y);
-      const stCur = getStructureAt(world, cur.x, cur.y);
+      const stCur = getActiveStructureAt(world, cur.x, cur.y);
       const onLadder = Boolean(stCur && BLOCK_MAP.get(stCur.defId) && BLOCK_MAP.get(stCur.defId).isLadder);
 
       for (let dir = -1; dir <= 1; dir += 2) {
@@ -1274,7 +1418,7 @@
           pushNeighbor(cur.id, curG, cur.x, cur.y + 1, 1.02);
         }
       } else {
-        const belowSt = getStructureAt(world, cur.x, cur.y + 1);
+        const belowSt = getActiveStructureAt(world, cur.x, cur.y + 1);
         const belowDef = belowSt ? BLOCK_MAP.get(belowSt.defId) : null;
         if (belowDef && (belowDef.isLadder || belowDef.isStairs)) {
           pushNeighbor(cur.id, curG, cur.x, cur.y + 1, 1.04);
@@ -1303,7 +1447,7 @@
     let gy = clamp(Math.round(entity.y), 0, world.height - 1);
 
     const tid = world.getTile(gx, gy);
-    const stHere = getStructureAt(world, gx, gy);
+    const stHere = getActiveStructureAt(world, gx, gy);
     const bridgeOnWater = Boolean(tid === TILES.WATER && stHere && BLOCK_MAP.get(stHere.defId) && BLOCK_MAP.get(stHere.defId).isBridge);
 
     if (isSolidTerrain(tid) || bridgeOnWater || (tid === TILES.WATER && !isWaterSurface(world, gx, gy))) {
@@ -1505,7 +1649,7 @@
       faction,
       allowPartial: opts.allowPartial !== false,
       canClimbWalls: Boolean(opts.canClimbWalls),
-      maxNodes: opts.maxNodes || 950
+      maxNodes: opts.maxNodes || 1050
     });
     if (p && p.length > 0) {
       entity.path = p;
@@ -1531,7 +1675,7 @@
   }
 
   // =========================================================================
-  // 8. JEDNOSTKI, SKÓRKI (10 WARIANTÓW), SESJA, EKONOMIA I ULEPSZENIA POZ. 5/7
+  // 8. JEDNOSTKI (SPEED JITTER!), SKÓRKI, SESJA, EKONOMIA I ULEPSZENIA POZ. 5/7
   // =========================================================================
   function isUnitUnlocked(session, unitId) {
     const def = UNIT_MAP.get(unitId);
@@ -1572,12 +1716,13 @@
     const atkBuff = buffActive ? (u.buffAtkMult || 1.0) : 1.0;
     const spdBuff = buffActive ? (u.buffSpdMult || 1.0) : 1.0;
     const armBuff = buffActive ? (u.buffArmorBonus || 0) : 0;
+    const jitter = Number(u.speedJitter) || 1.0;
 
     return {
       maxHp: Math.round(base.hp * (1 + (lvl - 1) * 0.22)),
       dmg: Math.round(base.dmg * (1 + (lvl - 1) * 0.21) * atkBuff),
       armor: (base.armor || 0) + Math.floor((lvl - 1) * 1.15) + armBuff,
-      speed: Number((base.speed * (1 + (lvl - 1) * 0.04) * spdBuff).toFixed(2)),
+      speed: Number((base.speed * (1 + (lvl - 1) * 0.04) * spdBuff * jitter).toFixed(2)),
       range: Number((base.range + (base.range > 3 ? (lvl - 1) * 0.55 : 0)).toFixed(1)),
       workMult: 1 + (lvl - 1) * 0.18,
       critChance: lvl >= 4 ? Math.min(0.40, 0.10 + (lvl - 4) * 0.10) : 0
@@ -1588,12 +1733,17 @@
     const def = UNIT_MAP.get(role) || UNITS[0];
     const id = session.nextUnitId++;
     const name = UNIT_NAMES[id % UNIT_NAMES.length];
+    const jitter = session.rng ? Number(session.rng.range(0.92, 1.08).toFixed(3)) : Number((0.92 + ((id * 37) % 16) * 0.01).toFixed(3));
     return {
       id,
       role: def.id,
       name,
       level: 1,
       skinId: 'default',
+      speedJitter: jitter,
+      formationRole: null,
+      isBuildingNow: false,
+      assignedBuildUid: null,
       x: gx,
       y: gy,
       vx: 0,
@@ -1642,6 +1792,8 @@
     if (!u) return { ok: false, reason: 'Jednostka nie istnieje.' };
 
     u.assignedDigKey = null;
+    u.assignedBuildUid = null;
+    u.isBuildingNow = false;
     u.retreatingForHeal = false;
 
     if (mode === 'auto') {
@@ -1738,7 +1890,10 @@
     u.orderMode = 'auto';
     u.orderTarget = null;
     u.assignedDigKey = null;
+    u.assignedBuildUid = null;
+    u.isBuildingNow = false;
     u.reservedSpot = null;
+    u.formationRole = null;
     u.path = [];
     u.tasks = buildUnitTaskQueue(session, u);
     recomputeRates(session);
@@ -1746,7 +1901,7 @@
   }
 
   function getStructureUpgradeCost(st) {
-    if (!st) return null;
+    if (!st || st.underConstruction) return null;
     const def = BLOCK_MAP.get(st.defId);
     const curLvl = st.level || 1;
     if (!def || def.autoOnly || curLvl >= (def.maxLevel || 1)) return null;
@@ -1764,7 +1919,7 @@
   }
 
   function getStructureNextPerk(st) {
-    if (!st) return '';
+    if (!st || st.underConstruction) return '';
     const def = BLOCK_MAP.get(st.defId);
     const nextLvl = (st.level || 1) + 1;
     if (!def || !def.upgradePerks) return '';
@@ -1775,6 +1930,7 @@
     if (session.defense.phase === 'active') return { ok: false, reason: 'Nie można ulepszać budowli podczas fali.' };
     const st = session.world.structures.get(uid);
     if (!st) return { ok: false, reason: 'Budowla nie istnieje.' };
+    if (st.underConstruction) return { ok: false, reason: 'Najpierw Robotnicy muszą ukończyć budowę.' };
     const cost = getStructureUpgradeCost(st);
     if (!cost) return { ok: false, reason: 'Budowla osiągnęła maksymalny poziom.' };
     if (!canAfford(session.resources, cost)) return { ok: false, reason: 'Za mało surowców na ulepszenie.' };
@@ -1804,7 +1960,7 @@
     const prepSec = Math.max(90, Math.round(diff.prepSec * tempoMult));
 
     const session = {
-      version: 6,
+      version: 8,
       isTutorialSandbox: false,
       world,
       rng,
@@ -1900,6 +2056,10 @@
         level: 1,
         x, y: gy, w: def.w, h: def.h,
         dir, isOpen: false,
+        underConstruction: false,
+        buildProgress: 1,
+        buildTimeTotal: computeBuildTimeSec(def),
+        activeBuilders: 0,
         hp: def.hp, maxHp: def.hp,
         fireCooldown: 0
       };
@@ -1921,6 +2081,7 @@
       session.units.push(u);
     };
     addStartUnit('worker', 15);
+    addStartUnit('worker', 17); // 2 robotników na start do płynnego budowania!
     addStartUnit('farmer', 19);
     addStartUnit('miner', 22);
     addStartUnit('knight', 24);
@@ -1934,6 +2095,7 @@
   function getBedsCapacity(session) {
     let beds = 5;
     session.world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = BLOCK_MAP.get(st.defId);
       if (def && def.beds) beds += def.beds + ((st.level || 1) - 1) * 2;
     });
@@ -1945,6 +2107,7 @@
     let barracksBonus = 0;
     let hasStatue = false;
     session.world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       if (st.defId === 'barracks') barracksBonus = Math.max(barracksBonus, 0.15 + ((st.level || 1) - 1) * 0.06);
       if (st.defId === 'decor_king_statue') hasStatue = true;
     });
@@ -1985,6 +2148,7 @@
     let pop = 0;
 
     session.world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const lvl = st.level || 1;
       if (st.defId === 'farm_wheat') farmPower += 1 + (lvl - 1) * 0.45;
       if (st.defId === 'sawmill') sawmillPower += 1 + (lvl - 1) * 0.50;
@@ -2015,7 +2179,7 @@
   }
 
   // =========================================================================
-  // 9. BUDOWANIE NA SIATCE, KOPANIE (LIMIT 16) I ODZNACZANIE WYKOPÓW (PPM)
+  // 9. BUDOWANIE NA SIATCE (PLACE BUDOWY + LIMIT KOLEJKI), KOPANIE I ODZNACZANIE
   // =========================================================================
   function isDlcUnlocked(session, dlcKey) {
     if (!dlcKey) return true;
@@ -2028,7 +2192,9 @@
     const st = getStructureAt(world, x, y);
     if (!st) return false;
     const def = BLOCK_MAP.get(st.defId);
-    return Boolean(def && (def.standOnTop || def.isStairs || def.isBridge));
+    if (!def) return false;
+    if (def.isBridge) return true; // Pozwala planować serię przęseł mostu naraz
+    return Boolean(!st.underConstruction && (def.standOnTop || def.isStairs));
   }
 
   function isBridgeAnchoredWithinSpan(world, gx, gy, maxSpan = 10) {
@@ -2042,7 +2208,7 @@
         const def = BLOCK_MAP.get(st.defId);
         if (!def) break;
         if (def.isBridge) continue;
-        if (def.standOnTop || def.isStairs) return true;
+        if (!st.underConstruction && (def.standOnTop || def.isStairs)) return true;
         break;
       }
     }
@@ -2055,6 +2221,11 @@
     if (session.defense.phase === 'active') return { ok: false, reason: 'Budowanie jest zablokowane podczas fali.' };
     if (!isDlcUnlocked(session, def.dlcKey)) return { ok: false, reason: 'Ten dodatek DLC jest jeszcze zablokowany.' };
 
+    const activeSites = getActiveBuildSiteCount(session);
+    if (activeSites >= MAX_BUILD_QUEUE) {
+      return { ok: false, reason: `Limit kolejki budowania (${activeSites}/${MAX_BUILD_QUEUE}). Poczekaj aż Robotnicy ukończą obecne budowy.` };
+    }
+
     const world = session.world;
     if (gx < 13 || gx + def.w - 1 > world.spawnX - 6) {
       return { ok: false, reason: 'Za blisko Warowni Króla lub Obozu Wroga.' };
@@ -2066,7 +2237,7 @@
       const t = world.getTile(gx, gy);
       const validTile = (t === TILES.AIR) || isWaterSurface(world, gx, gy);
       if (!validTile) return { ok: false, reason: 'Most stawiasz w powietrzu albo na powierzchni wody.' };
-      if (getStructureAt(world, gx, gy)) return { ok: false, reason: 'Tu już stoi inna budowla.' };
+      if (getStructureAt(world, gx, gy)) return { ok: false, reason: 'Tu już stoi inna budowla lub plac budowy.' };
 
       const touchesSide = isBridgeAnchorCell(world, gx - 1, gy) || isBridgeAnchorCell(world, gx + 1, gy);
       if (!touchesSide) return { ok: false, reason: 'Most musi przylegać z lewej lub prawej strony do muru, terenu albo innego mostu.' };
@@ -2083,7 +2254,7 @@
         if (world.getFog(tx, ty) === FOG.HIDDEN) return { ok: false, reason: 'Najpierw wykop ten obszar.' };
         const t = world.getTile(tx, ty);
         if (t !== TILES.AIR) return { ok: false, reason: 'Pole jest zajęte przez teren lub wodę.' };
-        if (getStructureAt(world, tx, ty)) return { ok: false, reason: 'Tu już stoi inna budowla.' };
+        if (getStructureAt(world, tx, ty)) return { ok: false, reason: 'Tu już stoi inna budowla lub plac budowy.' };
       }
     }
 
@@ -2094,7 +2265,7 @@
       if (isSolidTerrain(world.getTile(bx, by))) {
         hasSupport = true;
       } else {
-        const below = getStructureAt(world, bx, by);
+        const below = getActiveStructureAt(world, bx, by);
         const belowDef = below ? BLOCK_MAP.get(below.defId) : null;
         if (below && belowDef) {
           const roofRow = below.y - below.h + 1;
@@ -2103,7 +2274,7 @@
       }
     }
 
-    if (!hasSupport) return { ok: false, reason: 'Budowla musi stać na stabilnym podłożu.' };
+    if (!hasSupport) return { ok: false, reason: 'Budowla musi stać na stabilnym, ukończonym podłożu.' };
     if (!canAfford(session.resources, def.cost)) return { ok: false, reason: 'Za mało surowców.' };
     return { ok: true };
   }
@@ -2114,6 +2285,7 @@
     const def = BLOCK_MAP.get(defId);
     spendResources(session.resources, def.cost);
 
+    const buildTime = computeBuildTimeSec(def);
     const st = {
       uid: `st_${session.world.nextStructId++}`,
       defId: def.id,
@@ -2121,16 +2293,18 @@
       x: gx, y: gy, w: def.w, h: def.h,
       dir: dir === -1 ? -1 : 1,
       isOpen: false,
-      hp: def.hp, maxHp: def.hp,
+      underConstruction: true,
+      buildProgress: 0,
+      buildTimeTotal: buildTime,
+      activeBuilders: 0,
+      hp: Math.max(25, Math.round(def.hp * 0.25)),
+      maxHp: def.hp,
       fireCooldown: 0
     };
     registerStructure(session.world, st);
-    session.economy.progress.totalBlocksBuilt += 1;
-    session.guide.steps.builtBlock = true;
-    recomputeRates(session);
-    refreshFogForWorld(session.world, session.units);
     if (fxCallbacks.onBuild) fxCallbacks.onBuild(st);
-    return { ok: true, structure: st };
+    const usedQueue = getActiveBuildSiteCount(session);
+    return { ok: true, structure: st, buildTime, queueUsed: usedQueue, queueMax: MAX_BUILD_QUEUE };
   }
 
   function rotateStructureAt(session, gx, gy) {
@@ -2146,7 +2320,7 @@
 
   function toggleGateAt(session, uid) {
     const st = session.world.structures.get(uid);
-    if (!st) return { ok: false };
+    if (!st || st.underConstruction) return { ok: false };
     const def = BLOCK_MAP.get(st.defId);
     if (!def || !def.isGate) return { ok: false };
     st.isOpen = !st.isOpen;
@@ -2160,11 +2334,26 @@
     if (!st) return { ok: false, reason: 'Brak budowli na tym polu.' };
     const def = BLOCK_MAP.get(st.defId);
     if (def && def.isEnemyStruct) return { ok: false, reason: 'Wrogie mosty mogą rozbić Twoi żołnierze z bliska.' };
+
+    const wasSite = Boolean(st.underConstruction);
     unregisterStructure(session.world, st.uid);
-    if (def && !def.autoOnly && !st.autoPlaced) refundResources(session.resources, def.cost, 0.65);
+    if (def && !def.autoOnly && !st.autoPlaced) {
+      refundResources(session.resources, def.cost, wasSite ? 1.0 : 0.65);
+    }
+
+    // Zwolnij robotników przypisanych do anulowanego placu
+    for (let i = 0; i < session.units.length; i++) {
+      const u = session.units[i];
+      if (u && u.assignedBuildUid === st.uid) {
+        u.assignedBuildUid = null;
+        u.isBuildingNow = false;
+        u.path = [];
+      }
+    }
+
     if (session.selectedStructId === st.uid) session.selectedStructId = null;
     recomputeRates(session);
-    return { ok: true, structure: st };
+    return { ok: true, structure: st, wasSite };
   }
 
   function addDigRect(session, x1, y1, x2, y2) {
@@ -2216,7 +2405,6 @@
     return { ok: true, added, remaining: Math.max(0, MAX_MANUAL_DIG_ORDERS - currentManual) };
   }
 
-  // Odznaczanie bloków do wykopania (PPM w narzędziu Kop [2])
   function removeDigRect(session, x1, y1, x2, y2) {
     const world = session.world;
     const minX = clamp(Math.min(x1, x2), 0, world.width - 1);
@@ -2232,7 +2420,6 @@
         world.digOrders.delete(key);
         removed++;
 
-        // Zwolnij każdego górnika/robotnika, który szedł kopać dokładnie to pole
         for (let i = 0; i < session.units.length; i++) {
           const u = session.units[i];
           if (u && u.assignedDigKey === key) {
@@ -2263,19 +2450,64 @@
       maybePlaceAutoTorch(world, order.x, order.y);
     }
 
-    revealFogCircle(world, order.x, order.y, 4.0);
+    revealFogCircle(world, order.x, order.y, 4.2);
 
     const minerBonus = unit && unit.role === 'miner' ? 1.5 : 1.0;
     let rewardTxt = '';
-    if (tid === TILES.ORE_GOLD) {
-      const amt = Math.round(28 * minerBonus);
+    if (tid === TILES.ORE_CRYSTAL) {
+      const gAmt = Math.round(52 * minerBonus);
+      const iAmt = Math.round(10 * minerBonus);
+      session.resources.gold += gAmt;
+      session.resources.iron += iAmt;
+      session.economy.progress.totalCrownsEarned += gAmt;
+      rewardTxt = `+${gAmt} Zł. +${iAmt} Żel.`;
+    } else if (tid === TILES.ORE_GOLD) {
+      const amt = Math.round(30 * minerBonus);
       session.resources.gold += amt;
       session.economy.progress.totalCrownsEarned += amt;
       rewardTxt = `+${amt} Złota`;
     } else if (tid === TILES.ORE_IRON) {
-      const amt = Math.round(12 * minerBonus);
+      const amt = Math.round(13 * minerBonus);
       session.resources.iron += amt;
       rewardTxt = `+${amt} Żelaza`;
+    } else if (tid === TILES.ORE_COPPER) {
+      const gAmt = Math.round(14 * minerBonus);
+      const iAmt = Math.round(6 * minerBonus);
+      session.resources.gold += gAmt;
+      session.resources.iron += iAmt;
+      session.economy.progress.totalCrownsEarned += gAmt;
+      rewardTxt = `+${gAmt} Zł. +${iAmt} Żel.`;
+    } else if (tid === TILES.ORE_COAL) {
+      const sAmt = Math.round(8 * minerBonus);
+      const gAmt = Math.round(8 * minerBonus);
+      session.resources.stone += sAmt;
+      session.resources.gold += gAmt;
+      session.economy.progress.totalCrownsEarned += gAmt;
+      rewardTxt = `+${sAmt} Kam. +${gAmt} Zł.`;
+    } else if (tid === TILES.GRANITE) {
+      const amt = Math.round(16 * minerBonus);
+      session.resources.stone += amt;
+      rewardTxt = `+${amt} Kamienia`;
+    } else if (tid === TILES.MOSSY_STONE) {
+      const amt = Math.round(11 * minerBonus);
+      session.resources.stone += amt;
+      rewardTxt = `+${amt} Kamienia`;
+    } else if (tid === TILES.CLAY) {
+      const sAmt = Math.round(8 * minerBonus);
+      const gAmt = Math.round(5 * minerBonus);
+      session.resources.stone += sAmt;
+      session.resources.gold += gAmt;
+      session.economy.progress.totalCrownsEarned += gAmt;
+      rewardTxt = `+${sAmt} Kam. +${gAmt} Zł.`;
+    } else if (tid === TILES.GRAVEL) {
+      const sAmt = Math.round(6 * minerBonus);
+      session.resources.stone += sAmt;
+      if (session.rng && session.rng.chance(0.35)) {
+        session.resources.iron += 2;
+        rewardTxt = `+${sAmt} Kam. +2 Żel.`;
+      } else {
+        rewardTxt = `+${sAmt} Kamienia`;
+      }
     } else if (tid === TILES.STONE) {
       const amt = Math.round(10 * minerBonus);
       session.resources.stone += amt;
@@ -2320,6 +2552,7 @@
   function getRepairAllInfo(session) {
     let count = 0; let wood = 0; let stone = 0; let gold = 0;
     session.world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = BLOCK_MAP.get(st.defId);
       if (st.hp < st.maxHp && def && !def.autoOnly && !def.isEnemyStruct) {
         count++;
@@ -2344,6 +2577,7 @@
     if (!canAfford(session.resources, info.cost)) return { ok: false, reason: 'Za mało surowców na naprawę.' };
     spendResources(session.resources, info.cost);
     session.world.structures.forEach((st) => {
+      if (st.underConstruction) return;
       const def = BLOCK_MAP.get(st.defId);
       if (def && !def.isEnemyStruct) st.hp = st.maxHp;
     });
@@ -2403,8 +2637,8 @@
       session.resources.food = Math.max(0, session.resources.food + r.food / 60);
       if (r.gold > 0) session.economy.progress.totalCrownsEarned += r.gold / 60;
 
-      // Autoregeneracja ulepszonych fortyfikacji (Poz. 4: +6/7 HP/s, Poz. 5: +12/14 HP/s)
       session.world.structures.forEach((st) => {
+        if (st.underConstruction) return;
         const lvl = st.level || 1;
         if (lvl >= 4 && st.hp < st.maxHp && (st.defId === 'wall_wood' || st.defId === 'wall_stone' || st.defId === 'gate_wood')) {
           const regen = st.defId === 'wall_wood' ? (lvl >= 5 ? 12 : 6) : (lvl >= 5 ? 14 : 7);
@@ -2442,7 +2676,7 @@
   }
 
   // =========================================================================
-  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS — ZACHOWUJE SKÓRKI I POZIOMY 5/7)
+  // 11. ZAPIS I ODCZYT (.JSON + AUTOZAPIS — TUNEL 1:1 + PLACE BUDOWY + SKÓRKI)
   // =========================================================================
   function serializeSession(session) {
     const w = session.world;
@@ -2475,6 +2709,7 @@
       units: session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).map((u) => ({
         id: u.id, role: u.role, name: u.name, level: u.level || 1,
         skinId: u.skinId || 'default',
+        speedJitter: Number(u.speedJitter) || 1.0,
         x: u.x, y: u.y, hp: u.hp, maxHp: u.maxHp, kills: u.kills || 0
       })),
       nextUnitId: session.nextUnitId,
@@ -2500,7 +2735,21 @@
     w.nextStructId = raw.world.nextStructId || 10;
     w.structures.clear();
     w.occMap.clear();
-    (raw.world.structures || []).forEach((st) => registerStructure(w, Object.assign({ level: 1 }, st)));
+
+    (raw.world.structures || []).forEach((st) => {
+      const def = BLOCK_MAP.get(st.defId);
+      const isUnder = Boolean(st.underConstruction);
+      const cleanSt = Object.assign({
+        level: 1,
+        underConstruction: isUnder,
+        buildProgress: isUnder ? clamp(Number(st.buildProgress) || 0, 0, 0.99) : 1,
+        buildTimeTotal: Number(st.buildTimeTotal) || computeBuildTimeSec(def),
+        activeBuilders: 0
+      }, st);
+      cleanSt.activeBuilders = 0;
+      registerStructure(w, cleanSt);
+    });
+
     w.digOrders.clear();
     (raw.world.digOrders || []).forEach((o) => w.digOrders.set(`${o.x},${o.y}`, Object.assign({ auto: false, skipUntil: 0, createdAt: 0, unreachableSec: 0 }, o)));
 
@@ -2521,12 +2770,16 @@
     base.units = (raw.units || []).map((u) => {
       const nu = Object.assign(createUnit(base, u.role, u.x, u.y), u);
       if (!nu.skinId) nu.skinId = 'default';
+      if (!nu.speedJitter) nu.speedJitter = Number((0.92 + ((nu.id * 37) % 16) * 0.01).toFixed(3));
+      nu.assignedBuildUid = null;
+      nu.isBuildingNow = false;
       nu.tasks = buildUnitTaskQueue(base, nu);
       return nu;
     });
     base.nextUnitId = Math.max(base.nextUnitId, Number(raw.nextUnitId) || (base.units.length + 2));
     if (raw.guide) base.guide = Object.assign(base.guide, raw.guide);
 
+    w.navVersion += 1;
     recomputeRates(base);
     refreshFogForWorld(w, base.units);
     return { ok: true, session: base };
@@ -2609,6 +2862,7 @@
     TILES,
     FOG,
     MAX_MANUAL_DIG_ORDERS,
+    MAX_BUILD_QUEUE,
     MAX_UNIT_LEVEL,
     WORLD_SIZES,
     WORLD_PRESETS,
@@ -2625,13 +2879,17 @@
     randomSeedText,
     loadSettings,
     saveSettings,
+    computeBuildTimeSec,
     createSession,
     createUnit,
     isSolidTerrain,
     isWaterSurface,
     getStructureAt,
+    getActiveStructureAt,
     registerStructure,
     unregisterStructure,
+    getActiveBuildSiteCount,
+    completeConstructionSite,
     placeEnemyBridgeAt,
     ensureAutoLadderAt,
     maintainAutoMineShaft,
