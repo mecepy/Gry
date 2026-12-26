@@ -3,7 +3,7 @@
    Plik: gra-kolonia-grafika.js (Plik 1/3 — 9 Wrogów/Pojazdów + Portrety UI)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
-   Zero emoji · 100% Canvas 2D + wektorowe SVG UI
+   Zero emoji · 100% Canvas 2D + wektorowe SVG Uii
    Eksport globalny: window.KoloniaGrafika
    ========================================================================== */
 (function () {
