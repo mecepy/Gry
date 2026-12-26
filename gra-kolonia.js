@@ -1,11 +1,12 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Plik 3/3 — Lista Zadań AI + 11/13 Klas + Auto-Szyby)
+   Plik: gra-kolonia.js (Etap 4/4 — 8-Utworowa Muzyka + Moduł AI + Mosty)
    Rejestracja: GameEngine.register('kolonia', ...)
-   Zależności ładowane automatycznie (płaska struktura obok index.html):
-     - gra-kolonia-grafika.js
-     - gra-kolonia-silnik.js
-     - gra-kolonia-dlc.js
+   Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
+     1. gra-kolonia-grafika.js (window.KoloniaGrafika)
+     2. gra-kolonia-silnik.js  (window.KoloniaSilnik)
+     3. gra-kolonia-ai.js      (window.KoloniaAI)
+     4. gra-kolonia-dlc.js     (window.KoloniaDLC)
    Wykorzystuje GameEngine v2.0: Canvas, Camera, Lighting2D, Particles,
    Loop, Math2D, Storage, FX oraz GameSound + Web Audio API Music Engine.
    Zero emoji · 100% Canvas 2D + SVG
@@ -14,10 +15,11 @@
   'use strict';
 
   const GAME_ID = 'kolonia';
-  const STYLE_ID = 'kol-v5-forged-styles';
+  const STYLE_ID = 'kol-v6-forged-styles';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
+    { file: 'gra-kolonia-ai.js',      globalName: 'KoloniaAI' },
     { file: 'gra-kolonia-dlc.js',     globalName: 'KoloniaDLC' }
   ]);
 
@@ -32,7 +34,7 @@
       }
       const script = document.createElement('script');
       const isLocal = window.location && window.location.protocol === 'file:';
-      script.src = isLocal ? filename : `${filename}?v=11`;
+      script.src = isLocal ? filename : `${filename}?v=12`;
       script.async = false;
       script.dataset.kol2Dep = filename;
       script.onload = () => {
@@ -48,7 +50,7 @@
   }
 
   function ensureDependencies() {
-    if (window.KoloniaGrafika && window.KoloniaSilnik) {
+    if (window.KoloniaGrafika && window.KoloniaSilnik && window.KoloniaAI) {
       return Promise.resolve();
     }
     if (depsPromise) return depsPromise;
@@ -85,7 +87,9 @@
   }
 
   // =========================================================================
-  // 1. ADAPTACYJNY SILNIK MUZYKI ŚREDNIOWIECZNEJ (WEB AUDIO API)
+  // 1. WIELOUTWOROWY, DYNAMICZNY SILNIK MUZYCZNY (8 UTWORÓW + WARIACJE)
+  //    4 utwory pokoju + 4 utwory bojowe, płynne przełączanie co ~30s,
+  //    wariacje sekcji A/B oraz warstwy bębnów i rogów wg natężenia walki.
   // =========================================================================
   function createMusicEngine(getSoundEnabledFn) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -95,31 +99,152 @@
     let noiseBuffer = null;
     let timerId = null;
 
-    let mode = 'peace';
+    let mode = 'peace'; // 'peace' | 'combat'
     let enabled = true;
     let paused = false;
     let volume = 0.7;
+    let intensity = 0; // 0..1 natężenie bitwy
+
+    let trackIdx = 0;
     let stepIdx = 0;
     let barIdx = 0;
+    let trackElapsedSec = 0;
     let nextNoteTime = 0;
     let destroyed = false;
 
-    const PEACE_DRONES = [73.42, 65.41, 55.00, 73.42];
-    const PEACE_MELODY = [
-      [293.66, 0, 349.23, 440.00, 392.00, 0, 329.63, 293.66],
-      [261.63, 0, 329.63, 392.00, 349.23, 0, 293.66, 261.63],
-      [220.00, 0, 261.63, 329.63, 392.00, 349.23, 329.63, 0],
-      [293.66, 329.63, 349.23, 0, 440.00, 0, 392.00, 293.66]
+    const PEACE_TRACKS = [
+      {
+        name: 'Dwór Królewski',
+        stepDur: 0.38,
+        wave: 'triangle',
+        drones: [73.42, 65.41, 55.00, 73.42], // D2, C2, A1, D2 (D-dorycka)
+        melody: [
+          [293.66, 0, 349.23, 440.00, 392.00, 0, 329.63, 293.66],
+          [261.63, 0, 329.63, 392.00, 349.23, 0, 293.66, 261.63],
+          [220.00, 0, 261.63, 329.63, 392.00, 349.23, 329.63, 0],
+          [293.66, 329.63, 349.23, 0, 440.00, 0, 392.00, 293.66]
+        ],
+        flute: [587.33, 523.25, 440.00, 587.33]
+      },
+      {
+        name: 'Poranek w Osadzie',
+        stepDur: 0.33,
+        wave: 'triangle',
+        drones: [98.00, 87.31, 65.41, 98.00], // G2, F2, C2, G2 (G-miksolidyjska)
+        melody: [
+          [392.00, 440.00, 493.88, 0, 587.33, 493.88, 440.00, 392.00],
+          [349.23, 0, 440.00, 523.25, 493.88, 0, 440.00, 349.23],
+          [261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 0],
+          [392.00, 0, 493.88, 440.00, 587.33, 523.25, 493.88, 392.00]
+        ],
+        flute: [783.99, 698.46, 523.25, 783.99]
+      },
+      {
+        name: 'Echa Kopalni',
+        stepDur: 0.44,
+        wave: 'sine',
+        drones: [55.00, 65.41, 73.42, 55.00], // A1, C2, D2, A1 (A-moll)
+        melody: [
+          [220.00, 0, 0, 261.63, 329.63, 0, 293.66, 0],
+          [261.63, 0, 329.63, 0, 392.00, 329.63, 0, 261.63],
+          [293.66, 0, 349.23, 440.00, 0, 349.23, 329.63, 0],
+          [220.00, 261.63, 0, 329.63, 293.66, 0, 220.00, 0]
+        ],
+        flute: [440.00, 523.25, 587.33, 440.00]
+      },
+      {
+        name: 'Warta o Zmierzchu',
+        stepDur: 0.40,
+        wave: 'triangle',
+        drones: [82.41, 73.42, 61.74, 82.41], // E2, D2, B1, E2 (E-dorycka)
+        melody: [
+          [329.63, 0, 392.00, 493.88, 440.00, 392.00, 369.99, 0],
+          [293.66, 0, 369.99, 440.00, 392.00, 0, 329.63, 293.66],
+          [246.94, 293.66, 329.63, 0, 392.00, 369.99, 329.63, 0],
+          [329.63, 0, 493.88, 440.00, 392.00, 369.99, 329.63, 0]
+        ],
+        flute: [659.25, 587.33, 493.88, 659.25]
+      }
     ];
 
-    const COMBAT_BASS = [
-      [73.42, 73.42, 77.78, 73.42, 65.41, 73.42, 87.31, 77.78],
-      [73.42, 73.42, 98.00, 87.31, 77.78, 73.42, 65.41, 73.42]
+    const COMBAT_TRACKS = [
+      {
+        name: 'Marsz Taranów',
+        stepDur: 0.21,
+        drums: [2, 0, 0, 1, 1, 0, 2, 0],
+        bass: [
+          [73.42, 73.42, 77.78, 73.42, 65.41, 73.42, 87.31, 77.78],
+          [73.42, 73.42, 98.00, 87.31, 77.78, 73.42, 65.41, 73.42]
+        ],
+        lead: [
+          [293.66, 0, 311.13, 0, 349.23, 311.13, 293.66, 0],
+          [440.00, 0, 392.00, 349.23, 311.13, 0, 293.66, 0]
+        ],
+        horn: [146.83, 155.56]
+      },
+      {
+        name: 'Szturm na Blanki',
+        stepDur: 0.185,
+        drums: [2, 0, 1, 0, 2, 1, 0, 1],
+        bass: [
+          [82.41, 82.41, 98.00, 82.41, 110.00, 98.00, 82.41, 73.42],
+          [82.41, 98.00, 123.47, 110.00, 98.00, 82.41, 73.42, 82.41]
+        ],
+        lead: [
+          [329.63, 392.00, 0, 440.00, 493.88, 0, 440.00, 392.00],
+          [329.63, 0, 493.88, 440.00, 392.00, 369.99, 329.63, 0]
+        ],
+        horn: [164.81, 196.00]
+      },
+      {
+        name: 'Bębny Oblężenia',
+        stepDur: 0.225,
+        drums: [2, 1, 0, 2, 0, 1, 2, 1],
+        bass: [
+          [65.41, 0, 69.30, 65.41, 82.41, 69.30, 65.41, 58.27],
+          [65.41, 69.30, 87.31, 82.41, 69.30, 65.41, 58.27, 65.41]
+        ],
+        lead: [
+          [261.63, 0, 277.18, 329.63, 349.23, 0, 329.63, 277.18],
+          [392.00, 349.23, 0, 329.63, 277.18, 0, 261.63, 0]
+        ],
+        horn: [130.81, 138.59]
+      },
+      {
+        name: 'Gniew Wodza',
+        stepDur: 0.195,
+        drums: [2, 0, 1, 2, 1, 0, 1, 2],
+        bass: [
+          [73.42, 87.31, 73.42, 110.00, 103.83, 87.31, 73.42, 69.30],
+          [73.42, 73.42, 110.00, 116.54, 110.00, 87.31, 69.30, 73.42]
+        ],
+        lead: [
+          [293.66, 349.23, 440.00, 0, 466.16, 440.00, 349.23, 0],
+          [554.37, 0, 440.00, 349.23, 329.63, 293.66, 277.18, 293.66]
+        ],
+        horn: [146.83, 174.61]
+      }
     ];
-    const COMBAT_LEAD = [
-      [293.66, 0, 311.13, 0, 349.23, 311.13, 293.66, 0],
-      [440.00, 0, 392.00, 349.23, 311.13, 0, 293.66, 0]
-    ];
+
+    function currentPool() { return mode === 'combat' ? COMBAT_TRACKS : PEACE_TRACKS; }
+    function currentTrack() {
+      const pool = currentPool();
+      return pool[trackIdx % pool.length];
+    }
+
+    function pickNextTrack(avoidSame = true) {
+      const pool = currentPool();
+      if (pool.length <= 1) { trackIdx = 0; return pool[0]; }
+      let next = Math.floor(Math.random() * pool.length);
+      if (avoidSame && next === (trackIdx % pool.length)) {
+        next = (next + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+      }
+      trackIdx = next;
+      barIdx = 0;
+      stepIdx = 0;
+      trackElapsedSec = 0;
+      return pool[trackIdx];
+    }
 
     function initAudio() {
       if (destroyed || !AudioCtx) return false;
@@ -137,20 +262,18 @@
           filterNode.connect(masterGain);
           masterGain.connect(ac.destination);
 
-          const bufLen = Math.floor(ac.sampleRate * 0.2);
+          const bufLen = Math.floor(ac.sampleRate * 0.22);
           noiseBuffer = ac.createBuffer(1, bufLen, ac.sampleRate);
           const ch = noiseBuffer.getChannelData(0);
           for (let i = 0; i < bufLen; i++) {
-            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.04));
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.045));
           }
         } catch (_e) {
           ac = null;
           return false;
         }
       }
-      if (ac.state === 'suspended') {
-        ac.resume().catch(() => {});
-      }
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
       applyGain();
       return true;
     }
@@ -158,7 +281,8 @@
     function computeTargetGain() {
       const consoleSoundOn = typeof getSoundEnabledFn === 'function' ? Boolean(getSoundEnabledFn()) : true;
       if (!enabled || paused || !consoleSoundOn || volume <= 0.005) return 0.0001;
-      return Math.max(0.0001, volume * (mode === 'combat' ? 0.24 : 0.20));
+      const combatBoost = mode === 'combat' ? (0.22 + intensity * 0.06) : 0.20;
+      return Math.max(0.0001, volume * combatBoost);
     }
 
     function applyGain() {
@@ -167,7 +291,8 @@
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setTargetAtTime(computeTargetGain(), now, 0.09);
       if (filterNode) {
-        filterNode.frequency.setTargetAtTime(mode === 'combat' ? 3200 : 2100, now, 0.25);
+        const cutoff = mode === 'combat' ? (2800 + intensity * 1100) : 2150;
+        filterNode.frequency.setTargetAtTime(cutoff, now, 0.25);
       }
     }
 
@@ -186,23 +311,23 @@
       osc.stop(time + dur + 0.03);
     }
 
-    function playPad(freq, time, dur, gainAmt) {
+    function playPad(freq, time, dur, gainAmt, brassy = false) {
       if (!ac || !filterNode || !freq) return;
       const osc1 = ac.createOscillator();
       const osc2 = ac.createOscillator();
       const g = ac.createGain();
-      osc1.type = 'sine';
+      osc1.type = brassy ? 'sawtooth' : 'sine';
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, time);
       osc2.frequency.setValueAtTime(freq * 1.5, time);
 
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(gainAmt, time + 0.35);
-      g.gain.setValueAtTime(gainAmt * 0.85, time + Math.max(0.4, dur - 0.5));
+      g.gain.linearRampToValueAtTime(gainAmt, time + (brassy ? 0.14 : 0.35));
+      g.gain.setValueAtTime(gainAmt * 0.85, time + Math.max(0.3, dur - 0.45));
       g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
       const g2 = ac.createGain();
-      g2.gain.value = 0.26;
+      g2.gain.value = brassy ? 0.35 : 0.26;
       osc1.connect(g);
       osc2.connect(g2);
       g2.connect(g);
@@ -210,19 +335,20 @@
 
       osc1.start(time);
       osc2.start(time);
-      osc1.stop(time + dur + 0.04);
-      osc2.stop(time + dur + 0.04);
+      osc1.stop(time + dur + 0.05);
+      osc2.stop(time + dur + 0.05);
     }
 
-    function playWarDrum(time, accent) {
+    function playWarDrum(time, power) {
       if (!ac || !filterNode) return;
+      const accent = power >= 2;
       const osc = ac.createOscillator();
       const g = ac.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(accent ? 128 : 98, time);
-      osc.frequency.exponentialRampToValueAtTime(38, time + 0.19);
+      osc.frequency.setValueAtTime(accent ? 132 : 98, time);
+      osc.frequency.exponentialRampToValueAtTime(36, time + 0.19);
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(accent ? 0.55 : 0.34, time + 0.008);
+      g.gain.linearRampToValueAtTime(accent ? 0.56 : 0.32, time + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, time + 0.24);
       osc.connect(g);
       g.connect(filterNode);
@@ -234,10 +360,10 @@
         src.buffer = noiseBuffer;
         const bp = ac.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.value = accent ? 480 : 320;
+        bp.frequency.value = accent ? 520 : 340;
         const ng = ac.createGain();
-        ng.gain.setValueAtTime(accent ? 0.16 : 0.08, time);
-        ng.gain.exponentialRampToValueAtTime(0.0001, time + 0.1);
+        ng.gain.setValueAtTime(accent ? 0.17 : 0.08, time);
+        ng.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
         src.connect(bp);
         bp.connect(ng);
         ng.connect(filterNode);
@@ -246,27 +372,48 @@
     }
 
     function scheduleStep(time) {
+      const tr = currentTrack();
+      const variationPass = Math.floor(barIdx / 4) % 2 === 1;
+
       if (mode === 'peace') {
-        const bar = barIdx % PEACE_MELODY.length;
-        const note = PEACE_MELODY[bar][stepIdx];
-        if (stepIdx === 0) playPad(PEACE_DRONES[bar], time, 3.0, 0.24);
-        if (note > 0) {
-          playPluck(note, time, 0.72, 0.24, 'triangle');
-          playPluck(note * 0.5, time, 0.52, 0.09, 'sine');
+        const bar = barIdx % tr.melody.length;
+        const rawNote = tr.melody[bar][stepIdx];
+        if (stepIdx === 0) {
+          playPad(tr.drones[bar], time, tr.stepDur * 7.8, 0.22, false);
         }
-        if (stepIdx === 4 && (bar === 1 || bar === 3)) {
-          playPluck(587.33, time, 0.95, 0.11, 'sine');
+        if (rawNote > 0) {
+          const note = (variationPass && stepIdx === 4) ? rawNote * 1.5 : rawNote;
+          playPluck(note, time, tr.stepDur * 1.9, 0.22, tr.wave || 'triangle');
+          if (stepIdx % 2 === 0) playPluck(rawNote * 0.5, time, tr.stepDur * 1.3, 0.08, 'sine');
+        }
+        // Wariacja fletu w drugiej połowie utworu lub na wybranych taktach
+        if (tr.flute && ((stepIdx === 4 && (bar === 1 || bar === 3)) || (variationPass && stepIdx === 6 && bar === 2))) {
+          playPluck(tr.flute[bar], time, tr.stepDur * 2.5, 0.10, 'sine');
         }
       } else {
-        const bar = barIdx % COMBAT_BASS.length;
-        const bass = COMBAT_BASS[bar][stepIdx];
-        const lead = COMBAT_LEAD[bar][stepIdx];
-        if (stepIdx === 0 || stepIdx === 3 || stepIdx === 6) playWarDrum(time, stepIdx === 0);
-        else if (stepIdx === 4) playWarDrum(time, false);
-        if (bass > 0) playPluck(bass, time, 0.24, 0.25, 'sawtooth');
+        const bar = barIdx % tr.bass.length;
+        const bass = tr.bass[bar][stepIdx];
+        const lead = tr.lead[bar][stepIdx];
+        const drumPower = tr.drums[stepIdx] || 0;
+
+        if (drumPower > 0) {
+          playWarDrum(time, drumPower);
+        } else if (intensity > 0.55 && (stepIdx === 2 || stepIdx === 5)) {
+          // Dodatkowe gęste bębny przy wysokim natężeniu bitwy!
+          playWarDrum(time, 1);
+        }
+
+        if (bass > 0) {
+          playPluck(bass, time, tr.stepDur * 1.25, 0.24, 'sawtooth');
+        }
         if (lead > 0) {
-          playPluck(lead, time, 0.34, 0.17, 'sawtooth');
-          playPluck(lead * 0.5, time, 0.32, 0.12, 'triangle');
+          const octMult = (variationPass && intensity > 0.65 && stepIdx % 4 === 0) ? 2.0 : 1.0;
+          playPluck(lead * octMult, time, tr.stepDur * 1.65, octMult > 1 ? 0.11 : 0.16, 'sawtooth');
+          playPluck(lead * 0.5, time, tr.stepDur * 1.5, 0.11, 'triangle');
+        }
+        // Niskie rogi wojenne przy wysokim natężeniu (maszyny oblężnicze / Boss)
+        if (stepIdx === 0 && intensity > 0.50 && tr.horn) {
+          playPad(tr.horn[bar % tr.horn.length], time, tr.stepDur * 6.5, 0.11 + intensity * 0.06, true);
         }
       }
     }
@@ -278,13 +425,25 @@
         nextNoteTime = ac.currentTime + 0.1;
         return;
       }
-      const stepDur = mode === 'combat' ? 0.21 : 0.39;
+
       if (nextNoteTime < ac.currentTime - 0.25) nextNoteTime = ac.currentTime + 0.04;
+
       while (nextNoteTime < ac.currentTime + 0.20) {
+        const tr = currentTrack();
+        const stepDur = tr.stepDur;
         scheduleStep(nextNoteTime);
         nextNoteTime += stepDur;
+        trackElapsedSec += stepDur;
         stepIdx += 1;
-        if (stepIdx >= 8) { stepIdx = 0; barIdx += 1; }
+
+        if (stepIdx >= 8) {
+          stepIdx = 0;
+          barIdx += 1;
+          // Automatyczna zmiana melodii na inny utwór co ~28-34s na równej granicy frazy!
+          if (barIdx % 4 === 0 && trackElapsedSec >= 28) {
+            pickNextTrack(true);
+          }
+        }
       }
     }
 
@@ -293,7 +452,7 @@
       if (!initAudio()) return;
       if (!timerId) {
         nextNoteTime = ac.currentTime + 0.06;
-        timerId = window.setInterval(schedulerTick, 80);
+        timerId = window.setInterval(schedulerTick, 75);
       }
     }
 
@@ -301,7 +460,23 @@
       unlock: ensureStarted,
       setMode(nextMode) {
         const clean = nextMode === 'combat' ? 'combat' : 'peace';
-        if (mode !== clean) { mode = clean; stepIdx = 0; applyGain(); }
+        if (mode !== clean) {
+          mode = clean;
+          pickNextTrack(false);
+          applyGain();
+        }
+      },
+      setIntensity(val) {
+        intensity = Math.max(0, Math.min(1, Number(val) || 0));
+      },
+      nextTrack() {
+        const tr = pickNextTrack(true);
+        applyGain();
+        return tr ? tr.name : '';
+      },
+      getCurrentTrackName() {
+        const tr = currentTrack();
+        return tr ? tr.name : '';
       },
       setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 0)); applyGain(); },
       setEnabled(on) { enabled = Boolean(on); applyGain(); },
@@ -641,7 +816,7 @@
 
       /* Tracker celów */
       .kol-quest-box {
-        position: absolute; top: 54px; left: 12px; z-index: 22; width: 256px;
+        position: absolute; top: 54px; left: 12px; z-index: 22; width: 258px;
         padding: 9px 12px;
         background: linear-gradient(90deg, rgba(8, 11, 18, 0.88) 0%, rgba(8, 11, 18, 0.62) 100%);
         border-left: 2px solid var(--kol-gold); backdrop-filter: blur(4px);
@@ -671,7 +846,7 @@
       /* --- GRAFICZNY INSPEKTOR WSZYSTKIEGO (Z LISTĄ ZADAŃ AI) --- */
       .kol-inspector {
         position: absolute; top: 54px; right: 12px; z-index: 27;
-        width: 330px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
+        width: 332px; max-width: calc(100% - 24px); max-height: calc(100% - 205px);
         overflow-y: auto;
         padding: 12px 13px; border-radius: 4px;
         background: linear-gradient(180deg, rgba(12, 16, 26, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
@@ -726,25 +901,16 @@
       }
       .kol-sbar-fill { height: 100%; border-radius: 1px; transition: width 0.2s ease; }
 
-      /* Graficzna Lista Zadań AI w Inspektorze */
       .kol-task-list {
         list-style: none; margin: 0; padding: 6px 8px;
         border-radius: 3px; background: rgba(7, 10, 18, 0.78);
         border: 1px solid rgba(148, 163, 184, 0.16);
         display: flex; flex-direction: column; gap: 4px;
       }
-      .kol-task-item {
-        display: flex; align-items: center; gap: 7px;
-        font-size: 0.71rem; line-height: 1.3; color: #cbd5e1;
-      }
-      .kol-task-dot {
-        width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
-        background: #64748b;
-      }
+      .kol-task-item { display: flex; align-items: center; gap: 7px; font-size: 0.71rem; line-height: 1.3; color: #cbd5e1; }
+      .kol-task-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: #64748b; }
       .kol-task-item.is-active { color: #fef08a; font-weight: 700; }
-      .kol-task-item.is-active .kol-task-dot {
-        background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
-      }
+      .kol-task-item.is-active .kol-task-dot { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.9); }
       .kol-task-item.is-standby { color: #94a3b8; opacity: 0.85; }
       .kol-task-item.is-standby .kol-task-dot { background: #475569; border: 1px solid #94a3b8; }
 
@@ -1055,12 +1221,12 @@
       gfx.drawStructure(g, 'stairs_stone', castleLeft + s * 0.0, ridgeY - s * 2, s * 2, s * 2, { dir: 1, time });
       gfx.drawStructure(g, 'wall_stone',   castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { time });
       gfx.drawStructure(g, 'tower_archer', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { time });
-      gfx.drawStructure(g, 'barracks',     castleLeft + s * 5.0, ridgeY - s * 3, s * 3, s * 3, { time });
-      gfx.drawStructure(g, 'house_cottage',castleLeft + s * 8.1, ridgeY - s * 2, s * 3, s * 2, { time });
-      gfx.drawStructure(g, 'gate_wood',    castleLeft + s * 11.1, ridgeY - s * 2, s, s * 2, { time, isOpen: false });
-      gfx.drawStructure(g, 'tower_archer', castleLeft + s * 12.1, ridgeY - s * 3, s * 2, s * 3, { time });
+      gfx.drawStructure(g, 'bridge_wood',  castleLeft + s * 5.0, ridgeY - s * 2, s, s, { time });
+      gfx.drawStructure(g, 'barracks',     castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { time });
+      gfx.drawStructure(g, 'house_cottage',castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { time });
+      gfx.drawStructure(g, 'gate_wood',    castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { time, isOpen: false });
       gfx.drawStructure(g, 'torch_post',   castleLeft + s * 2.0, ridgeY - s * 3, s, s, { time });
-      gfx.drawStructure(g, 'torch_post',   castleLeft + s * 10.2, ridgeY - s, s, s, { time });
+      gfx.drawStructure(g, 'torch_post',   castleLeft + s * 11.2, ridgeY - s, s, s, { time });
 
       const patrolX = castleLeft + s * 6.5 + Math.sin(time * 0.55) * (s * 2.2);
       g.fillStyle = '#090d16';
@@ -1072,8 +1238,8 @@
       const flick = 0.9 + Math.sin(time * 10) * 0.1;
       const torches = [
         [castleLeft + s * 2.5, ridgeY - s * 2.7, s * 3.8],
-        [castleLeft + s * 10.7, ridgeY - s * 0.7, s * 3.4],
-        [castleLeft + s * 9.5, ridgeY - s * 0.7, s * 2.6]
+        [castleLeft + s * 11.7, ridgeY - s * 0.7, s * 3.4],
+        [castleLeft + s * 10.5, ridgeY - s * 0.7, s * 2.6]
       ];
       g.save();
       g.globalCompositeOperation = 'lighter';
@@ -1154,6 +1320,7 @@
     let modalEl = null;
     let inspRenderKey = '';
     let lastTasksFingerprint = '';
+    let lastBridgeToastAt = -99;
 
     let elapsedTime = 0;
     let hudAcc = 0;
@@ -1309,7 +1476,7 @@
           <input type="range" class="kol-range" data-set-input="masterVolume" min="0" max="100" step="5" value="${volPct}" />
         </div>
         <div class="kol-row">
-          <span>Muzyka adaptacyjna (spokojna / bojowa podczas fali)</span>
+          <span>Dynamiczna muzyka (8 utworów: pokój / bitwa)</span>
           ${mkSwitch('musicEnabled', settings.musicEnabled)}
         </div>
         <div class="kol-row">
@@ -1421,14 +1588,14 @@
 
               <div class="kol-sec-label">Zasady rozgrywki</div>
               <div class="kol-row">
-                <span>Naturalne fosy i rozlewiska wodne (szczelne niecki)</span>
+                <span>Naturalne rzeki i fosy (Budowniczowie wroga będą je mostować)</span>
                 <label class="kol-switch">
                   <input type="checkbox" id="kolGenWater" ${genConfig.waterEnabled ? 'checked' : ''} />
                   <span class="kol-switch-track"></span>
                 </label>
               </div>
               <div class="kol-row">
-                <span>Podziemna mgła odkrycia (kopanie i pochodnie)</span>
+                <span>Podziemna mgła odkrycia (górnicy stawiają własne pochodnie)</span>
                 <label class="kol-switch">
                   <input type="checkbox" id="kolGenFog" ${genConfig.undergroundFog ? 'checked' : ''} />
                   <span class="kol-switch-track"></span>
@@ -1461,7 +1628,7 @@
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
                 <span><strong>WASD / Strzałki / Przytrzymany PPM:</strong> przesuwanie kamery</span>
                 <span><strong>Kółko myszy:</strong> przybliżenie i oddalenie widoku</span>
-                <span><strong>Kliknięcie na postać / wroga / pojazd:</strong> graficzny Inspektor + Lista Zadań</span>
+                <span><strong>Kliknięcie na postać / wroga / pojazd / most:</strong> Inspektor + Lista Zadań</span>
                 <span><strong>Krótki PPM (gdy zaznaczona jednostka):</strong> szybki rozkaz „Idź tu”</span>
                 <span><strong>Klawisze 1–5:</strong> wybór narzędzia · <strong>R:</strong> obrót · <strong>Esc:</strong> anuluj</span>
               </div>
@@ -1569,8 +1736,8 @@
           </nav>
 
           <div class="kol-title-foot">
-            <span>Silnik <strong>GameEngine v2.0</strong> · 11 klas gracza · 13 typów wrogów</span>
-            <span>Wersja 5.0 · Auto-szyby górnicze · Lista Zadań AI · Fale wytchnienia</span>
+            <span>Silnik <strong>GameEngine v2.0</strong> · 12 klas gracza · 15 typów wrogów</span>
+            <span>Wersja 6.0 · Fizyka grawitacji · LOS · Mosty · 8 utworów</span>
           </div>
         </div>
 
@@ -1602,6 +1769,7 @@
       screen = 'menu';
       activeDrawer = initialDrawer;
       music.setMode('peace');
+      music.setIntensity(0);
       music.setPaused(false);
 
       shell.innerHTML = '';
@@ -1679,9 +1847,11 @@
       hudAcc = 0;
       inspRenderKey = '';
       lastTasksFingerprint = '';
+      lastBridgeToastAt = -99;
 
       music.unlock();
       music.setMode(session.defense.phase === 'active' ? 'combat' : 'peace');
+      music.setIntensity(0);
       music.setPaused(false);
 
       shell.innerHTML = '';
@@ -1714,7 +1884,7 @@
         bounds: { minX: 0, minY: 0, maxX: worldW, maxY: worldH }
       });
 
-      particles = ctx.particles.create({ max: 440 });
+      particles = ctx.particles.create({ max: 460 });
       lighting = ctx.lighting.create({ width: initW, height: initH, scale: 0.5 });
 
       const handleResize = () => {
@@ -1755,6 +1925,7 @@
 
         <div class="kol-top-right">
           <button type="button" class="kol-btn kol-btn-sm ${settings.musicEnabled ? '' : 'is-muted'}" data-top-act="toggle-music" title="Włącz / wycisz muzykę">${gfx.renderIconSvg('music', 14)}</button>
+          <button type="button" class="kol-btn kol-btn-sm" data-top-act="next-track" title="Następny utwór muzyczny">${gfx.renderIconSvg('skip', 13)}</button>
           <button type="button" class="kol-btn kol-btn-sm" data-top-act="export" title="Zapisz kolonię do pliku .json">${gfx.renderIconSvg('save', 14)} Zapisz</button>
           <button type="button" class="kol-btn kol-btn-sm" data-top-act="open-modal">Opcje</button>
         </div>
@@ -1808,6 +1979,7 @@
           elapsedTime += dt;
           tickCameraKeyboard(dt);
           sil.tickSimulation(session, dt, simCallbacks);
+          music.setIntensity(session.defense.combatIntensity || 0);
           if (particles) particles.update(dt);
           if (camera) camera.update(dt);
 
@@ -1818,6 +1990,7 @@
               music.setMode('combat');
             } else {
               music.setMode('peace');
+              music.setIntensity(0);
             }
             renderDock();
             syncInspector(true);
@@ -1873,6 +2046,18 @@
           if (rewardTxt && settings.showDamageNumbers) particles.floatingText(wx, wy - 8, rewardTxt, { color: col, size: 13, life: 0.95 });
         }
       },
+      onEnemyBridgeBuilt(x, y) {
+        const wx = x * ts + ts * 0.5;
+        const wy = y * ts + 4;
+        playSfx('playTile', 3);
+        if (particles) {
+          particles.burst(wx, wy, { count: 12, speedMin: 30, speedMax: 100, colors: ['#b45309', '#7dd3fc', '#fbbf24'], gravity: 200 });
+        }
+        if (elapsedTime - lastBridgeToastAt > 12) {
+          lastBridgeToastAt = elapsedTime;
+          ctx.toast('Budowniczowie Wroga stawiają most przez rzekę!', 'warn');
+        }
+      },
       onEnemyKilled(e) {
         const wx = e.x * ts + ts * 0.5;
         const wy = e.y * ts + ts * 0.5;
@@ -1891,7 +2076,7 @@
         const wx = (st.x + st.w * 0.5) * ts;
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
         playSfx('playWarn');
-        if (camera) camera.addTrauma(0.4);
+        if (camera) camera.addTrauma(st.defId === 'enemy_bridge' ? 0.2 : 0.4);
         if (particles) particles.burst(wx, wy, { count: 24, colors: ['#cbd5e1', '#b45309', '#f97316'], gravity: 280 });
       },
       onExplosion(x, y) {
@@ -1952,7 +2137,7 @@
         ctx.toast(
           isBreather
             ? `Fala ${num}: ${profileName} — lżejszy zwiad na złapanie oddechu!`
-            : `Fala ${num}: ${profileName}! Kliknij dowolnego wroga lub pojazd, aby zobaczyć opis.`,
+            : `Fala ${num}: ${profileName}! Kliknij wroga lub pojazd, aby zobaczyć opis.`,
           isBreather ? 'info' : 'warn'
         );
         updateTopBarValues();
@@ -1960,6 +2145,7 @@
       },
       onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked) {
         music.setMode('peace');
+        music.setIntensity(0);
         playSfx('playWin');
         ctx.fx.confetti({ count: 55 });
 
@@ -1995,6 +2181,7 @@
       },
       onDefeat() {
         music.setMode('peace');
+        music.setIntensity(0);
         const metrics = dlc ? dlc.computeKoloniaSessionMetrics(session) : { rawScore: Math.round(session.resources.gold), wavesCleared: 0, totalKills: 0 };
         if (dlc) {
           dlc.reportKoloniaProgress(session, session.sessionStats.xpDeltaPlaySec || 0, { sessionEnded: true });
@@ -2017,7 +2204,7 @@
     };
 
     // =======================================================================
-    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 13 WROGÓW, BUDOWLE)
+    // 8. GRAFICZNY INSPEKTOR (POSTACIE + LISTA ZADAŃ AI, 15 WROGÓW, MOSTY)
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       const vAttr = liveKey ? ` data-insp-v="${liveKey}"` : '';
@@ -2058,6 +2245,7 @@
       const u = session.selectedUnitId ? session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0) : null;
       const e = (!u && session.selectedEnemyId) ? session.defense.enemies.find((x) => x.id === session.selectedEnemyId && x.hp > 0) : null;
       const st = (!u && !e && session.selectedStructId) ? session.world.structures.get(session.selectedStructId) : null;
+      const stDef = st ? sil.BLOCK_MAP.get(st.defId) : null;
 
       if (!u && !e && !st) {
         session.selectedUnitId = null;
@@ -2072,9 +2260,9 @@
       }
 
       inspectorEl.style.display = 'flex';
-      inspectorEl.classList.toggle('is-enemy', Boolean(e));
+      inspectorEl.classList.toggle('is-enemy', Boolean(e || (stDef && stDef.isEnemyStruct)));
 
-      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO (13 KLAS) ---
+      // --- A. INSPEKCJA WROGA LUB POJAZDU OBLĘŻNICZEGO (15 KLAS) ---
       if (e) {
         const def = sil.ENEMY_MAP.get(e.kind) || sil.ENEMY_CATALOG[0];
         const key = `e_${e.id}_${e.kind}_${e.troopsInside || 0}`;
@@ -2095,7 +2283,8 @@
 
             <div class="kol-stat-bars">
               ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(e.hp)} / ${e.maxHp}`, clampPct(e.hp, e.maxHp), '#ef4444', 'hp')}
-              ${statBarHtml('Siła ataku', `${e.dmg} (x${e.structMult.toFixed(1)} w mury)`, clampPct(e.dmg, 65), '#f97316')}
+              ${e.isBridgeBuilder ? statBarHtml('Budowa mostu', `${Math.round((e.buildProgress || 0) * 100)}%`, Math.round((e.buildProgress || 0) * 100), '#fbbf24', 'bprog') : ''}
+              ${statBarHtml('Siła ataku', `${e.dmg}${e.armorPierce ? ' (Przebicie)' : ` (x${e.structMult.toFixed(1)} w mury)`}`, clampPct(e.dmg, 65), '#f97316')}
               ${statBarHtml('Pancerz', `${e.armor}`, clampPct(e.armor, 12), '#94a3b8')}
               ${statBarHtml('Prędkość marszu', `${e.speed.toFixed(1)}`, clampPct(e.speed, 6.0), '#38bdf8')}
               ${statBarHtml('Zasięg ataku', e.range > 3 ? `${e.range.toFixed(1)} pól` : 'Walka wręcz', clampPct(e.range, 18), '#c084fc')}
@@ -2118,11 +2307,18 @@
           const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
           if (hpV) hpV.textContent = `${Math.ceil(e.hp)} / ${e.maxHp}`;
           if (hpF) hpF.style.width = `${clampPct(e.hp, e.maxHp)}%`;
+          if (e.isBridgeBuilder) {
+            const bpPct = Math.round((e.buildProgress || 0) * 100);
+            const bpV = inspectorEl.querySelector('[data-insp-v="bprog"]');
+            const bpF = inspectorEl.querySelector('[data-insp-f="bprog"]');
+            if (bpV) bpV.textContent = `${bpPct}%`;
+            if (bpF) bpF.style.width = `${bpPct}%`;
+          }
         }
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA (Z LISTĄ ZADAŃ AI, ROZKAZAMI I AWANSEM) ---
+      // --- B. INSPEKCJA POSTACI GRACZA (12 KLAS + LISTA ZADAŃ AI + ROZKAZY) ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
@@ -2148,7 +2344,7 @@
               <div class="kol-insp-title-box">
                 <span class="kol-insp-badge">${esc(def.roleLabel)} · POZ. ${u.level || 1}</span>
                 <h4 class="kol-insp-name">${esc(u.name)} (${esc(def.name)})</h4>
-                <div class="kol-insp-sub" data-insp-state="1">${esc(u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy'))}</div>
+                <div class="kol-insp-sub" data-insp-state="1">${esc(u.falling ? 'Spada na podłoże' : (u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy')))}</div>
               </div>
               <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
             </div>
@@ -2208,7 +2404,7 @@
           const tasksUl = inspectorEl.querySelector('[data-insp-tasks]');
           if (hpV) hpV.textContent = `${Math.ceil(u.hp)} / ${u.maxHp}`;
           if (hpF) hpF.style.width = `${clampPct(u.hp, u.maxHp)}%`;
-          if (stEl) stEl.textContent = u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy');
+          if (stEl) stEl.textContent = u.falling ? 'Spada na podłoże' : (u.inWater ? 'Płynie przez wodę' : (u.stateLabel || 'Gotowy'));
           if (kEl) kEl.textContent = String(u.kills || 0);
           if (cEl && u.contractSec > 0) cEl.textContent = `Kontrakt: ${Math.ceil(u.contractSec)}s`;
           if (upgBtn && upgCost) upgBtn.disabled = !canAffordQuick(session.resources, upgCost);
@@ -2220,9 +2416,9 @@
         return;
       }
 
-      // --- C. INSPEKCJA BUDOWLI ---
+      // --- C. INSPEKCJA BUDOWLI (W TYM MOSTU GRACZA I MOSTU WROGA) ---
       if (st) {
-        const bDef = sil.BLOCK_MAP.get(st.defId) || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
+        const bDef = stDef || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
         const upgCost = sil.getStructureUpgradeCost(st);
         const key = `s_${st.uid}_${st.level || 1}_${st.isOpen ? 1 : 0}_${isWave ? 1 : 0}`;
         if (forceFull || key !== inspRenderKey) {
@@ -2236,15 +2432,15 @@
             <div class="kol-insp-head">
               <div class="kol-insp-portrait"><img src="${thumb}" alt="" /></div>
               <div class="kol-insp-title-box">
-                <span class="kol-insp-badge">${esc(bDef.roleLabel || 'Konstrukcja')} · POZ. ${lvl}/${bDef.maxLevel || 1}</span>
+                <span class="kol-insp-badge">${esc(bDef.roleLabel || 'Konstrukcja')}${bDef.maxLevel > 1 ? ` · POZ. ${lvl}/${bDef.maxLevel}` : ''}</span>
                 <h4 class="kol-insp-name">${esc(bDef.name)}</h4>
-                <div class="kol-insp-sub" style="color:#cbd5e1;">Rozmiar: ${st.w}×${st.h} pola</div>
+                <div class="kol-insp-sub" style="color:${bDef.isEnemyStruct ? '#fca5a5' : '#cbd5e1'};">Rozmiar: ${st.w}×${st.h} pola</div>
               </div>
               <button type="button" class="kol-x-btn" data-insp-act="close" title="Zamknij">×</button>
             </div>
 
             <div class="kol-stat-bars">
-              ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(st.hp)} / ${st.maxHp}`, clampPct(st.hp, st.maxHp), '#22c55e', 'hp')}
+              ${statBarHtml('Wytrzymałość (HP)', `${Math.ceil(st.hp)} / ${st.maxHp}`, clampPct(st.hp, st.maxHp), bDef.isEnemyStruct ? '#ef4444' : '#22c55e', 'hp')}
               ${statBarHtml('Pancerz', `${bDef.armor || 0}`, clampPct(bDef.armor || 0, 12), '#94a3b8')}
               ${bDef.isTower ? statBarHtml('Obrażenia wieży', `${towerDmg}`, clampPct(towerDmg, 55), '#f97316') : ''}
               ${bDef.isTower ? statBarHtml('Zasięg ostrzału', `${towerRng} pól`, clampPct(Number(towerRng), 22), '#c084fc') : ''}
@@ -2252,20 +2448,22 @@
             </div>
 
             <div class="kol-insp-desc">${esc(bDef.desc)}</div>
-            ${bDef.tip ? `<div class="kol-insp-tip"><strong>Wskazówka:</strong> ${esc(bDef.tip)}</div>` : ''}
+            ${bDef.tip ? `<div class="kol-insp-tip"><strong>${bDef.isEnemyStruct ? 'Jak usunąć:' : 'Wskazówka:'}</strong> ${esc(bDef.tip)}</div>` : ''}
 
-            <div class="kol-insp-actions">
-              ${upgCost && !isWave ? `
-                <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">
-                  ${gfx.renderIconSvg('upgrade', 13)} Ulepsz na Poz. ${lvl + 1} (${esc(costInlineText(upgCost))})
-                </button>
-              ` : ''}
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
-                ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">${gfx.renderIconSvg('rotate', 13)} Obróć</button>` : ''}
-                ${!isWave ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">${gfx.renderIconSvg('trash', 13)} ${bDef.autoOnly ? 'Usuń drabinę' : 'Rozbierz (+65%)'}</button>` : ''}
+            ${!bDef.isEnemyStruct ? `
+              <div class="kol-insp-actions">
+                ${upgCost && !isWave ? `
+                  <button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">
+                    ${gfx.renderIconSvg('upgrade', 13)} Ulepsz na Poz. ${lvl + 1} (${esc(costInlineText(upgCost))})
+                  </button>
+                ` : ''}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij bramę' : 'Otwórz bramę'}</button>` : ''}
+                  ${bDef.rotatable && !isWave ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">${gfx.renderIconSvg('rotate', 13)} Obróć</button>` : ''}
+                  ${!isWave ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">${gfx.renderIconSvg('trash', 13)} ${bDef.autoOnly || st.autoPlaced ? 'Usuń' : 'Rozbierz (+65%)'}</button>` : ''}
+                </div>
               </div>
-            </div>
+            ` : ''}
           `;
         } else {
           const hpV = inspectorEl.querySelector('[data-insp-v="hp"]');
@@ -2365,8 +2563,8 @@
           <button type="button" class="kol-x-btn" data-guide-close="1" title="Ukryj">×</button>
         </div>
         <ul class="kol-quest-list">
-          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw budowlę na siatce (Mur / Schody)</li>
-          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel narzędziem Kop [2] (górnicy sami postawią drabinę!)</li>
+          <li class="${g.steps.builtBlock ? 'is-done' : ''}">Postaw budowlę na siatce (Mur, Schody lub Most)</li>
+          <li class="${g.steps.dugTile ? 'is-done' : ''}">Zaznacz tunel Kop [2] (górnicy sami postawią drabiny i pochodnie)</li>
           <li class="${g.steps.startedWave ? 'is-done' : ''}">Rozpocznij walkę przyciskiem „Szturm”</li>
           <li class="${g.steps.wonWave ? 'is-done' : ''}">Odeprzyj pierwszą falę i odblokuj Pikiniera</li>
         </ul>
@@ -2399,7 +2597,7 @@
       if (tool === 'build' && !isWave) {
         const cats = [
           { id: 'obrona',    label: 'Obrona' },
-          { id: 'przejscia', label: 'Schody i Światło' },
+          { id: 'przejscia', label: 'Mosty i Schody' },
           { id: 'kolonia',   label: 'Kolonia' },
           { id: 'dlc',       label: 'DLC' }
         ];
@@ -2410,7 +2608,6 @@
           </div>
         `;
 
-        // Filtrujemy autoOnly (szyb z drabiną stawiają wyłącznie górnicy!)
         const list = sil.BLOCKS.filter((b) => b.cat === session.buildCat && !b.autoOnly);
         contentHtml = `<div class="kol-cards-row">${list.map((b) => {
           const unlocked = sil.isDlcUnlocked(session, b.dlcKey);
@@ -2430,7 +2627,7 @@
         const activeDef = sil.BLOCK_MAP.get(session.selectedBlockId);
         defaultHint = activeDef && !activeDef.autoOnly
           ? `<strong>${esc(activeDef.name)}:</strong> ${esc(activeDef.desc)}`
-          : 'Wybierz obiekt i kliknij na siatce. Szyby z drabiną górnicy stawiają sami podczas kopania!';
+          : 'Wybierz obiekt i kliknij na siatce. Mosty możesz stawiać w powietrzu przylegle do muru!';
       } else if (tool === 'units') {
         const list = sil.UNITS.filter((u) => (isWave ? u.group === 'merc' : true));
         contentHtml = `<div class="kol-cards-row">${list.map((u) => {
@@ -2452,15 +2649,15 @@
         }).join('')}</div>`;
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
         defaultHint = isWave
-          ? 'Kliknij wroga lub pojazd oblężniczy, aby sprawdzić statystyki i kontrę. Najemnicy wchodzą od razu!'
-          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe jednostki wojskowe odblokowują się stopniowo wraz z kolejnymi falami.');
+          ? 'Kliknij wroga, pojazd lub most, aby sprawdzić statystyki i kontrę. Najemnicy wchodzą od razu!'
+          : (intel ? `<strong>Wywiad AI:</strong> ${esc(intel)}` : 'Nowe klasy (Pikinier, Kusznik, Inżynier, Paladyn, Kanonier) odblokowują się wraz z falami.');
       } else if (tool === 'dig') {
-        defaultHint = 'Przeciągnij LPM prostokąt w dół lub pod istniejącą drabiną — górnicy sami zbudują i przedłużą szyb z drabiną.';
+        defaultHint = 'Przeciągnij LPM prostokąt na ziemi lub pod drabiną — górnicy sami zbudują wymagany szyb i postawią pochodnie w ciemnych tunelach.';
       } else if (tool === 'inspect') {
         const intel = session.defense.aiMemory && session.defense.aiMemory.lastAdaptationNote;
-        defaultHint = `Kliknij postać, wroga, pojazd lub budowlę, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
+        defaultHint = `Kliknij postać, wroga, pojazd lub most, aby zobaczyć Listę Zadań AI i rozkazy. ${intel ? `<strong>Wywiad:</strong> ${esc(intel)}` : ''}`;
       } else if (tool === 'salvage') {
-        defaultHint = 'Kliknij budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
+        defaultHint = 'Kliknij swoją budowlę na mapie, aby ją rozebrać i odzyskać 65% surowców.';
       }
 
       dockEl.innerHTML = `
@@ -2499,7 +2696,13 @@
             <h3 class="kol-drawer-title">Opcje kampanii i audio</h3>
             <button type="button" class="kol-x-btn" data-mod-act="close" title="Wznów">×</button>
           </div>
-          <div class="kol-drawer-body">${buildSettingsRowsHtml()}</div>
+          <div class="kol-drawer-body">
+            ${buildSettingsRowsHtml()}
+            <div class="kol-row" style="font-size:0.75rem;color:#94a3b8;">
+              <span>Aktualny utwór: <strong style="color:var(--kol-gold-hi);">${esc(music.getCurrentTrackName())}</strong></span>
+              <button type="button" class="kol-btn kol-btn-xs" data-mod-act="next-track">${gfx.renderIconSvg('skip', 12)} Zmień utwór</button>
+            </div>
+          </div>
           <div class="kol-drawer-foot" style="flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="kol-btn kol-btn-sm" data-mod-act="export">${gfx.renderIconSvg('save', 14)} Zapisz .json</button>
@@ -2519,7 +2722,13 @@
         if (!btn) return;
         const act = btn.dataset.modAct;
         if (act === 'close') closeInGameModal();
-        else if (act === 'export') {
+        else if (act === 'next-track') {
+          const name = music.nextTrack();
+          playSfx('playClick');
+          const lbl = modalEl.querySelector('.kol-row strong');
+          if (lbl) lbl.textContent = name;
+          ctx.toast(`Muzyka: ${name}`, 'info');
+        } else if (act === 'export') {
           const r = sil.exportSaveFile(session);
           ctx.toast(r.ok ? `Zapisano: ${r.filename}` : r.reason, r.ok ? 'ok' : 'error');
         } else if (act === 'import') {
@@ -2561,7 +2770,11 @@
           settings = sil.saveSettings({ musicEnabled: nextOn });
           applyMasterAudio(undefined, nextOn);
           playSfx('playToggle', nextOn);
-          ctx.toast(nextOn ? 'Muzyka włączona.' : 'Muzyka wyciszona.', 'info');
+          ctx.toast(nextOn ? `Muzyka: ${music.getCurrentTrackName()}` : 'Muzyka wyciszona.', 'info');
+        } else if (act === 'next-track') {
+          const name = music.nextTrack();
+          playSfx('playClick');
+          ctx.toast(`Następny utwór: ${name}`, 'info');
         } else if (act === 'export') {
           const r = sil.exportSaveFile(session);
           playSfx(r.ok ? 'playClick' : 'playError');
@@ -2583,7 +2796,10 @@
         } else if (act === 'front') {
           let fx = 30;
           if (session.defense.enemies.length > 0) fx = session.defense.enemies[0].x - 4;
-          else session.world.structures.forEach((st) => { if (st.x > fx) fx = st.x; });
+          else session.world.structures.forEach((st) => {
+            const b = sil.BLOCK_MAP.get(st.defId);
+            if (b && !b.isEnemyStruct && st.x > fx) fx = st.x;
+          });
           camera.setPosition(fx * ts, (session.world.kingGroundY - 3) * ts);
         } else if (act === 'zoom-in') {
           camera.setZoom(camera.zoom + 0.18);
@@ -2757,6 +2973,9 @@
               ctx.toast('Usunięto konstrukcję.', 'info');
               updateTopBarValues();
               syncInspector(true);
+            } else {
+              playSfx('playError');
+              if (r.reason) ctx.toast(r.reason, 'warn');
             }
           }
         }
@@ -2964,7 +3183,7 @@
           const r = sil.addDigRect(session, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
           if (r.ok && r.added > 0) {
             playSfx('playFlag', true);
-            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól. Górnicy ruszają z drabiną!`, 'ok');
+            ctx.toast(`Wyznaczono do wykopania: ${r.added} pól. Górnicy ruszają!`, 'ok');
             updateGuideVisibility();
           }
         }
