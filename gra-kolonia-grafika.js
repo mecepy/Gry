@@ -1,6 +1,6 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki i Renderera 2D
-   Plik: gra-kolonia-grafika.js (Etap 1/3 — Mosty + Inżynier + Budowniczy Wroga)
+   Plik: gra-kolonia-grafika.js (Etap 1/4 — 16 Budowli/Mostów, 12/15 Klas)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -90,6 +90,7 @@
     book:     '<path d="M4 19a2.5 2.5 0 0 1 2.5-2.5H20V4H6.5A2.5 2.5 0 0 0 4 6.5V19Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 19a2.5 2.5 0 0 0 2.5 2.5H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
     shield:   '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6L12 3Z" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round"/>',
     music:    '<path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.9"/>',
+    skip:     '<polygon points="5,5 15,12 5,19" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     flag:     '<path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5h12l-2.6 4.2L17 13.5H5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
     anchor:   '<circle cx="12" cy="6" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.2V20M7 11h10M5.5 15.5a6.5 6.5 0 0 0 13 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
     home:     '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 21v-6h5v6" stroke="currentColor" stroke-width="1.8"/>',
@@ -226,7 +227,7 @@
   }
 
   // =========================================================================
-  // 3. SZCZEGÓŁOWE RYSOWANIE WSZYSTKICH KONSTRUKCJI (W TYM MOSTÓW GRACZA I WROGA)
+  // 3. SZCZEGÓŁOWE RYSOWANIE 16 KONSTRUKCJI (W TYM MOSTY GRACZA I WROGA)
   // =========================================================================
   function drawStructure(ctx, defId, x, y, w, h, opts = {}) {
     const dir = opts.dir === -1 ? -1 : 1;
@@ -239,9 +240,8 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
-      // --- MOST DREWNIANY GRACZA (kładka na górnej krawędzi kafelka z poręczą i wspornikami) ---
+      // --- MOST DREWNIANY GRACZA (górna płaszczyzna na dokładnie y, stopy opierają się na 0px!) ---
       case 'bridge_wood': {
-        // Poręcz nad kładką
         ctx.strokeStyle = level >= 2 ? '#cbd5e1' : '#d99b52';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -253,13 +253,11 @@
         ctx.fillRect(x + 2, y - 5, 2.2, 6);
         ctx.fillRect(x + w - 4.2, y - 5, 2.2, 6);
 
-        // Główny pokład mostu (górna część kafelka, żeby postacie chodziły dokładnie po nim)
         ctx.fillStyle = '#a16227';
         ctx.fillRect(x, y, w, 6.5);
-        ctx.fillStyle = '#d99b52';
+        ctx.fillStyle = level >= 2 ? '#e2e8f0' : '#d99b52';
         ctx.fillRect(x, y, w, 2);
 
-        // Podział na deski
         ctx.strokeStyle = '#45220a';
         ctx.lineWidth = 1;
         for (let px = x + 6; px < x + w; px += 6) {
@@ -267,7 +265,6 @@
         }
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 6);
 
-        // Belka nośna i ukośne zastrzały pod spodem
         ctx.fillStyle = level >= 2 ? '#475569' : '#5c3114';
         ctx.fillRect(x, y + 6.5, w, 3);
         ctx.strokeStyle = '#5c3114';
@@ -279,27 +276,24 @@
         break;
       }
 
-      // --- MOST OBLĘŻNICZY WROGA (kładka z ciemnych bali nad rzeką) ---
+      // --- MOST OBLĘŻNICZY WROGA (górna płaszczyzna równo na y = tafli brzegu!) ---
       case 'enemy_bridge': {
-        // Ciemna konstrukcja pontonowo-palowa nad lustrem wody
         ctx.fillStyle = '#3f1d0b';
-        ctx.fillRect(x, y + 1, w, 7);
+        ctx.fillRect(x, y, w, 7.5);
         ctx.fillStyle = '#78350f';
-        ctx.fillRect(x, y + 1, w, 2.5);
+        ctx.fillRect(x, y, w, 2.4);
 
-        // Czerwone wiązania i okucia wroga
         ctx.fillStyle = '#b91c1c';
-        ctx.fillRect(x + 3, y + 1, 2.5, 7);
-        ctx.fillRect(x + w - 5.5, y + 1, 2.5, 7);
+        ctx.fillRect(x + 3, y, 2.6, 7.5);
+        ctx.fillRect(x + w - 5.6, y, 2.6, 7.5);
 
-        // Podpory wbijane w wodę
         ctx.fillStyle = '#291509';
-        ctx.fillRect(x + 2, y + 8, 3, h - 8);
-        ctx.fillRect(x + w - 5, y + 8, 3, h - 8);
+        ctx.fillRect(x + 2, y + 7.5, 3, h - 7.5);
+        ctx.fillRect(x + w - 5, y + 7.5, 3, h - 7.5);
 
         ctx.strokeStyle = '#1c0f08';
         ctx.lineWidth = 1;
-        ctx.strokeRect(x + 0.5, y + 1, w - 1, 7);
+        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 7);
         break;
       }
 
@@ -591,7 +585,7 @@
         for (let ry = y + 3; ry < y + h - 1; ry += 5.5) {
           ctx.fillRect(x + 5, ry, w - 10, 2.2);
         }
-        if (Math.round(y / TILE_SIZE) % 3 === 0) {
+        if (Math.round(y / TILE_SIZE) % 4 === 0) {
           ctx.fillStyle = '#fde047';
           ctx.fillRect(x + w - 8.5, y + 5, 3.5, 4.5);
           ctx.strokeStyle = '#475569';
@@ -798,9 +792,7 @@
       ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-8, -26.5, 16, 2);
     } else if (role === 'engineer') {
       ctx.beginPath(); ctx.arc(0, -25.5, 5.8, Math.PI, 0); ctx.fill();
-      // Miedziane gogle inżyniera na czole
-      ctx.fillStyle = '#fb923c';
-      ctx.fillRect(-4.5, -28.5, 9, 2.5);
+      ctx.fillStyle = '#fb923c'; ctx.fillRect(-4.5, -28.5, 9, 2.5);
       ctx.fillStyle = '#7dd3fc';
       ctx.fillRect(-3.5, -28.2, 2.8, 1.8);
       ctx.fillRect(0.8, -28.2, 2.8, 1.8);
@@ -844,11 +836,8 @@
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath(); ctx.moveTo(15, -20); ctx.lineTo(22, -24.5); ctx.lineTo(17.5, -18.5); ctx.closePath(); ctx.fill();
     } else if (role === 'engineer') {
-      // Klucz / granat prochowy w dłoni
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath(); ctx.arc(9.5, -14.5, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fb923c';
-      ctx.beginPath(); ctx.arc(10.5, -18.5, 2.0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(9.5, -14.5, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(10.5, -18.5, 2.0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(-5, -12); ctx.lineTo(-9, -19); ctx.stroke();
     } else if (role === 'archer') {
@@ -890,7 +879,7 @@
     const isMoving = Math.abs(u.vx || 0) > 0.15;
     const bob = isSwimming
       ? Math.sin(time * 4.8 + u.id) * 1.8
-      : (isMoving ? Math.abs(Math.sin(time * 11 + u.id)) * 2.2 : Math.sin(time * 2.5 + u.id) * 0.5);
+      : (u.falling ? 0 : (isMoving ? Math.abs(Math.sin(time * 11 + u.id)) * 2.2 : Math.sin(time * 2.5 + u.id) * 0.5));
     const face = u.facing === -1 ? -1 : 1;
 
     ctx.save();
@@ -911,7 +900,7 @@
       ctx.beginPath(); ctx.rect(-24, -46, 48, 30 + bob); ctx.clip();
     }
 
-    drawUnitSpriteCore(ctx, u.role, face, isMoving, isSwimming, time, u.id, u.level || 1);
+    drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1);
 
     if (isSwimming) ctx.restore();
     ctx.restore();
@@ -1047,7 +1036,6 @@
     else if (kind === 'pyromancer') { bodyCol = '#9a3412'; rimCol = '#fde047'; }
     else if (kind === 'war_shaman') { bodyCol = '#14532d'; rimCol = '#4ade80'; }
 
-    // Zwój desek na plecach Budowniczego Wroga
     if (kind === 'enemy_builder') {
       ctx.fillStyle = '#92400e';
       ctx.fillRect(5, -24, 5.5, 16);
@@ -1092,7 +1080,6 @@
         ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0;
         ctx.beginPath(); ctx.moveTo(-10, -20); ctx.lineTo(-13.5, -14); ctx.lineTo(-10, -8); ctx.stroke();
       } else if (kind === 'enemy_builder') {
-        // Młot budowniczego (animowany podczas budowy!)
         const swing = fireAnim > 0 ? Math.sin(time * 18) * 5 : 0;
         ctx.strokeStyle = '#a16207'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(-5, -11); ctx.lineTo(-13, -19 + swing); ctx.stroke();
@@ -1136,9 +1123,11 @@
     const isSwimming = Boolean(e.inWater && !isVehicle);
     const waterSurfY = e.y * ts + 4;
     const baseY = isSwimming ? (waterSurfY + 17) : ((e.y + 1) * ts);
-    const bob = isVehicle
-      ? (Math.abs(e.vx || 0) > 0.1 ? Math.abs(Math.sin(time * 7 + e.id)) * 1.2 : 0)
-      : (isSwimming ? Math.sin(time * 4.5 + e.id) * 1.8 : Math.abs(Math.sin(time * (isMounted ? 14 : 9.5) + e.id)) * 2);
+    const bob = e.falling
+      ? 0
+      : (isVehicle
+          ? (Math.abs(e.vx || 0) > 0.1 ? Math.abs(Math.sin(time * 7 + e.id)) * 1.2 : 0)
+          : (isSwimming ? Math.sin(time * 4.5 + e.id) * 1.8 : Math.abs(Math.sin(time * (isMounted ? 14 : 9.5) + e.id)) * 2));
 
     ctx.save();
     ctx.translate(cx, baseY - bob);
@@ -1177,7 +1166,6 @@
     else if (e.kind === 'wolf_rider') { barW = 32; barY = baseY - 42; }
     drawHpBar(ctx, cx - barW * 0.5, barY, barW, barW > 30 ? 5 : 4, e.hp / Math.max(1, e.maxHp), '#ef4444');
 
-    // Pasek postępu budowy mostu nad głową Budowniczego Wroga
     if (e.kind === 'enemy_builder' && e.buildProgress > 0) {
       drawHpBar(ctx, cx - 13, barY - 6, 26, 3.5, e.buildProgress, '#fbbf24');
     }
@@ -1478,13 +1466,13 @@
         drawHpBar(ctx, bx + 2, by - 7, bw - 4, 4.5, r, st.defId === 'enemy_bridge' ? '#f87171' : (r > 0.5 ? '#22c55e' : (r > 0.25 ? '#eab308' : '#ef4444')));
       }
 
-      if (st.defId === 'torch_post' || (st.defId === 'mine_shaft' && st.y % 3 === 0) || st.defId === 'house_cottage') {
+      if (st.defId === 'torch_post' || (st.defId === 'mine_shaft' && st.y % 4 === 0) || st.defId === 'house_cottage') {
         activeLights.push({
           x: bx + bw * 0.5,
           y: by + bh * 0.4,
-          radius: (st.defId === 'torch_post' ? 6.8 : 4.2) * ts,
+          radius: (st.defId === 'torch_post' ? 7.0 : 4.2) * ts,
           color: st.defId === 'mine_shaft' ? '#fde047' : '#fb923c',
-          intensity: st.defId === 'mine_shaft' ? 0.65 : 0.96,
+          intensity: st.defId === 'mine_shaft' ? 0.62 : 0.96,
           flickerAmp: st.defId === 'torch_post' ? 0.1 : 0.04,
           additive: st.defId === 'torch_post' ? 0.35 : 0.08
         });
@@ -1519,7 +1507,6 @@
       drawEnemy(ctx, e, time, session.selectedEnemyId === e.id);
     }
 
-    // Pociski sojuszników (strzały, bełty, kule armatnie, granaty Inżyniera)
     for (let i = 0; i < defense.projectiles.length; i++) {
       const p = defense.projectiles[i];
       const px = p.x * ts;
@@ -1545,7 +1532,6 @@
       }
     }
 
-    // Pociski wrogów
     const eProjs = defense.enemyProjectiles || [];
     for (let i = 0; i < eProjs.length; i++) {
       const p = eProjs[i];
