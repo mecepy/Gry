@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (Etap 4/4 v9.0 — 47 Wrogów T1-T4, Kopuły, Lotnictwo,
-   Podkopywacze, 17 Klas, 19 Budowli Poz. 1-7, Finał Fali 30 + Epilog)
+   Plik: gra-kolonia.js (Etap 3/3 v9.5 — 3 Poziomy Grafiki: Słaba / Średnia /
+   Maksymalna Ultra + 47 Wrogów T1-T4, 17 Klas, 19 Budowli, Finał Fali 30)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -17,7 +17,7 @@
 
   const GAME_ID = 'kolonia';
   const STYLE_ID = 'kol-v6-forged-styles';
-  const CACHE_VER = '16';
+  const CACHE_VER = '17';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -650,7 +650,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ, EPILOG I PRZEBIERALNIA
+  // 3. STYLE CSS — CIEMNE KUTE ŻELAZO, MOSIĄDZ, SELEKTOR GRAFIKI I EPILOG
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -854,6 +854,43 @@
       .kol-opt-card strong { font-size: 0.79rem; color: #fffbeb; }
       .kol-opt-card span { font-size: 0.69rem; color: #94a3b8; line-height: 1.3; }
 
+      /* Selektor jakości grafiki (Słaba / Średnia / Maksymalna Ultra) */
+      .kol-qual-box {
+        display: flex; flex-direction: column; gap: 7px;
+        padding: 10px 11px; border-radius: 3px;
+        background: rgba(19, 25, 39, 0.72); border: 1px solid rgba(230, 184, 92, 0.26);
+      }
+      .kol-qual-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        font-size: 0.8rem; color: #f8fafc; font-weight: 700;
+      }
+      .kol-qual-grid {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+      }
+      .kol-qual-btn {
+        padding: 7px 6px; border-radius: 3px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: rgba(11, 15, 24, 0.82); color: #cbd5e1;
+        font-size: 0.74rem; font-weight: 700; text-align: center;
+        cursor: pointer; transition: all 0.14s ease;
+      }
+      .kol-qual-btn:hover { border-color: var(--kol-gold); color: #ffffff; }
+      .kol-qual-btn.is-active {
+        border-color: var(--kol-gold-hi);
+        background: linear-gradient(180deg, rgba(230, 184, 92, 0.30), rgba(180, 83, 9, 0.22));
+        color: #fffbeb;
+        box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.25);
+      }
+      .kol-qual-btn[data-set-quality="ultra"].is-active {
+        border-color: #38bdf8;
+        background: linear-gradient(180deg, rgba(56, 189, 248, 0.28), rgba(109, 40, 217, 0.28));
+        color: #e0f2fe;
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.28), inset 0 0 0 1px rgba(186, 230, 253, 0.32);
+      }
+      .kol-qual-desc {
+        font-size: 0.71rem; color: #94a3b8; line-height: 1.35;
+      }
+
       .kol-row {
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
         padding: 9px 11px; border-radius: 3px;
@@ -959,7 +996,6 @@
         color: #fde68a; font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums;
       }
 
-      /* Baner kinowy Epilogu Zwycięstwa (po 30. fali) */
       .kol-epilogue-bar {
         position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
         width: min(820px, calc(100% - 28px)); z-index: 35;
@@ -969,16 +1005,12 @@
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(254, 240, 138, 0.25);
         display: none; align-items: center; justify-content: space-between; gap: 14px;
       }
-      .kol-epilogue-txt {
-        display: flex; flex-direction: column; gap: 3px; min-width: 0;
-      }
+      .kol-epilogue-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
       .kol-epilogue-kicker {
         font-family: 'Space Grotesk', sans-serif; font-size: 0.68rem; font-weight: 800;
         letter-spacing: 0.18em; text-transform: uppercase; color: #fde047;
       }
-      .kol-epilogue-msg {
-        font-size: 0.86rem; font-weight: 700; color: #f8fafc; line-height: 1.3;
-      }
+      .kol-epilogue-msg { font-size: 0.86rem; font-weight: 700; color: #f8fafc; line-height: 1.3; }
 
       .kol-quest-box {
         position: absolute; top: 54px; left: 12px; z-index: 22; width: 258px;
@@ -1219,7 +1251,7 @@
         display: flex; align-items: center; justify-content: center; padding: 18px;
       }
       .kol-modal-card {
-        width: 100%; max-width: 460px;
+        width: 100%; max-width: 480px;
         background: linear-gradient(180deg, #101522 0%, #090c14 100%);
         border: 1px solid rgba(230, 184, 92, 0.42); border-radius: 4px;
         box-shadow: 0 26px 64px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(254, 240, 138, 0.16);
@@ -1239,7 +1271,7 @@
   }
 
   // =========================================================================
-  // 4. ŻYWA DIORAMA 2D W TLE MENU GŁÓWNEGO (60 FPS + PARALAKSA + ISKRY)
+  // 4. ŻYWA DIORAMA 2D W TLE MENU GŁÓWNEGO (REAGUJE NA SŁABA / ŚREDNIA / ULTRA)
   // =========================================================================
   function createMenuBackdrop(hostEl, ctx, gfx) {
     const rect = hostEl.getBoundingClientRect();
@@ -1247,10 +1279,10 @@
     let h = Math.max(420, Math.round(rect.height || 620));
 
     const canvasApi = ctx.canvas.create(hostEl, { width: w, height: h, radius: '0px', alpha: false });
-    const emberSys = ctx.particles.create({ max: 140 });
+    const emberSys = ctx.particles.create({ max: 200 });
 
     const stars = [];
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 85; i++) {
       stars.push({
         x: ((i * 197 + 43) % 1000) / 1000,
         y: ((i * 313 + 17) % 520) / 1000,
@@ -1306,99 +1338,132 @@
     }
 
     function renderFrame(dt) {
+      const q = typeof gfx.getQuality === 'function' ? gfx.getQuality() : 'medium';
       time += dt;
-      curPx = ctx.math.damp(curPx, targetPx, 4.5, dt);
-      curPy = ctx.math.damp(curPy, targetPy, 4.5, dt);
+      curPx = q === 'low' ? 0 : ctx.math.damp(curPx, targetPx, 4.5, dt);
+      curPy = q === 'low' ? 0 : ctx.math.damp(curPy, targetPy, 4.5, dt);
 
-      emberAcc += dt;
-      if (emberAcc >= 0.085) {
-        emberAcc = 0;
-        emberSys.spawn({
-          x: w * (0.48 + Math.random() * 0.48),
-          y: h * (0.72 + Math.random() * 0.16),
-          vx: -18 - Math.random() * 28,
-          vy: -22 - Math.random() * 34,
-          ax: -4, ay: -5,
-          life: 2.2 + Math.random() * 1.8,
-          size: 1.4 + Math.random() * 2.1, endSize: 0.2,
-          alpha: 0.9, endAlpha: 0,
-          color: Math.random() < 0.65 ? '#fbbf24' : '#f97316',
-          shape: 'circle', additive: true, trail: true
-        });
+      if (q !== 'low') {
+        emberAcc += dt;
+        const rate = q === 'ultra' ? 0.045 : 0.085;
+        if (emberAcc >= rate) {
+          emberAcc = 0;
+          emberSys.spawn({
+            x: w * (0.45 + Math.random() * 0.52),
+            y: h * (0.70 + Math.random() * 0.18),
+            vx: -18 - Math.random() * 28,
+            vy: -22 - Math.random() * 34,
+            ax: -4, ay: -5,
+            life: 2.2 + Math.random() * 1.8,
+            size: 1.4 + Math.random() * 2.1, endSize: 0.2,
+            alpha: 0.9, endAlpha: 0,
+            color: Math.random() < 0.65 ? '#fbbf24' : '#f97316',
+            shape: 'circle', additive: true, trail: q === 'ultra'
+          });
+        }
+        emberSys.update(dt);
       }
-      emberSys.update(dt);
 
       const g = canvasApi.ctx;
-      const sky = g.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, '#070b15');
-      sky.addColorStop(0.45, '#111c33');
-      sky.addColorStop(0.76, '#272638');
-      sky.addColorStop(1, '#19141b');
-      g.fillStyle = sky;
-      g.fillRect(0, 0, w, h);
-
-      const glowX = w * 0.74 - curPx * 8;
-      const glowY = h * 0.72 - curPy * 4;
-      const fireGlow = g.createRadialGradient(glowX, glowY, 10, glowX, glowY, w * 0.36);
-      fireGlow.addColorStop(0, 'rgba(249, 115, 22, 0.24)');
-      fireGlow.addColorStop(0.5, 'rgba(217, 119, 6, 0.08)');
-      fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      g.fillStyle = fireGlow;
-      g.fillRect(0, 0, w, h);
-
-      for (let i = 0; i < stars.length; i++) {
-        const st = stars[i];
-        const a = 0.28 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1 + st.phase));
-        g.fillStyle = `rgba(241, 245, 249, ${a.toFixed(2)})`;
-        g.beginPath(); g.arc(st.x * w - curPx * 4, st.y * h - curPy * 2, st.r, 0, Math.PI * 2); g.fill();
+      if (q === 'low') {
+        g.fillStyle = '#0e1628';
+        g.fillRect(0, 0, w, h);
+      } else {
+        const sky = g.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#070b15');
+        sky.addColorStop(0.45, '#111c33');
+        sky.addColorStop(0.76, '#272638');
+        sky.addColorStop(1, '#19141b');
+        g.fillStyle = sky;
+        g.fillRect(0, 0, w, h);
       }
 
       const moonX = w * 0.80 - curPx * 6;
       const moonY = h * 0.20 - curPy * 3;
-      const moonHalo = g.createRadialGradient(moonX, moonY, 8, moonX, moonY, 92);
-      moonHalo.addColorStop(0, 'rgba(254, 243, 199, 0.42)');
-      moonHalo.addColorStop(0.35, 'rgba(186, 230, 253, 0.14)');
-      moonHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      g.fillStyle = moonHalo;
-      g.beginPath(); g.arc(moonX, moonY, 92, 0, Math.PI * 2); g.fill();
 
-      g.fillStyle = '#fef3c7';
-      g.beginPath(); g.arc(moonX, moonY, 21, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(203, 213, 225, 0.25)';
-      g.beginPath(); g.arc(moonX - 5, moonY - 3, 5, 0, Math.PI * 2); g.arc(moonX + 6, moonY + 5, 3.5, 0, Math.PI * 2); g.fill();
+      if (q !== 'low') {
+        const glowX = w * 0.74 - curPx * 8;
+        const glowY = h * 0.72 - curPy * 4;
+        const fireGlow = g.createRadialGradient(glowX, glowY, 10, glowX, glowY, w * 0.36);
+        fireGlow.addColorStop(0, 'rgba(249, 115, 22, 0.24)');
+        fireGlow.addColorStop(0.5, 'rgba(217, 119, 6, 0.08)');
+        fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        g.fillStyle = fireGlow;
+        g.fillRect(0, 0, w, h);
 
-      for (let i = 0; i < clouds.length; i++) {
-        const c = clouds[i];
-        const cx = ((c.x * w + time * c.spd) % (w + c.w * 2)) - c.w;
-        const cy = c.y * h - curPy * 4;
-        g.fillStyle = `rgba(203, 213, 225, ${c.a})`;
+        const starCount = q === 'ultra' ? stars.length : 55;
+        for (let i = 0; i < starCount; i++) {
+          const st = stars[i];
+          const a = 0.28 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1 + st.phase));
+          g.fillStyle = `rgba(241, 245, 249, ${a.toFixed(2)})`;
+          g.beginPath(); g.arc(st.x * w - curPx * 4, st.y * h - curPy * 2, st.r, 0, Math.PI * 2); g.fill();
+        }
+
+        if (q === 'ultra') {
+          g.save();
+          g.globalCompositeOperation = 'lighter';
+          for (let r = 0; r < 4; r++) {
+            const ang = 2.05 + r * 0.16 + Math.sin(time * 0.3 + r) * 0.02;
+            const len = Math.max(w, h) * 0.9;
+            const rg = g.createRadialGradient(moonX, moonY, 8, moonX, moonY, len);
+            rg.addColorStop(0, 'rgba(254, 243, 199, 0.12)');
+            rg.addColorStop(0.55, 'rgba(186, 230, 253, 0.03)');
+            rg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            g.fillStyle = rg;
+            g.beginPath();
+            g.moveTo(moonX, moonY);
+            g.lineTo(moonX + Math.cos(ang - 0.045) * len, moonY + Math.sin(ang - 0.045) * len);
+            g.lineTo(moonX + Math.cos(ang + 0.045) * len, moonY + Math.sin(ang + 0.045) * len);
+            g.closePath(); g.fill();
+          }
+          g.restore();
+        }
+
+        const moonHalo = g.createRadialGradient(moonX, moonY, 8, moonX, moonY, q === 'ultra' ? 115 : 92);
+        moonHalo.addColorStop(0, 'rgba(254, 243, 199, 0.44)');
+        moonHalo.addColorStop(0.35, 'rgba(186, 230, 253, 0.15)');
+        moonHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        g.fillStyle = moonHalo;
+        g.beginPath(); g.arc(moonX, moonY, q === 'ultra' ? 115 : 92, 0, Math.PI * 2); g.fill();
+
+        g.fillStyle = '#fef3c7';
+        g.beginPath(); g.arc(moonX, moonY, 21, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(203, 213, 225, 0.25)';
+        g.beginPath(); g.arc(moonX - 5, moonY - 3, 5, 0, Math.PI * 2); g.arc(moonX + 6, moonY + 5, 3.5, 0, Math.PI * 2); g.fill();
+
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          const cx = ((c.x * w + time * c.spd) % (w + c.w * 2)) - c.w;
+          const cy = c.y * h - curPy * 4;
+          g.fillStyle = `rgba(203, 213, 225, ${c.a})`;
+          g.beginPath();
+          g.ellipse(cx, cy, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
+          g.ellipse(cx + c.w * 0.26, cy + 4, c.w * 0.34, c.h * 0.42, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+
+        const pxFar = -curPx * 9;
+        g.fillStyle = '#0e1628';
         g.beginPath();
-        g.ellipse(cx, cy, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
-        g.ellipse(cx + c.w * 0.26, cy + 4, c.w * 0.34, c.h * 0.42, 0, 0, Math.PI * 2);
-        g.fill();
-      }
+        g.moveTo(-40, h);
+        const ptsFar = [[0, 0.64], [0.16, 0.50], [0.30, 0.58], [0.48, 0.43], [0.64, 0.54], [0.80, 0.45], [1.05, 0.57]];
+        for (let i = 0; i < ptsFar.length; i++) g.lineTo(ptsFar[i][0] * w + pxFar, ptsFar[i][1] * h - curPy * 4);
+        g.lineTo(w + 40, h); g.closePath(); g.fill();
 
-      const pxFar = -curPx * 9;
-      g.fillStyle = '#0e1628';
-      g.beginPath();
-      g.moveTo(-40, h);
-      const ptsFar = [[0, 0.64], [0.16, 0.50], [0.30, 0.58], [0.48, 0.43], [0.64, 0.54], [0.80, 0.45], [1.05, 0.57]];
-      for (let i = 0; i < ptsFar.length; i++) g.lineTo(ptsFar[i][0] * w + pxFar, ptsFar[i][1] * h - curPy * 4);
-      g.lineTo(w + 40, h); g.closePath(); g.fill();
+        const pxMid = -curPx * 15;
+        const midBaseY = h * 0.77 - curPy * 6;
+        g.fillStyle = '#0b111e';
+        g.beginPath();
+        g.moveTo(-40, h);
+        g.quadraticCurveTo(w * 0.35 + pxMid, midBaseY - 38, w * 0.68 + pxMid, midBaseY - 12);
+        g.quadraticCurveTo(w * 0.88 + pxMid, midBaseY - 26, w + 40, midBaseY);
+        g.lineTo(w + 40, h); g.closePath(); g.fill();
 
-      const pxMid = -curPx * 15;
-      const midBaseY = h * 0.77 - curPy * 6;
-      g.fillStyle = '#0b111e';
-      g.beginPath();
-      g.moveTo(-40, h);
-      g.quadraticCurveTo(w * 0.35 + pxMid, midBaseY - 38, w * 0.68 + pxMid, midBaseY - 12);
-      g.quadraticCurveTo(w * 0.88 + pxMid, midBaseY - 26, w + 40, midBaseY);
-      g.lineTo(w + 40, h); g.closePath(); g.fill();
-
-      for (let t = 0; t < 18; t++) {
-        const tx = (t / 17) * (w + 60) - 30 + pxMid;
-        const ty = midBaseY - 10 - Math.sin(t * 1.4) * 14;
-        drawPineSilhouette(g, tx, ty + 14, 0.85 + (t % 3) * 0.28);
+        for (let t = 0; t < 18; t++) {
+          const tx = (t / 17) * (w + 60) - 30 + pxMid;
+          const ty = midBaseY - 10 - Math.sin(t * 1.4) * 14;
+          drawPineSilhouette(g, tx, ty + 14, 0.85 + (t % 3) * 0.28);
+        }
       }
 
       const pxNear = -curPx * 22;
@@ -1420,44 +1485,46 @@
       g.fillStyle = '#14532d';
       g.fillRect(castleLeft - 14, ridgeY, w - castleLeft + 54, 6);
 
-      gfx.drawStructure(g, 'tower_arcane',   castleLeft + s * 0.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time });
-      gfx.drawStructure(g, 'wall_stone',     castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { level: 6, time });
-      gfx.drawStructure(g, 'tower_ballista', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time });
-      gfx.drawStructure(g, 'bridge_wood',    castleLeft + s * 5.0, ridgeY - s * 2, s, s, { level: 4, time });
-      gfx.drawStructure(g, 'barracks',       castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { level: 6, time });
-      gfx.drawStructure(g, 'sawmill',        castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { level: 5, time });
-      gfx.drawStructure(g, 'gate_wood',      castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { level: 6, time, isOpen: false });
-      gfx.drawStructure(g, 'torch_post',     castleLeft + s * 2.0, ridgeY - s * 3, s, s, { time });
-      gfx.drawStructure(g, 'torch_post',     castleLeft + s * 11.2, ridgeY - s, s, s, { time });
+      gfx.drawStructure(g, 'tower_arcane',   castleLeft + s * 0.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'wall_stone',     castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'tower_ballista', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'bridge_wood',    castleLeft + s * 5.0, ridgeY - s * 2, s, s, { level: 4, time, quality: q });
+      gfx.drawStructure(g, 'barracks',       castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'sawmill',        castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { level: 5, time, quality: q });
+      gfx.drawStructure(g, 'gate_wood',      castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { level: 6, time, isOpen: false, quality: q });
+      gfx.drawStructure(g, 'torch_post',     castleLeft + s * 2.0, ridgeY - s * 3, s, s, { time, quality: q });
+      gfx.drawStructure(g, 'torch_post',     castleLeft + s * 11.2, ridgeY - s, s, s, { time, quality: q });
 
-      const patrolX = castleLeft + s * 6.5 + Math.sin(time * 0.55) * (s * 2.2);
+      const patrolX = castleLeft + s * 6.5 + (q === 'low' ? 0 : Math.sin(time * 0.55) * (s * 2.2));
       g.fillStyle = '#090d16';
       g.fillRect(patrolX - 4, ridgeY - 14, 8, 14);
       g.beginPath(); g.arc(patrolX, ridgeY - 18, 4, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#cbd5e1'; g.lineWidth = 1.6;
       g.beginPath(); g.moveTo(patrolX + 5, ridgeY - 2); g.lineTo(patrolX + 5, ridgeY - 27); g.stroke();
 
-      const flick = 0.9 + Math.sin(time * 10) * 0.1;
-      const torches = [
-        [castleLeft + s * 1.0, ridgeY - s * 2.8, s * 3.6, 'rgba(232, 121, 249, 0.32)'],
-        [castleLeft + s * 2.5, ridgeY - s * 2.7, s * 3.8, 'rgba(253, 224, 71, 0.36)'],
-        [castleLeft + s * 11.7, ridgeY - s * 0.7, s * 3.4, 'rgba(253, 224, 71, 0.36)']
-      ];
-      g.save();
-      g.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < torches.length; i++) {
-        const [tx, ty, rad, col] = torches[i];
-        const r = rad * flick;
-        const lg = g.createRadialGradient(tx, ty, 2, tx, ty, r);
-        lg.addColorStop(0, col);
-        lg.addColorStop(0.45, 'rgba(249, 115, 22, 0.14)');
-        lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        g.fillStyle = lg;
-        g.beginPath(); g.arc(tx, ty, r, 0, Math.PI * 2); g.fill();
-      }
-      g.restore();
+      if (q !== 'low') {
+        const flick = 0.9 + Math.sin(time * 10) * 0.1;
+        const torches = [
+          [castleLeft + s * 1.0, ridgeY - s * 2.8, s * 3.6, 'rgba(232, 121, 249, 0.32)'],
+          [castleLeft + s * 2.5, ridgeY - s * 2.7, s * 3.8, 'rgba(253, 224, 71, 0.36)'],
+          [castleLeft + s * 11.7, ridgeY - s * 0.7, s * 3.4, 'rgba(253, 224, 71, 0.36)']
+        ];
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < torches.length; i++) {
+          const [tx, ty, rad, col] = torches[i];
+          const r = rad * flick * (q === 'ultra' ? 1.18 : 1.0);
+          const lg = g.createRadialGradient(tx, ty, 2, tx, ty, r);
+          lg.addColorStop(0, col);
+          lg.addColorStop(0.45, 'rgba(249, 115, 22, 0.14)');
+          lg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          g.fillStyle = lg;
+          g.beginPath(); g.arc(tx, ty, r, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
 
-      emberSys.render(g);
+        emberSys.render(g);
+      }
     }
 
     const menuLoop = ctx.loop.create(renderFrame, { maxDt: 0.05 });
@@ -1475,7 +1542,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v9.0 — ENDGAME + EPILOG FALI 30)
+  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v9.5 — 3 POZIOMY GRAFIKI + EPILOG)
   // =========================================================================
   function createController(ctx, initialSavedData) {
     const gfx = window.KoloniaGrafika;
@@ -1547,6 +1614,51 @@
     const music = createMusicEngine(() => (ctx.sound ? ctx.sound.isEnabled() : true));
     music.setVolume(settings.masterVolume);
     music.setEnabled(settings.musicEnabled);
+
+    function getQualitySpec(q) {
+      const list = (gfx && Array.isArray(gfx.QUALITY_LEVELS)) ? gfx.QUALITY_LEVELS : [
+        { id: 'low', label: 'Słaba', desc: 'Płaskie tekstury (DPR 1), brak oświetlenia 2D i cieni — maksymalna płynność.' },
+        { id: 'medium', label: 'Średnia', desc: 'Zbalansowana grafika HD (DPR 3), oświetlenie 2D i klasyczna paralaksa.' },
+        { id: 'ultra', label: 'Maksymalna Ultra', desc: 'Teksturowanie 4K-DPR4, god rays, 3 warstwy gór, AO jaskiń, kaustyka wody, cienie, bloom i atmosfera.' }
+      ];
+      return list.find((item) => item.id === q) || list[1];
+    }
+
+    function pCnt(base) {
+      const q = settings.graphicsQuality || 'medium';
+      if (q === 'low') return Math.max(3, Math.round(base * 0.4));
+      if (q === 'ultra') return Math.round(base * 1.45);
+      return base;
+    }
+
+    function applyGraphicsQuality(newQ, silent = false) {
+      const q = typeof sil.normalizeGraphicsQuality === 'function'
+        ? sil.normalizeGraphicsQuality(newQ)
+        : (newQ === 'low' || newQ === 'ultra' ? newQ : 'medium');
+
+      if (typeof gfx.setQuality === 'function') gfx.setQuality(q);
+
+      if (screen === 'play' && canvasApi) {
+        const pMax = q === 'ultra' ? 920 : (q === 'low' ? 140 : 560);
+        if (particles && typeof particles.clear === 'function') particles.clear();
+        particles = ctx.particles.create({ max: pMax });
+
+        if (lighting && typeof lighting.destroy === 'function') {
+          try { lighting.destroy(); } catch (_e) {}
+        }
+        const lScale = q === 'ultra' ? 0.85 : 0.5;
+        lighting = q === 'low'
+          ? null
+          : ctx.lighting.create({ width: canvasApi.width, height: canvasApi.height, scale: lScale });
+      }
+
+      if (!silent) {
+        const spec = getQualitySpec(q);
+        ctx.toast(`Jakość grafiki zmieniona na: ${spec.label}`, 'info');
+      }
+    }
+
+    applyGraphicsQuality(settings.graphicsQuality, true);
 
     function applyMasterAudio(newVol, newMusicOn) {
       if (newVol !== undefined) {
@@ -1643,7 +1755,7 @@
     });
 
     // =======================================================================
-    // 6. EKRAN STARTOWY STEAM (ŻYWE TŁO + GENERATOR + OPCJE AUDIO + DLC)
+    // 6. EKRAN STARTOWY STEAM (ŻYWE TŁO + GENERATOR + OPCJE GRAFIKI/AUDIO)
     // =======================================================================
     function teardownMenu() {
       if (menuBackdrop) { menuBackdrop.destroy(); menuBackdrop = null; }
@@ -1678,7 +1790,28 @@
         </label>
       `;
       const volPct = Math.round(settings.masterVolume * 100);
+      const qList = (gfx && Array.isArray(gfx.QUALITY_LEVELS)) ? gfx.QUALITY_LEVELS : [
+        { id: 'low', label: 'Słaba', desc: 'Maksymalna płynność.' },
+        { id: 'medium', label: 'Średnia', desc: 'Zbalansowane HD.' },
+        { id: 'ultra', label: 'Maksymalna Ultra', desc: 'Pełna szczegółowość.' }
+      ];
+      const curQ = settings.graphicsQuality || 'medium';
+      const curSpec = getQualitySpec(curQ);
+      const qualBtns = qList.map((item) => `
+        <button type="button" class="kol-qual-btn ${curQ === item.id ? 'is-active' : ''}" data-set-quality="${item.id}">
+          ${esc(item.label)}
+        </button>
+      `).join('');
+
       return `
+        <div class="kol-qual-box">
+          <div class="kol-qual-head">
+            <span>Jakość grafiki</span>
+            <strong data-qual-lbl style="color:${curQ === 'ultra' ? '#7dd3fc' : 'var(--kol-gold-hi)'};">${esc(curSpec.label)}</strong>
+          </div>
+          <div class="kol-qual-grid">${qualBtns}</div>
+          <div class="kol-qual-desc" data-qual-desc>${esc(curSpec.desc)}</div>
+        </div>
         <div class="kol-row">
           <span>Głośność całej gry (muzyka i efekty) <strong data-set-vol-lbl style="color:var(--kol-gold-hi);margin-left:4px;">${volPct}%</strong></span>
           <input type="range" class="kol-range" data-set-input="masterVolume" min="0" max="100" step="5" value="${volPct}" />
@@ -1692,7 +1825,7 @@
           <input type="range" class="kol-range" data-set-input="cameraSpeed" min="0.5" max="2.0" step="0.1" value="${settings.cameraSpeed}" />
         </div>
         <div class="kol-row">
-          <span>Dynamiczne oświetlenie 2D (pochodnie, kryształy, obeliski)</span>
+          <span>Dynamiczne oświetlenie 2D (wyłączane automatycznie na Słabej)</span>
           ${mkSwitch('showLighting', settings.showLighting)}
         </div>
         <div class="kol-row">
@@ -1707,6 +1840,26 @@
     }
 
     function bindSettingsInputs(rootEl) {
+      rootEl.querySelectorAll('[data-set-quality]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const q = btn.dataset.setQuality;
+          settings = sil.saveSettings({ graphicsQuality: q });
+          applyGraphicsQuality(q, false);
+          playSfx('playClick');
+          rootEl.querySelectorAll('[data-set-quality]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.setQuality === q);
+          });
+          const spec = getQualitySpec(q);
+          const descEl = rootEl.querySelector('[data-qual-desc]');
+          const lblEl = rootEl.querySelector('[data-qual-lbl]');
+          if (descEl) descEl.textContent = spec.desc;
+          if (lblEl) {
+            lblEl.textContent = spec.label;
+            lblEl.style.color = q === 'ultra' ? '#7dd3fc' : 'var(--kol-gold-hi)';
+          }
+        });
+      });
+
       const volSlider = rootEl.querySelector('[data-set-input="masterVolume"]');
       if (volSlider) {
         volSlider.addEventListener('input', (e) => {
@@ -1826,13 +1979,13 @@
         return `
           <section class="kol-drawer" aria-label="Ustawienia gry">
             <div class="kol-drawer-head">
-              <h3 class="kol-drawer-title">Ustawienia gry i audio</h3>
+              <h3 class="kol-drawer-title">Ustawienia grafiki, gry i audio</h3>
               <button type="button" class="kol-x-btn" data-menu-act="close-drawer" title="Zamknij">×</button>
             </div>
             <div class="kol-drawer-body">
-              <div class="kol-sec-label">Dźwięk, kamera i grafika</div>
+              <div class="kol-sec-label">Grafika, dźwięk i kamera</div>
               ${buildSettingsRowsHtml()}
-              <div class="kol-sec-label">Sterowanie i zasady v9.0</div>
+              <div class="kol-sec-label">Sterowanie i zasady v9.5</div>
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:5px;font-size:0.76rem;color:#cbd5e1;">
                 <span><strong>Cel kampanii:</strong> Odeprzyj ${sil.FINAL_WAVE} fal (z Imperatorem Oblężenia!), a Twoja armia przejmie Obóz Wroga i wybuduje nową osadę!</span>
                 <span><strong>Kopuły, Lotnictwo, Podkopy:</strong> Obelisk Runiczny + Mag Bitewny rozbijają kopuły; Balista + Łowca Nieba strącają balony; Strażnik Tuneli pilnuje podkopów.</span>
@@ -1842,7 +1995,7 @@
               </div>
             </div>
             <div class="kol-drawer-foot">
-              <span style="font-size:0.72rem;color:#94a3b8;">Zmiany zapisują się automatycznie.</span>
+              <span style="font-size:0.72rem;color:#94a3b8;">Zmiany działają natychmiast i zapisują się automatycznie.</span>
               <button type="button" class="kol-btn" data-menu-act="close-drawer">Gotowe</button>
             </div>
           </section>
@@ -1901,6 +2054,7 @@
         `
         : '';
 
+      const qSpec = getQualitySpec(settings.graphicsQuality);
       menuStageEl.innerHTML = `
         <div class="kol-title-left">
           <div class="kol-brand-block">
@@ -1938,14 +2092,14 @@
             <button type="button" class="kol-vitem ${activeDrawer === 'settings' ? 'is-active' : ''}" data-open-drawer="settings">
               <div>
                 <span class="kol-vitem-label">Ustawienia</span>
-                <span class="kol-vitem-sub">Głośność, muzyka, kamera i oświetlenie 2D</span>
+                <span class="kol-vitem-sub">Grafika (${esc(qSpec.label)}), audio i kamera</span>
               </div>
             </button>
           </nav>
 
           <div class="kol-title-foot">
             <span>Silnik <strong>GameEngine v2.0</strong> · 17 klas · 47 typów wrogów (T1–T4)</span>
-            <span>Wersja 9.0 · Endgame · Kopuły/Lotnictwo/Podkopy · Finał Fali ${sil.FINAL_WAVE}</span>
+            <span>Wersja 9.5 · Grafika: Słaba / Średnia / Ultra · Finał Fali ${sil.FINAL_WAVE}</span>
           </div>
         </div>
 
@@ -2057,6 +2211,9 @@
       lastTasksFingerprint = '';
       lastBridgeToastAt = -99;
 
+      const activeQ = settings.graphicsQuality || 'medium';
+      if (typeof gfx.setQuality === 'function') gfx.setQuality(activeQ);
+
       music.unlock();
       music.setMode(session.defense.phase === 'active' ? 'combat' : 'peace');
       music.setIntensity(0);
@@ -2092,8 +2249,10 @@
         bounds: { minX: 0, minY: 0, maxX: worldW, maxY: worldH }
       });
 
-      particles = ctx.particles.create({ max: 560 });
-      lighting = ctx.lighting.create({ width: initW, height: initH, scale: 0.5 });
+      particles = ctx.particles.create({ max: activeQ === 'ultra' ? 920 : (activeQ === 'low' ? 140 : 560) });
+      lighting = activeQ === 'low'
+        ? null
+        : ctx.lighting.create({ width: initW, height: initH, scale: activeQ === 'ultra' ? 0.85 : 0.5 });
 
       const handleResize = () => {
         if (!canvasApi || !shell.isConnected) return;
@@ -2103,7 +2262,7 @@
         if (w !== canvasApi.width || h !== canvasApi.height) {
           canvasApi.resize(w, h);
           if (camera) camera.setViewport(w, h);
-          if (lighting) lighting.resize(w, h);
+          if (lighting && typeof lighting.resize === 'function') lighting.resize(w, h);
         }
       };
       if (typeof ResizeObserver === 'function') {
@@ -2210,7 +2369,6 @@
           music.setIntensity(session.defense.combatIntensity || 0);
           if (particles) particles.update(dt);
           if (camera) {
-            // Płynne podążanie kamery za Wielkim Kontratakiem i budową nowej wioski
             const ph = session.defense.phase;
             if ((ph === 'victory_march' || ph === 'victory_epilogue') && session.defense.epilogue && !pointer.panning) {
               const targetCamX = session.defense.epilogue.cameraX * ts;
@@ -2265,13 +2423,15 @@
           }
         }
 
+        const renderQ = settings.graphicsQuality || 'medium';
         gfx.renderScene(canvasApi, session, {
           camera,
           particles,
-          lighting: settings.showLighting ? lighting : null,
+          lighting: (settings.showLighting && renderQ !== 'low') ? lighting : null,
           pointer,
           time: elapsedTime,
           dt,
+          quality: renderQ,
           canPlaceHere: (gx, gy) => sil.canPlaceStructure(session, session.selectedBlockId, gx, gy).ok
         });
       }, { maxDt: 0.05 });
@@ -2299,7 +2459,7 @@
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
         playSfx('playTile', 5);
         if (particles) {
-          particles.burst(wx, wy, { count: 22, speedMin: 40, speedMax: 170, colors: ['#fde047', '#34d399', '#f8fafc'], gravity: 170 });
+          particles.burst(wx, wy, { count: pCnt(22), speedMin: 40, speedMax: 170, colors: ['#fde047', '#34d399', '#f8fafc'], gravity: 170 });
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 12, 'GOTOWE!', { color: '#6ee7b7', size: 12, life: 0.9 });
         }
         if (session && session.defense.phase === 'prep') {
@@ -2314,7 +2474,7 @@
         const wx = x * ts + ts * 0.5;
         const wy = y * ts + ts * 0.15;
         if (particles) {
-          particles.burst(wx, wy, { count: 7, speedMin: 30, speedMax: 95, colors: ['#38bdf8', '#e0f2fe', '#fde047'], lifeMin: 0.16, lifeMax: 0.34, sizeMin: 1.8, sizeMax: 3.0 });
+          particles.burst(wx, wy, { count: pCnt(7), speedMin: 30, speedMax: 95, colors: ['#38bdf8', '#e0f2fe', '#fde047'], lifeMin: 0.16, lifeMax: 0.34, sizeMin: 1.8, sizeMax: 3.0 });
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 12, 'BLOK', { color: '#38bdf8', size: 11, life: 0.65 });
         }
       },
@@ -2322,7 +2482,7 @@
         const wx = x * ts + ts * 0.5;
         const wy = y * ts;
         if (particles) {
-          particles.burst(wx, wy, { count: 8, speedMin: 35, speedMax: 120, colors: ['#38bdf8', '#7dd3fc', '#ffffff'], lifeMin: 0.18, lifeMax: 0.4, sizeMin: 2, sizeMax: 3.6 });
+          particles.burst(wx, wy, { count: pCnt(8), speedMin: 35, speedMax: 120, colors: ['#38bdf8', '#7dd3fc', '#ffffff'], lifeMin: 0.18, lifeMax: 0.4, sizeMin: 2, sizeMax: 3.6 });
           if (settings.showDamageNumbers) {
             particles.floatingText(wx, wy - 18, dmg > 0 ? `KOPUŁA -${dmg}` : 'KOPUŁA ODNOWIONA!', { color: '#7dd3fc', size: 11, life: 0.72 });
           }
@@ -2335,7 +2495,7 @@
         if (camera) camera.addTrauma(0.28);
         if (particles) {
           particles.ring(wx, wy, { startRadius: 14, endRadius: Math.min(180, (radTiles || 4.5) * ts), color: '#38bdf8', life: 0.45 });
-          particles.burst(wx, wy, { count: 28, speedMin: 60, speedMax: 220, colors: ['#7dd3fc', '#38bdf8', '#e879f9', '#ffffff'], gravity: 110 });
+          particles.burst(wx, wy, { count: pCnt(28), speedMin: 60, speedMax: 220, colors: ['#7dd3fc', '#38bdf8', '#e879f9', '#ffffff'], gravity: 110 });
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 22, 'KOPUŁA ROZBITA!', { color: '#e879f9', size: 13, life: 1.0 });
         }
       },
@@ -2344,7 +2504,7 @@
         const wy = y * ts;
         if (particles) {
           particles.ring(wx, wy, { startRadius: 5, endRadius: 48, color: '#e879f9', life: 0.30 });
-          particles.burst(wx, wy, { count: 16, speedMin: 40, speedMax: 170, colors: ['#e879f9', '#38bdf8', '#ffffff'], gravity: 40 });
+          particles.burst(wx, wy, { count: pCnt(16), speedMin: 40, speedMax: 170, colors: ['#e879f9', '#38bdf8', '#ffffff'], gravity: 40 });
         }
       },
       onHit(x, y, dmg, color, isCrit) {
@@ -2352,7 +2512,7 @@
         const wy = y * ts + ts * 0.3;
         if (particles) {
           particles.burst(wx, wy, {
-            count: isCrit ? 12 : 6, speedMin: 35, speedMax: isCrit ? 150 : 110,
+            count: pCnt(isCrit ? 12 : 6), speedMin: 35, speedMax: isCrit ? 150 : 110,
             colors: isCrit ? ['#fb923c', '#fef08a', '#ffffff'] : [color, '#ffffff'],
             lifeMin: 0.2, lifeMax: 0.48, sizeMin: 2, sizeMax: isCrit ? 4.4 : 3.5
           });
@@ -2378,7 +2538,7 @@
           else if (tid === T.CLAY) col = '#d97757';
           else if (tid === T.GRANITE) col = '#a78bfa';
           else if (tid === T.MOSSY_STONE) col = '#4ade80';
-          particles.burst(wx, wy, { count: 14, gravity: 240, colors: [col, '#64748b'], sizeMin: 2, sizeMax: 4.5 });
+          particles.burst(wx, wy, { count: pCnt(14), gravity: 240, colors: [col, '#64748b'], sizeMin: 2, sizeMax: 4.5 });
           if (rewardTxt && settings.showDamageNumbers) particles.floatingText(wx, wy - 8, rewardTxt, { color: col, size: 12, life: 0.95 });
         }
       },
@@ -2386,7 +2546,7 @@
         const wx = x * ts + ts * 0.5;
         const wy = y * ts + 4;
         playSfx('playTile', 3);
-        if (particles) particles.burst(wx, wy, { count: 12, speedMin: 30, speedMax: 100, colors: ['#b45309', '#7dd3fc', '#fbbf24'], gravity: 200 });
+        if (particles) particles.burst(wx, wy, { count: pCnt(12), speedMin: 30, speedMax: 100, colors: ['#b45309', '#7dd3fc', '#fbbf24'], gravity: 200 });
         if (elapsedTime - lastBridgeToastAt > 12) {
           lastBridgeToastAt = elapsedTime;
           ctx.toast('Budowniczowie Wroga stawiają most przez rzekę!', 'warn');
@@ -2396,14 +2556,14 @@
         const wx = e.x * ts + ts * 0.5;
         const wy = e.y * ts + ts * 0.5;
         if (particles) {
-          particles.burst(wx, wy, { count: 16, colors: ['#ef4444', '#fbbf24'], gravity: 180 });
+          particles.burst(wx, wy, { count: pCnt(16), colors: ['#ef4444', '#fbbf24'], gravity: 180 });
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 14, `+${e.reward} Złota`, { color: '#fde047', size: 13 });
         }
       },
       onStructHit(st, rawDmg, isVehicle) {
         const wx = (st.x + st.w * 0.5) * ts;
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
-        if (particles) particles.burst(wx, wy, { count: isVehicle ? 12 : 5, colors: ['#94a3b8', '#d97706'], gravity: 260 });
+        if (particles) particles.burst(wx, wy, { count: pCnt(isVehicle ? 12 : 5), colors: ['#94a3b8', '#d97706'], gravity: 260 });
         if (isVehicle && camera) camera.addTrauma(0.28);
       },
       onStructDestroyed(st) {
@@ -2411,7 +2571,7 @@
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
         playSfx('playWarn');
         if (camera) camera.addTrauma(st.defId === 'enemy_bridge' ? 0.2 : 0.4);
-        if (particles) particles.burst(wx, wy, { count: 24, colors: ['#cbd5e1', '#b45309', '#f97316'], gravity: 280 });
+        if (particles) particles.burst(wx, wy, { count: pCnt(24), colors: ['#cbd5e1', '#b45309', '#f97316'], gravity: 280 });
       },
       onExplosion(x, y) {
         const wx = x * ts + ts * 0.5;
@@ -2420,7 +2580,7 @@
         if (camera) camera.addTrauma(0.75);
         if (particles) {
           particles.ring(wx, wy, { startRadius: 10, endRadius: 96, color: '#fb923c', life: 0.45 });
-          particles.burst(wx, wy, { count: 36, speedMin: 70, speedMax: 290, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 140 });
+          particles.burst(wx, wy, { count: pCnt(36), speedMin: 70, speedMax: 290, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 140 });
         }
       },
       onCannonImpact(x, y) {
@@ -2430,7 +2590,7 @@
         if (camera) camera.addTrauma(0.38);
         if (particles) {
           particles.ring(wx, wy, { startRadius: 6, endRadius: 62, color: '#fde047', life: 0.36 });
-          particles.burst(wx, wy, { count: 22, speedMin: 50, speedMax: 210, colors: ['#fef08a', '#f97316', '#94a3b8'], gravity: 190 });
+          particles.burst(wx, wy, { count: pCnt(22), speedMin: 50, speedMax: 210, colors: ['#fef08a', '#f97316', '#94a3b8'], gravity: 190 });
         }
       },
       onFireArrowImpact(x, y) {
@@ -2438,7 +2598,7 @@
         const wy = y * ts;
         if (particles) {
           particles.ring(wx, wy, { startRadius: 4, endRadius: 42, color: '#fb923c', life: 0.28 });
-          particles.burst(wx, wy, { count: 14, speedMin: 40, speedMax: 150, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 160 });
+          particles.burst(wx, wy, { count: pCnt(14), speedMin: 40, speedMax: 150, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 160 });
         }
       },
       onBoulderImpact(x, y, isFire) {
@@ -2448,7 +2608,7 @@
         if (camera) camera.addTrauma(isFire ? 0.3 : 0.55);
         if (particles) {
           particles.ring(wx, wy, { startRadius: 8, endRadius: isFire ? 54 : 68, color: isFire ? '#fb923c' : '#f97316', life: 0.4 });
-          particles.burst(wx, wy, { count: isFire ? 20 : 26, speedMin: 60, speedMax: 230, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 210 });
+          particles.burst(wx, wy, { count: pCnt(isFire ? 20 : 26), speedMin: 60, speedMax: 230, colors: ['#fef08a', '#f97316', '#ef4444'], gravity: 210 });
         }
       },
       onPaladinHeal(x, y) {
@@ -2456,7 +2616,7 @@
         const wy = y * ts + ts * 0.5;
         if (particles) {
           particles.ring(wx, wy, { startRadius: 10, endRadius: 104, color: '#fde047', life: 0.5 });
-          particles.burst(wx, wy, { count: 12, speedMin: 20, speedMax: 75, colors: ['#fef08a', '#4ade80'], gravity: -40 });
+          particles.burst(wx, wy, { count: pCnt(12), speedMin: 20, speedMax: 75, colors: ['#fef08a', '#4ade80'], gravity: -40 });
         }
       },
       onCommanderWarCry(x, y, radTiles) {
@@ -2465,7 +2625,7 @@
         playSfx('playFlag', true);
         if (particles) {
           particles.ring(wx, wy, { startRadius: 14, endRadius: Math.min(200, (radTiles || 6.5) * ts), color: '#fbbf24', life: 0.55 });
-          particles.burst(wx, wy, { count: 18, speedMin: 35, speedMax: 125, colors: ['#fde047', '#f97316', '#ffffff'], gravity: -35 });
+          particles.burst(wx, wy, { count: pCnt(18), speedMin: 35, speedMax: 125, colors: ['#fde047', '#f97316', '#ffffff'], gravity: -35 });
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 20, 'OKRZYK BOJOWY!', { color: '#fde047', size: 12, life: 1.0 });
         }
       },
@@ -2474,7 +2634,7 @@
         const wy = y * ts + ts * 0.5;
         if (particles) {
           particles.ring(wx, wy, { startRadius: 10, endRadius: 130, color: '#4ade80', life: 0.55 });
-          particles.burst(wx, wy, { count: 14, speedMin: 25, speedMax: 85, colors: ['#4ade80', '#a7f3d0'], gravity: -35 });
+          particles.burst(wx, wy, { count: pCnt(14), speedMin: 25, speedMax: 85, colors: ['#4ade80', '#a7f3d0'], gravity: -35 });
         }
       },
       onThroneHit(dmg) {
@@ -2499,7 +2659,7 @@
         music.setMode('peace');
         music.setIntensity(0);
         playSfx('playWin');
-        ctx.fx.confetti({ count: 55 });
+        ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 25 : 55 });
 
         let extraMsg = '';
         if (dlc) {
@@ -2540,18 +2700,18 @@
       },
       onVictoryMarchStart() {
         playSfx('playWin');
-        ctx.fx.confetti({ count: 80 });
+        ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 35 : 80 });
         ctx.toast(`FALA ${sil.FINAL_WAVE} POKONANA! Cała armia rusza przejąć Obóz Wroga!`, 'ok');
         updateEpilogueBar();
         updateTopBarValues();
       },
       onCampCaptured(cx, cy) {
         playSfx('playWin');
-        ctx.fx.confetti({ count: 95 });
+        ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 40 : 95 });
         if (camera) camera.addTrauma(0.55);
         if (particles) {
           particles.ring(cx * ts, cy * ts, { startRadius: 12, endRadius: 150, color: '#fde047', life: 0.6 });
-          particles.burst(cx * ts, cy * ts, { count: 48, speedMin: 70, speedMax: 280, colors: ['#fde047', '#38bdf8', '#f97316', '#ffffff'], gravity: 140 });
+          particles.burst(cx * ts, cy * ts, { count: pCnt(48), speedMin: 70, speedMax: 280, colors: ['#fde047', '#38bdf8', '#f97316', '#ffffff'], gravity: 140 });
         }
         ctx.toast('OBÓZ WROGA ZDOBYTY! Rozpoczyna się budowa nowej wioski i kopalni!', 'ok');
         updateEpilogueBar();
@@ -2560,7 +2720,7 @@
         playSfx('playTile', 5);
         if (particles) {
           particles.burst((st.x + st.w * 0.5) * ts, (st.y - st.h * 0.5 + 0.5) * ts, {
-            count: 20, speedMin: 40, speedMax: 160, colors: ['#fde047', '#38bdf8', '#ffffff'], gravity: 110
+            count: pCnt(20), speedMin: 40, speedMax: 160, colors: ['#fde047', '#38bdf8', '#ffffff'], gravity: 110
           });
         }
       },
@@ -2568,7 +2728,7 @@
         music.setMode('peace');
         music.setIntensity(0);
         playSfx('playWin');
-        ctx.fx.confetti({ count: 160 });
+        ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 60 : 160 });
 
         const metrics = dlc ? dlc.computeKoloniaSessionMetrics(sess) : { rawScore: Math.round(sess.resources.gold) + 5000, wavesCleared: sil.FINAL_WAVE, totalKills: 0 };
         const finalScore = metrics.rawScore + 2500;
@@ -2677,7 +2837,7 @@
       inspectorEl.style.display = 'flex';
       inspectorEl.classList.toggle('is-enemy', Boolean(e || (stDef && stDef.isEnemyStruct)));
 
-      // --- A. INSPEKCJA WROGA (47 TYPÓW + TIERY T1-T4 + KOPUŁA + LOTNICTWO/PODKOP) ---
+      // --- A. INSPEKCJA WROGA ---
       if (e) {
         const def = sil.ENEMY_MAP.get(e.kind) || sil.ENEMY_CATALOG[0];
         const tier = e.tier || 1;
@@ -2751,7 +2911,7 @@
         return;
       }
 
-      // --- B. INSPEKCJA POSTACI GRACZA (17 KLAS, POZ. 1-10, 10 SKÓREK) ---
+      // --- B. INSPEKCJA POSTACI GRACZA ---
       if (u) {
         const def = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
         const uStats = sil.getUnitEffectiveStats(u);
@@ -2870,7 +3030,7 @@
         return;
       }
 
-      // --- C. INSPEKCJA PLACU BUDOWY LUB UKOŃCZONEJ BUDOWLI (19 BUDOWLI, POZ. 1-7) ---
+      // --- C. INSPEKCJA PLACU BUDOWY LUB UKOŃCZONEJ BUDOWLI ---
       if (st) {
         const bDef = stDef || { name: st.defId, roleLabel: 'Budowla', desc: '', tip: '', maxLevel: 1, armor: 0 };
         const isSite = Boolean(st.underConstruction);
@@ -3248,7 +3408,7 @@
       modalEl.innerHTML = `
         <div class="kol-modal-card">
           <div class="kol-drawer-head">
-            <h3 class="kol-drawer-title">Opcje kampanii i audio</h3>
+            <h3 class="kol-drawer-title">Opcje kampanii, grafiki i audio</h3>
             <button type="button" class="kol-x-btn" data-mod-act="close" title="Wznów">×</button>
           </div>
           <div class="kol-drawer-body">
@@ -3419,7 +3579,7 @@
         if (recBtn) {
           const r = sil.recruitUnit(session, recBtn.dataset.recruitUnit, {
             onRecruit(u) {
-              if (particles) particles.burst(u.x * ts + ts * 0.5, u.y * ts + ts * 0.5, { count: 14, colors: ['#38bdf8', '#fde047'] });
+              if (particles) particles.burst(u.x * ts + ts * 0.5, u.y * ts + ts * 0.5, { count: pCnt(14), colors: ['#38bdf8', '#fde047'] });
             }
           });
           if (r.ok) {
@@ -3464,7 +3624,7 @@
             playSfx('playTile', 5);
             if (particles) {
               particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts + ts * 0.3, {
-                count: 14, colors: ['#fde047', '#38bdf8', '#f8fafc'], gravity: -20
+                count: pCnt(14), colors: ['#fde047', '#38bdf8', '#f8fafc'], gravity: -20
               });
             }
             ctx.toast(`${r.unit.name} założył skórkę: ${r.skinName}`, 'ok');
@@ -3514,7 +3674,7 @@
           const r = sil.upgradeUnit(session, session.selectedUnitId);
           if (r.ok) {
             playSfx('playWin');
-            if (particles) particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts, { count: 20, colors: ['#fef08a', '#38bdf8'] });
+            if (particles) particles.burst(r.unit.x * ts + ts * 0.5, r.unit.y * ts, { count: pCnt(20), colors: ['#fef08a', '#38bdf8'] });
             ctx.toast(`${r.unit.name} awansuje na Poziom ${r.level}!`, 'ok');
             updateTopBarValues();
             syncInspector(true);
@@ -3528,7 +3688,7 @@
             playSfx('playTile', 5);
             if (particles && r.structure) {
               particles.burst((r.structure.x + r.structure.w * 0.5) * ts, (r.structure.y - r.structure.h * 0.5 + 0.5) * ts, {
-                count: 20, colors: ['#fde047', '#f8fafc'], gravity: 120
+                count: pCnt(20), colors: ['#fde047', '#f8fafc'], gravity: 120
               });
             }
             ctx.toast(r.perk ? `Poz. ${r.level}: ${r.perk}` : `Ulepszono budowlę na Poziom ${r.level}!`, 'ok');
@@ -3703,7 +3863,7 @@
             onBuild(st) {
               if (particles) {
                 particles.burst((st.x + st.w * 0.5) * ts, (st.y - st.h * 0.5 + 0.5) * ts, {
-                  count: 10, colors: ['#d99b52', '#fde047'], gravity: 180
+                  count: pCnt(10), colors: ['#d99b52', '#fde047'], gravity: 180
                 });
               }
             }
