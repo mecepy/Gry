@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Silnik Świata, Fizyki i Zapisu
-   Plik: gra-kolonia-silnik.js (Etap 2/4 v9.0 — 47 Wrogów, 17 Klas Gracza,
-   19 Budowli Poz. 1-7, Jednostki Poz. 1-10, Rangi T1-T4, Finał Fali 30)
+   Plik: gra-kolonia-silnik.js (Etap 2/3 v9.5 — 3 Poziomy Grafiki + 47 Wrogów,
+   17 Klas Gracza, 19 Budowli Poz. 1-7, Jednostki Poz. 1-10, Finał Fali 30)
    Współpracuje z:
      - gra-kolonia-grafika.js (window.KoloniaGrafika)
      - gra-kolonia-ai.js      (window.KoloniaAI)
@@ -93,7 +93,7 @@
   }
 
   // =========================================================================
-  // 1. ROZMIARY MAP, PRESETY, TRUDNOŚĆ I USTAWIENIA
+  // 1. ROZMIARY MAP, PRESETY, TRUDNOŚĆ I USTAWIENIA (Z JAKOŚCIĄ GRAFIKI)
   // =========================================================================
   const WORLD_SIZES = Object.freeze([
     { id: 'compact',  label: 'Kompaktowa',  desc: 'Szybkie starcia (96×60)',     width: 96,  height: 60 },
@@ -156,9 +156,18 @@
   });
 
   const DEFAULT_SETTINGS = Object.freeze({
-    cameraSpeed: 1.0, masterVolume: 0.70, musicEnabled: true,
-    showLighting: true, showDamageNumbers: true, showTutorialHints: true
+    cameraSpeed: 1.0,
+    masterVolume: 0.70,
+    musicEnabled: true,
+    graphicsQuality: 'medium',
+    showLighting: true,
+    showDamageNumbers: true,
+    showTutorialHints: true
   });
+
+  function normalizeGraphicsQuality(q) {
+    return (q === 'low' || q === 'medium' || q === 'ultra') ? q : 'medium';
+  }
 
   function loadSettings() {
     try {
@@ -167,6 +176,7 @@
       merged.cameraSpeed = clamp(Number(merged.cameraSpeed) || 1.0, 0.5, 2.0);
       merged.masterVolume = clamp(merged.masterVolume !== undefined ? Number(merged.masterVolume) : 0.7, 0, 1);
       merged.musicEnabled = merged.musicEnabled !== false;
+      merged.graphicsQuality = normalizeGraphicsQuality(merged.graphicsQuality);
       return merged;
     } catch (_e) {
       return Object.assign({}, DEFAULT_SETTINGS);
@@ -178,6 +188,7 @@
     merged.cameraSpeed = clamp(Number(merged.cameraSpeed) || 1.0, 0.5, 2.0);
     merged.masterVolume = clamp(merged.masterVolume !== undefined ? Number(merged.masterVolume) : 0.7, 0, 1);
     merged.musicEnabled = Boolean(merged.musicEnabled);
+    merged.graphicsQuality = normalizeGraphicsQuality(merged.graphicsQuality);
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)); } catch (_e) {}
     return merged;
   }
@@ -561,7 +572,6 @@
   // 4. KATALOG 47 TYPÓW WROGÓW (KOPUŁY, PODKOPYWACZE, LOTNICTWO, BOSSOWIE)
   // =========================================================================
   const ENEMY_CATALOG = Object.freeze([
-    // --- 15 KLASYCZNYCH WROGÓW ---
     {
       id: 'raider', name: 'Rozbójnik', categoryLabel: 'Lekka piechota',
       hp: 90, dmg: 14, armor: 1, arrowResist: 0, speed: 3.4, range: 1.4, structMult: 1.1, reward: 12, minWave: 1,
@@ -642,7 +652,7 @@
     {
       id: 'war_shaman', name: 'Szaman Wojenny', categoryLabel: 'Uzdrowiciel wroga',
       hp: 135, dmg: 11, armor: 2, arrowResist: 0.15, speed: 2.9, range: 7.5, structMult: 0.5, reward: 34, isHealer: true, minWave: 5,
-      desc: 'Trzyma się za plecami najeźdźców i regularnie rzuca falę leczącą pobliskich wrogów (+38 HP wszystkim)!',
+      desc: 'Trzyma się za plecami najeźdźców i regularnie rzuca falę leczącą pobliskich wrogów (+42 HP wszystkim)!',
       roleTip: 'Utrzymuje przy życiu kolosów, maszyny i Bossów.',
       counterTip: 'Cel priorytetowy dla Kuszników, Magów i Kanonierów.'
     },
@@ -667,8 +677,6 @@
       roleTip: 'Prowadzi wczesne oblężenia na Tron Króla.',
       counterTip: 'Dowódca + Paladyni + Kanonierzy i ulepszone wieże.'
     },
-
-    // --- NOWI WROGOWIE: KOPUŁY ANTY-STRZELECKIE (BARIERY) ---
     {
       id: 'aegis_bearer', name: 'Nosiciel Egidy', categoryLabel: 'Kopuła anty-strzelecka',
       hp: 210, dmg: 12, armor: 5, arrowResist: 0.35, speed: 2.4, range: 1.5, structMult: 0.8, reward: 52,
@@ -693,8 +701,6 @@
       roleTip: 'Mobilna forteca przeprowadzająca armię pod same mury.',
       counterTip: 'Obelisk Runiczny + Mag Bitewny + Balista Poz. 6 + Pikinierzy wręcz.'
     },
-
-    // --- NOWI WROGOWIE: PODKOPYWACZE (KOPANIE TUNELI POD MURAMI!) ---
     {
       id: 'mole_sapper', name: 'Kretowiec Saper', categoryLabel: 'Podkopywacz tuneli',
       hp: 155, dmg: 22, armor: 4, arrowResist: 0.2, speed: 3.1, range: 1.5, structMult: 1.8, reward: 44,
@@ -719,8 +725,6 @@
       roleTip: 'Przełamuje każdą linię murów dołem i desantuje załogę w wiosce.',
       counterTip: 'Strażnik Tuneli + Pikinierzy + Czempion Korony przy Zamku.'
     },
-
-    // --- NOWI WROGOWIE: LOTNICTWO (BALONY, SZYBOWCE, STEROWCE) ---
     {
       id: 'war_balloon', name: 'Balon Bojowy', categoryLabel: 'Jednostka latająca',
       hp: 210, dmg: 30, armor: 2, arrowResist: 0.15, speed: 2.4, range: 3.0, structMult: 2.0, reward: 46,
@@ -769,8 +773,6 @@
       roleTip: 'Ostateczne zagrożenie z powietrza na falach 23–30.',
       counterTip: 'Obelisk Runiczny (zdejmie kopułę) + Balisty Poz. 5–7 + Łowcy Nieba!'
     },
-
-    // --- NOWI WROGOWIE: CIĘŻKA ARTYLERIA, KAWALERIA I ELITA ---
     {
       id: 'war_boar', name: 'Dzik Bojowy', categoryLabel: 'Taranująca kawaleria',
       hp: 240, dmg: 26, armor: 5, arrowResist: 0.25, speed: 4.8, range: 1.6, structMult: 2.1, reward: 36, isCavalry: true, minWave: 8,
@@ -890,8 +892,6 @@
       roleTip: 'Przechodzi przez ogień zaporowy jak czołg.',
       counterTip: 'Mag Bitewny, Obelisk Runiczny, Kusznicy, Kanonierzy i Czempion Korony.'
     },
-
-    // --- NOWI BOSSOWIE ENDGAME (FALE 15, 20, 25, 30!) ---
     {
       id: 'boss_titan', name: 'Tytan Żelaza', categoryLabel: 'BOSS (Fala 15 / 25)',
       hp: 2400, dmg: 76, armor: 15, arrowResist: 0.60, speed: 1.95, range: 2.2, structMult: 3.5, reward: 280, isBoss: true, minWave: 15,
@@ -918,8 +918,8 @@
   ]);
 
   const ENEMY_MAP = new Map(ENEMY_CATALOG.map((e) => [e.id, e]));
-
-  // =========================================================================
+  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
+   // =========================================================================
   // 5. GENERATOR GŁĘBOKIEGO ŚWIATA 2D (15 BLOKÓW NATURALNYCH + JASKINIE)
   // =========================================================================
   function isSolidTerrain(tileId) {
@@ -1210,7 +1210,6 @@
     return true;
   }
 
-  // Plac budowy stawiany w Epilogu Zwycięstwa na przejętej bazie wroga (omija limit i granicę spawnX-6)
   function placeEpilogueSite(session, defId, gx, gy, dir = 1) {
     const def = BLOCK_MAP.get(defId);
     const world = session.world;
@@ -1228,19 +1227,11 @@
 
     const st = {
       uid: `st_${world.nextStructId++}`,
-      defId: def.id,
-      level: 1,
-      x: gx, y: gy, w: def.w, h: def.h,
-      dir: dir === -1 ? -1 : 1,
-      isOpen: false,
-      isEpilogueSite: true,
-      underConstruction: true,
-      buildProgress: 0,
-      buildTimeTotal: Math.max(2.0, computeBuildTimeSec(def) * 0.48), // szybsze tempo na pokazie epilogu
-      activeBuilders: 0,
-      hp: Math.max(25, Math.round(def.hp * 0.25)),
-      maxHp: def.hp,
-      fireCooldown: 0
+      defId: def.id, level: 1, x: gx, y: gy, w: def.w, h: def.h,
+      dir: dir === -1 ? -1 : 1, isOpen: false, isEpilogueSite: true,
+      underConstruction: true, buildProgress: 0,
+      buildTimeTotal: Math.max(2.0, computeBuildTimeSec(def) * 0.48),
+      activeBuilders: 0, hp: Math.max(25, Math.round(def.hp * 0.25)), maxHp: def.hp, fireCooldown: 0
     };
     registerStructure(world, st);
     return st;
@@ -1253,16 +1244,9 @@
     if (!def) return null;
     const st = {
       uid: `st_${world.nextStructId++}`,
-      defId: 'enemy_bridge',
-      level: 1,
-      x: gx, y: gy, w: 1, h: 1,
-      dir: 1, isOpen: false,
-      underConstruction: false,
-      buildProgress: 1,
-      buildTimeTotal: 0,
-      activeBuilders: 0,
-      hp: def.hp, maxHp: def.hp,
-      fireCooldown: 0
+      defId: 'enemy_bridge', level: 1, x: gx, y: gy, w: 1, h: 1,
+      dir: 1, isOpen: false, underConstruction: false, buildProgress: 1,
+      buildTimeTotal: 0, activeBuilders: 0, hp: def.hp, maxHp: def.hp, fireCooldown: 0
     };
     registerStructure(world, st);
     return st;
@@ -1280,16 +1264,9 @@
     if (!def) return null;
     const st = {
       uid: `st_${world.nextStructId++}`,
-      defId: 'mine_shaft',
-      level: 1,
-      x: gx, y: gy, w: 1, h: 1,
-      dir: 1, isOpen: false,
-      underConstruction: false,
-      buildProgress: 1,
-      buildTimeTotal: 0,
-      activeBuilders: 0,
-      hp: def.hp, maxHp: def.hp,
-      fireCooldown: 0
+      defId: 'mine_shaft', level: 1, x: gx, y: gy, w: 1, h: 1,
+      dir: 1, isOpen: false, underConstruction: false, buildProgress: 1,
+      buildTimeTotal: 0, activeBuilders: 0, hp: def.hp, maxHp: def.hp, fireCooldown: 0
     };
     registerStructure(world, st);
     return st;
@@ -1314,7 +1291,6 @@
     while (queue.length > 0 && steps < 55) {
       const cur = queue.shift();
       steps++;
-
       if (cur.y < world.surfaceY[cur.x]) return true;
       const stHere = getStructureAt(world, cur.x, cur.y);
       if (stHere && stHere.defId === 'mine_shaft') return true;
@@ -1322,7 +1298,6 @@
       for (let dir = -1; dir <= 1; dir += 2) {
         const nx = cur.x + dir;
         if (!world.inBounds(nx, cur.y)) continue;
-
         const ys = [cur.y, cur.y - 1, cur.y + 1];
         for (let k = 0; k < ys.length; k++) {
           const ny = ys[k];
@@ -1395,17 +1370,9 @@
     if (!def) return null;
     const st = {
       uid: `st_${world.nextStructId++}`,
-      defId: 'torch_post',
-      level: 1,
-      x: gx, y: gy, w: 1, h: 1,
-      dir: 1, isOpen: false,
-      autoPlaced: true,
-      underConstruction: false,
-      buildProgress: 1,
-      buildTimeTotal: 0,
-      activeBuilders: 0,
-      hp: def.hp, maxHp: def.hp,
-      fireCooldown: 0
+      defId: 'torch_post', level: 1, x: gx, y: gy, w: 1, h: 1,
+      dir: 1, isOpen: false, autoPlaced: true, underConstruction: false,
+      buildProgress: 1, buildTimeTotal: 0, activeBuilders: 0, hp: def.hp, maxHp: def.hp, fireCooldown: 0
     };
     registerStructure(world, st);
     revealFogCircle(world, gx, gy, def.lightRadius || 7.2);
@@ -1557,11 +1524,7 @@
         const def = BLOCK_MAP.get(st.defId);
         if (def && def.blocksSight) {
           if (def.isGate && st.isOpen) continue;
-          const shooterOnThisRoof = (
-            startCellX >= st.x &&
-            startCellX < st.x + st.w &&
-            startCellY === st.y - st.h
-          );
+          const shooterOnThisRoof = (startCellX >= st.x && startCellX < st.x + st.w && startCellY === st.y - st.h);
           if (shooterOnThisRoof) continue;
           return false;
         }
@@ -2260,7 +2223,7 @@
       },
 
       defense: {
-        phase: 'prep', // 'prep' | 'active' | 'victory_march' | 'victory_epilogue' | 'victory_done' | 'defeat'
+        phase: 'prep',
         waveNumber: 1,
         finalWave: FINAL_WAVE,
         prepRemainingSec: prepSec,
@@ -2611,9 +2574,7 @@
     for (let i = 0; i < session.units.length; i++) {
       const u = session.units[i];
       if (u && u.assignedBuildUid === st.uid) {
-        u.assignedBuildUid = null;
-        u.isBuildingNow = false;
-        u.path = [];
+        u.assignedBuildUid = null; u.isBuildingNow = false; u.path = [];
       }
     }
 
@@ -2705,7 +2666,6 @@
     }
 
     maintainAutoMineShaft(world, order.x, order.y);
-
     if (unit && unit.role === 'miner') maybePlaceAutoTorch(world, order.x, order.y);
     revealFogCircle(world, order.x, order.y, 4.2);
 
@@ -2906,7 +2866,6 @@
       session.resources.food = Math.max(0, session.resources.food + r.food / 60);
       if (r.gold > 0) session.economy.progress.totalCrownsEarned += r.gold / 60;
 
-      // Autoregeneracja fortyfikacji Poz. 4–7
       session.world.structures.forEach((st) => {
         if (st.underConstruction) return;
         const lvl = st.level || 1;
@@ -3149,6 +3108,7 @@
     ENEMY_MAP,
     clamp,
     randomSeedText,
+    normalizeGraphicsQuality,
     loadSettings,
     saveSettings,
     computeBuildTimeSec,
