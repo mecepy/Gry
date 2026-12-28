@@ -1,11 +1,13 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Zaawansowany Silnik AI i Walki
-   Plik: gra-kolonia-ai.js (v10.2 — Etap 3/9 + 4/9: Silnik Autonomii Kolonii
-   [Autopilot], Ciągle pracujący Górnicy [wiele szybów + pełny skan rud +
-   maxNodes 2200], Fix Budowniczego Wroga za murami, Fix szerokich kraterów,
-   Midpoint check szybkich pocisków, Bezpieczne wynurzanie podkopywaczy,
-   Auto-zamykanie bram, Burn/Poison DoT, Praca w Tartaku, Perfekcyjna Obrona,
-   Pełne DLC [Weteran Saperów, Chorąży Dworu, Łuk Dworski], Finał Fali 30)
+   Plik: gra-kolonia-ai.js (v10.3 — Pełna przebudowa AI wszystkich postaci:
+   [1/4] Nawigacja, cache nieosiągalności i ciągłe, wieloszybowe kopanie
+         Górników bez efektu jo-jo i bez zapychania kolejki
+   [2/4] Pełny Autopilot Królestwa (budowa, ulepszenia, rekrutacja pod falę,
+         Zdolności Króla Q/E/F i rezerwa bojowa) + mądrzy Robotnicy i Rolnicy
+   [3/4] Taktyczne AI Armii (weryfikacja schodów, omijanie kopuł, przechwytywanie
+         podkopów przez Strażnika Tuneli, awaryjne wspięcie na własny mur)
+   [4/4] Reżyser Fal, AI 47 Wrogów, Midpoint Check, Burn/Poison i Epilog Fali 30)
    Wymaga: window.KoloniaSilnik (gra-kolonia-silnik.js v10.2)
    Eksport globalny: window.KoloniaAI
    ========================================================================== */
@@ -15,8 +17,16 @@
   function S() { return window.KoloniaSilnik; }
 
   // =========================================================================
-  // 1. ANALIZA RZEK, SUCHYCH DZIUR, FRONTU I PRZESTRZENI STANIA
+  // 1. ANALIZA TERENU, CACHE ŚCIEŻEK, PRZESZKÓD I ANTY-ŚCISK JEDNOSTEK
   // =========================================================================
+  function getUnreachableCache(session) {
+    const navVer = session && session.world ? session.world.navVersion : 0;
+    if (!session._aiUnreach || session._aiUnreach.navVer !== navVer) {
+      session._aiUnreach = { navVer, spots: new Set(), sites: new Set() };
+    }
+    return session._aiUnreach;
+  }
+
   function findUnbridgedWaterSpots(world) {
     const sil = S();
     const spots = [];
@@ -56,12 +66,16 @@
 
   function findFrontmostPlayerWallX(world) {
     const sil = S();
-    let maxX = world.kingX + 12;
+    let maxX = world.kingX + 16;
     world.structures.forEach((st) => {
       if (st.underConstruction || st.isEpilogueSite) return;
       const def = sil.BLOCK_MAP.get(st.defId);
       if (def && !def.isEnemyStruct && !def.autoOnly) {
-        if (st.defId === 'wall_stone' || st.defId === 'wall_wood' || st.defId === 'gate_wood' || st.defId === 'tower_archer' || st.defId === 'tower_ballista') {
+        if (
+          st.defId === 'wall_stone' || st.defId === 'wall_wood' ||
+          st.defId === 'gate_wood' || st.defId === 'tower_archer' ||
+          st.defId === 'tower_ballista'
+        ) {
           if (st.x > maxX) maxX = st.x;
         }
       }
@@ -88,7 +102,7 @@
       for (let gy = top; gy <= bot; gy++) {
         if (!sil.isStandable(world, gx, gy, 'ally')) continue;
         const dToSite = distToStructureRect(st, gx, gy);
-        if (dToSite > 2.4) continue;
+        if (dToSite > 2.55) continue;
         const usedPen = (usedCols && usedCols.has(`${gx},${gy}`)) ? 1.8 : 0;
         const dToUnit = Math.hypot(gx - unit.x, gy - unit.y);
         candidates.push({ x: gx, y: gy, score: dToSite * 1.4 + dToUnit * 0.65 + usedPen });
@@ -97,16 +111,13 @@
 
     if (candidates.length === 0) {
       const fx = sil.clamp(st.x - 1, 3, world.width - 4);
-      return { x: fx, y: world.surfaceY[fx] - 1 };
+      const fy = world.surfaceY[fx] - 1;
+      return sil.isStandable(world, fx, fy, 'ally') ? { x: fx, y: fy } : null;
     }
     candidates.sort((a, b) => a.score - b.score);
     return candidates[0];
   }
 
-  /**
-   * Fix v10.2: Bezpiecznie szuka stabilnej krawędzi obok nawet szerokiego krateru,
-   * żeby Robotnik lub Inżynier nie celował w puste powietrze nad wyrwą.
-   */
   function findStandableEdgeForCrater(world, crater, unit) {
     const sil = S();
     const candidates = [];
@@ -165,35 +176,48 @@
   }
 
   // =========================================================================
-  // 2. CIĄGŁE AUTONOMICZNE KOPANIE (WIELE SZYBÓW + PEŁNY SKAN RUD + MAX 2200)
+  // 2. PRZEBUDOWANY SILNIK KOPALNI GÓRNIKÓW (CIĄGŁA PRACA BEZ ZACINANIA)
   // =========================================================================
   function isSafeTileToAutoDig(world, x, y, allowNearSpawn = false) {
     const sil = S();
     const maxX = allowNearSpawn ? world.width - 3 : world.spawnX - 10;
-    if (x < 14 || x > maxX) return false;
+    if (x < 13 || x > maxX) return false;
     if (y < world.surfaceY[x] || y >= world.height - 3) return false;
     const tid = world.getTile(x, y);
     if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) return false;
+
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (world.getTile(x + dx, y + dy) === sil.TILES.WATER) return false;
       }
     }
+
+    // Nie podkopuj fundamentów stojących budowli (poza drabinami i auto-pochodniami)
     const stAbove = sil.getStructureAt(world, x, y - 1);
     if (stAbove && stAbove.defId !== 'mine_shaft' && !stAbove.autoPlaced) return false;
+
     return true;
   }
 
-  function getAdjacentStandableCandidates(world, gx, gy, faction) {
+  function getAdjacentStandableCandidates(world, gx, gy, faction, preferTop = false) {
     const sil = S();
-    const raw = [
-      { x: gx, y: gy - 1, pref: 0.0 },
-      { x: gx - 1, y: gy, pref: 0.2 },
-      { x: gx + 1, y: gy, pref: 0.2 },
-      { x: gx - 1, y: gy - 1, pref: 0.75 },
-      { x: gx + 1, y: gy - 1, pref: 0.75 },
-      { x: gx, y: gy + 1, pref: 1.0 }
-    ];
+    const raw = preferTop
+      ? [
+          { x: gx,     y: gy - 1, pref: 0.00 },
+          { x: gx - 1, y: gy,     pref: 0.25 },
+          { x: gx + 1, y: gy,     pref: 0.25 },
+          { x: gx - 1, y: gy - 1, pref: 0.70 },
+          { x: gx + 1, y: gy - 1, pref: 0.70 },
+          { x: gx,     y: gy + 1, pref: 1.00 }
+        ]
+      : [
+          { x: gx - 1, y: gy,     pref: 0.00 },
+          { x: gx + 1, y: gy,     pref: 0.00 },
+          { x: gx,     y: gy - 1, pref: 0.45 },
+          { x: gx - 1, y: gy - 1, pref: 0.75 },
+          { x: gx + 1, y: gy - 1, pref: 0.75 },
+          { x: gx,     y: gy + 1, pref: 0.90 }
+        ];
     const out = [];
     for (let i = 0; i < raw.length; i++) {
       if (sil.isStandable(world, raw[i].x, raw[i].y, faction)) out.push(raw[i]);
@@ -203,134 +227,212 @@
 
   function tileMiningScore(tid) {
     const T = S().TILES;
-    if (tid === T.ORE_CRYSTAL) return 320;
-    if (tid === T.ORE_GOLD) return 240;
-    if (tid === T.ORE_IRON) return 155;
-    if (tid === T.ORE_COPPER) return 125;
-    if (tid === T.ORE_COAL) return 90;
-    if (tid === T.GRANITE) return 44;
+    if (tid === T.ORE_CRYSTAL) return 340;
+    if (tid === T.ORE_GOLD)    return 250;
+    if (tid === T.ORE_IRON)    return 165;
+    if (tid === T.ORE_COPPER)  return 130;
+    if (tid === T.ORE_COAL)    return 95;
+    if (tid === T.GRANITE)     return 44;
     if (tid === T.CLAY || tid === T.MOSSY_STONE) return 36;
-    if (tid === T.STONE) return 30;
-    if (tid === T.GRAVEL) return 24;
+    if (tid === T.STONE)       return 30;
+    if (tid === T.GRAVEL)      return 24;
     return 14;
   }
 
   function isValuableOre(tid) {
     const T = S().TILES;
-    return tid === T.ORE_CRYSTAL || tid === T.ORE_GOLD || tid === T.ORE_IRON || tid === T.ORE_COPPER || tid === T.ORE_COAL;
+    return (
+      tid === T.ORE_CRYSTAL ||
+      tid === T.ORE_GOLD ||
+      tid === T.ORE_IRON ||
+      tid === T.ORE_COPPER ||
+      tid === T.ORE_COAL
+    );
   }
 
-  function openNewMineShaft(world, existingShaftXs, addAutoFn) {
+  /**
+   * Szuka najbliższej, REALNIE OSIĄGALNEJ kolumny pod nowy szyb kopalniany.
+   * Pierwszeństwo ma zawsze bezpieczne wnętrze kolonii (przed murem frontowym),
+   * ze sprawdzeniem ścieżki A* od żywego Górnika — nigdy nie wysyła go na ślepo
+   * na drugi koniec mapy.
+   */
+  function findReachableSurfaceShaftColumn(session, existingShaftXs, refMiner) {
     const sil = S();
-    const minX = 16;
-    const maxX = Math.max(26, world.spawnX - 12);
+    const world = session.world;
+    const frontWallX = findFrontmostPlayerWallX(world);
 
-    // Szukamy nowej kolumny oddalonej o min. 10 pól od istniejących szybów
-    const candidates = [];
-    for (let cand = minX; cand <= maxX; cand++) {
-      const sy = world.surfaceY[cand];
-      if (world.getTile(cand, sy) === sil.TILES.WATER) continue;
-      if (sil.getStructureAt(world, cand, sy - 1)) continue;
-      if (!isSafeTileToAutoDig(world, cand, sy)) continue;
+    const searchPass = (minX, maxX, minSpacing) => {
+      const list = [];
+      for (let cand = minX; cand <= maxX; cand++) {
+        const sy = world.surfaceY[cand];
+        if (world.getTile(cand, sy) === sil.TILES.WATER) continue;
+        if (!isSafeTileToAutoDig(world, cand, sy)) continue;
+        if (!sil.isStandable(world, cand, sy - 1, 'ally')) continue;
 
-      let tooClose = false;
-      for (let i = 0; i < existingShaftXs.length; i++) {
-        if (Math.abs(cand - existingShaftXs[i]) < 10) { tooClose = true; break; }
+        const stAbove = sil.getStructureAt(world, cand, sy - 1);
+        if (stAbove && !stAbove.autoPlaced) continue;
+
+        let tooClose = false;
+        for (let i = 0; i < existingShaftXs.length; i++) {
+          if (Math.abs(cand - existingShaftXs[i]) < minSpacing) { tooClose = true; break; }
+        }
+        if (tooClose) continue;
+
+        // Sprawdź czy w tej kolumnie można kopać min. 5 pól w dół bez wody
+        let waterBlock = false;
+        let orePotential = 0;
+        for (let d = 0; d <= 16; d++) {
+          const cy = sy + d;
+          if (cy >= world.height - 3) break;
+          const t = world.getTile(cand, cy);
+          if (t === sil.TILES.WATER) { waterBlock = true; break; }
+          if (isValuableOre(t)) orePotential += tileMiningScore(t) * 0.25;
+        }
+        if (waterBlock) continue;
+
+        const distFromMiner = refMiner ? Math.abs(cand - refMiner.x) : Math.abs(cand - 22);
+        const insideBonus = cand < frontWallX ? 300 : 0;
+        list.push({ x: cand, y: sy, score: insideBonus + orePotential - distFromMiner * 9.5 });
       }
-      if (tooClose) continue;
 
-      // Oceń potencjał złóż pod tą kolumną
-      let oreValue = 0;
-      for (let y = sy + 4; y < world.height - 3; y++) {
-        const t = world.getTile(cand, y);
-        if (t === sil.TILES.WATER) { oreValue -= 900; break; }
-        oreValue += tileMiningScore(t);
+      if (list.length === 0) return null;
+      list.sort((a, b) => b.score - a.score);
+
+      const testCount = Math.min(8, list.length);
+      for (let i = 0; i < testCount; i++) {
+        const c = list[i];
+        if (!refMiner) return c;
+        if (Math.hypot(refMiner.x - c.x, refMiner.y - (c.y - 1)) <= 1.2) return c;
+        const p = sil.findPlatformPath(world, refMiner.x, refMiner.y, c.x, c.y - 1, {
+          faction: 'ally', allowPartial: false, maxNodes: 2000
+        });
+        if (p && p.length > 0) return c;
       }
-      const distPenalty = Math.abs(cand - 24) * 3.5;
-      candidates.push({ x: cand, score: oreValue - distPenalty });
-    }
+      return null;
+    };
 
-    if (candidates.length === 0) return 0;
-    candidates.sort((a, b) => b.score - a.score);
-    const chosenX = candidates[0].x;
-    const sy = world.surfaceY[chosenX];
+    const safeMin = 14;
+    const safeMax = sil.clamp(frontWallX - 2, 16, world.spawnX - 12);
 
-    let added = 0;
-    for (let d = 0; d <= 6; d++) {
-      if (addAutoFn(chosenX, sy + d)) added++;
+    // 1. Wnętrze kolonii z odstępem 7 pól
+    let pick = searchPass(safeMin, safeMax, 7);
+    if (pick) return pick;
+    // 2. Wnętrze kolonii z mniejszym odstępem 4 pól (ciasna zabudowa)
+    pick = searchPass(safeMin, safeMax, 4);
+    if (pick) return pick;
+    // 3. Przedpole (tylko jeśli w środku nie ma już wolnych kolumn i ścieżka działa)
+    const outerMax = Math.min(world.spawnX - 12, frontWallX + 36);
+    if (outerMax > safeMax + 2) {
+      pick = searchPass(safeMax + 1, outerMax, 10);
+      if (pick) return pick;
     }
-    return added;
+    return null;
   }
 
+  /**
+   * Planuje WYŁĄCZNIE bezpośrednio dostępne (graniczące z powietrzem i podłożem)
+   * zlecenia kopania — zero zakopanych "duchów" blokujących kolejkę!
+   */
   function planAutonomousMinerDig(session) {
     const sil = S();
     const world = session.world;
     const now = session.economy.progress.playTimeSec;
 
-    // 1. Czyszczenie pustych lub wielokrotnie zablokowanych zleceń auto
+    // 1. Usuń zakończone, uszkodzone lub zawieszone stare zlecenia auto
     world.digOrders.forEach((ord, key) => {
       const tid = world.getTile(ord.x, ord.y);
       if (!sil.isSolidTerrain(tid) || tid === sil.TILES.BEDROCK) {
         world.digOrders.delete(key);
         return;
       }
-      if (ord.auto && (ord.failCount || 0) >= 2) {
-        world.digOrders.delete(key);
+      if (ord.auto) {
+        if ((ord.failCount || 0) >= 2) {
+          world.digOrders.delete(key);
+          return;
+        }
+        const staleAge = now - (ord.createdAt || 0);
+        if (ord.progress <= 0 && !ord.assignedUnitId && staleAge >= 14) {
+          world.digOrders.delete(key);
+          return;
+        }
       }
     });
 
-    const autoMiners = session.units.filter((u) => u && u.hp > 0 && u.role === 'miner' && u.orderMode === 'auto').length;
-    if (autoMiners === 0) return 0;
+    const autoMiners = session.units.filter((u) => u && u.hp > 0 && u.role === 'miner' && u.orderMode === 'auto');
+    if (autoMiners.length === 0) return 0;
 
     let activeAutoCount = 0;
     world.digOrders.forEach((o) => {
       if (o.auto && (o.skipUntil || 0) <= now) activeAutoCount++;
     });
 
-    const desiredAutoOrders = Math.max(5, autoMiners * 3);
+    const desiredAutoOrders = Math.max(4, autoMiners.length * 3);
     if (activeAutoCount >= desiredAutoOrders) return 0;
 
-    // Zbierz wszystkie aktywne szyby kopalniane
-    const shaftMap = new Map(); // x -> deepestY
+    // 2. Zbierz istniejące szyby (kolumny z drabinami) oraz otwarte wejścia szybów
+    const shaftMap = new Map(); // x -> { topY, deepestY }
     world.structures.forEach((st) => {
-      if (st.defId === 'mine_shaft' && st.x < world.spawnX - 10) {
-        const prev = shaftMap.get(st.x);
-        if (prev === undefined || st.y > prev) shaftMap.set(st.x, st.y);
+      if (st.defId === 'mine_shaft' && st.x < world.spawnX - 8) {
+        const cur = shaftMap.get(st.x);
+        if (!cur) shaftMap.set(st.x, { topY: st.y, deepestY: st.y });
+        else {
+          if (st.y < cur.topY) cur.topY = st.y;
+          if (st.y > cur.deepestY) cur.deepestY = st.y;
+        }
       }
     });
 
     let added = 0;
-    const addAuto = (x, y) => {
+    const addFrontierAuto = (x, y, isShaft = false) => {
       const k = `${x},${y}`;
-      if (!world.digOrders.has(k) && isSafeTileToAutoDig(world, x, y)) {
-        world.digOrders.set(k, { x, y, progress: 0, auto: true, skipUntil: 0, failCount: 0, createdAt: now, unreachableSec: 0 });
-        added++;
-        activeAutoCount++;
-        return true;
-      }
-      return false;
+      if (world.digOrders.has(k)) return false;
+      if (!isSafeTileToAutoDig(world, x, y)) return false;
+      const stands = getAdjacentStandableCandidates(world, x, y, 'ally', isShaft);
+      if (stands.length === 0) return false;
+      world.digOrders.set(k, {
+        x, y, progress: 0, auto: true, isShaftDig: isShaft,
+        skipUntil: 0, failCount: 0, createdAt: now, unreachableSec: 0
+      });
+      added++;
+      activeAutoCount++;
+      return true;
     };
 
     const existingShaftXs = Array.from(shaftMap.keys());
+
+    // 3. Brak jakiegokolwiek szybu -> wykop pierwszy osiągalny klocek wejścia w kolonii!
     if (existingShaftXs.length === 0) {
-      return openNewMineShaft(world, [], addAuto);
+      const col = findReachableSurfaceShaftColumn(session, [], autoMiners[0]);
+      if (col) {
+        addFrontierAuto(col.x, col.y, true);
+        return added;
+      }
+      return 0;
     }
 
-    // 2. Sprawdź, czy któryś szyb wymaga pogłębienia
-    const shaftList = existingShaftXs.map((sx) => ({ x: sx, deepestY: shaftMap.get(sx), surfY: world.surfaceY[sx] }));
-    shaftList.sort((a, b) => a.deepestY - b.deepestY);
+    // 4. Pogłębiaj płytkie szyby (każdy szyb schodzi min. 6 kafelków w głąb przed rozgałęzieniem)
+    const shaftList = existingShaftXs.map((sx) => {
+      const info = shaftMap.get(sx);
+      return { x: sx, deepestY: info.deepestY, surfY: world.surfaceY[sx] };
+    });
+    shaftList.sort((a, b) => (a.deepestY - a.surfY) - (b.deepestY - b.surfY));
 
     for (let i = 0; i < shaftList.length && activeAutoCount < desiredAutoOrders; i++) {
       const sh = shaftList[i];
       const depth = sh.deepestY - sh.surfY;
       if (depth < 6) {
-        for (let d = 1; d <= 6 - depth; d++) addAuto(sh.x, sh.deepestY + d);
-        if (added > 0) return added;
+        let digY = sh.deepestY + 1;
+        while (digY < world.height - 3 && world.getTile(sh.x, digY) === sil.TILES.AIR) digY++;
+        if (digY < world.height - 3 && addFrontierAuto(sh.x, digY, true)) {
+          return added;
+        }
       }
     }
 
-    // 3. Pełny skan wszystkich wykopanych tuneli (KAŻDY WIERSZ, w tym cenne żyły w suficie i podłodze!)
-    const minX = 14;
+    // 5. Pełny skan wszystkich wykopanych korytarzy i ścian:
+    //    - cenne rudy (kryształ, złoto, żelazo, miedź, węgiel) zbieramy z KAŻDEGO wiersza!
+    //    - zwykłe korytarze drążymy na PŁASKICH globalnych wierszach (y % 2 === 0), niezależnych od wzgórz!
+    const minX = 13;
     const maxX = world.spawnX - 10;
     const scoredTargets = [];
 
@@ -341,24 +443,23 @@
         if (world.digOrders.has(`${x},${y}`)) continue;
         if (!isSafeTileToAutoDig(world, x, y)) continue;
 
-        const leftOpen = world.getTile(x - 1, y) === sil.TILES.AIR;
+        const leftOpen  = world.getTile(x - 1, y) === sil.TILES.AIR;
         const rightOpen = world.getTile(x + 1, y) === sil.TILES.AIR;
-        const upOpen = world.getTile(x, y - 1) === sil.TILES.AIR;
-        const downOpen = world.getTile(x, y + 1) === sil.TILES.AIR;
+        const upOpen    = world.getTile(x, y - 1) === sil.TILES.AIR;
+        const downOpen  = world.getTile(x, y + 1) === sil.TILES.AIR;
         if (!leftOpen && !rightOpen && !upOpen && !downOpen) continue;
 
         const tid = world.getTile(x, y);
         const valuable = isValuableOre(tid);
-        const onGalleryRow = ((y - sy) % 2 === 0);
+        const isGlobalGalleryRow = (y % 2 === 0);
 
-        // Na zwykłej skale trzymamy równe poziomy korytarzy (z podłogą); cenne rudy bierzemy z każdego wiersza!
-        if (!valuable && !onGalleryRow) continue;
-        if (!valuable && !leftOpen && !rightOpen) continue;
+        // Zwykła skała tylko na równych poziomach galerii (w bok od powietrza)
+        if (!valuable && (!isGlobalGalleryRow || (!leftOpen && !rightOpen))) continue;
 
-        const stands = getAdjacentStandableCandidates(world, x, y, 'ally');
+        const stands = getAdjacentStandableCandidates(world, x, y, 'ally', false);
         if (stands.length === 0) continue;
 
-        // Odległość do najbliższego szybu
+        // Odległość do najbliższego szybu oraz górnika
         let minShaftDx = 999;
         let nearestShaftX = existingShaftXs[0];
         for (let s = 0; s < existingShaftXs.length; s++) {
@@ -366,42 +467,54 @@
           if (d < minShaftDx) { minShaftDx = d; nearestShaftX = existingShaftXs[s]; }
         }
 
+        let minMinerDist = 999;
+        for (let m = 0; m < autoMiners.length; m++) {
+          const dm = Math.hypot(x - autoMiners[m].x, y - autoMiners[m].y);
+          if (dm < minMinerDist) minMinerDist = dm;
+        }
+
         const dir = x >= nearestShaftX ? 1 : -1;
         let score = tileMiningScore(tid);
-        if (valuable) score += 95;
-        score += tileMiningScore(world.getTile(x + dir, y)) * 0.25 + tileMiningScore(world.getTile(x + dir * 2, y)) * 0.12;
-        score += (y - sy) * 1.4 - minShaftDx * 0.48;
+        if (valuable) score += 135;
+        // Lookahead na żyły ukryte 1–2 pola dalej w ścianie
+        score += tileMiningScore(world.getTile(x + dir, y)) * 0.30;
+        score += tileMiningScore(world.getTile(x + dir * 2, y)) * 0.15;
+        score += (y - sy) * 1.4 - minShaftDx * 0.55 - minMinerDist * 1.25;
 
-        scoredTargets.push({ x, y, dir, score, valuable });
+        scoredTargets.push({ x, y, score });
       }
     }
 
     if (scoredTargets.length > 0) {
       scoredTargets.sort((a, b) => b.score - a.score);
-      const picks = Math.min(3, scoredTargets.length);
-      for (let i = 0; i < picks && activeAutoCount < desiredAutoOrders; i++) {
-        const tgt = scoredTargets[i];
-        addAuto(tgt.x, tgt.y);
-        if (!tgt.valuable && activeAutoCount < desiredAutoOrders) {
-          addAuto(tgt.x + tgt.dir, tgt.y);
+      // Dobieramy cele rozproszone, żeby wielu górników nie kopało tego samego miejsca
+      const chosenXs = [];
+      for (let i = 0; i < scoredTargets.length && activeAutoCount < desiredAutoOrders; i++) {
+        const t = scoredTargets[i];
+        const tooNearPicked = chosenXs.some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) < 2.2);
+        if (tooNearPicked && scoredTargets.length > 6 && i < scoredTargets.length - 2) continue;
+        if (addFrontierAuto(t.x, t.y, false)) {
+          chosenXs.push(t);
         }
       }
-      if (added > 0) return added;
     }
 
-    // 4. Jeśli na obecnych poziomach brak już celów -> pogłęb dowolny szyb, który ma zapas miejsca
-    for (let i = 0; i < shaftList.length && activeAutoCount < desiredAutoOrders; i++) {
-      const sh = shaftList[i];
-      if (sh.deepestY + 2 < world.height - 3 && isSafeTileToAutoDig(world, sh.x, sh.deepestY + 1)) {
-        addAuto(sh.x, sh.deepestY + 1);
-        addAuto(sh.x, sh.deepestY + 2);
-        if (added > 0) return added;
+    // 6. Zawsze pogłębiaj najpłytszy szyb, jeśli ma miejsce poniżej i brakuje zleceń
+    if (activeAutoCount < desiredAutoOrders) {
+      for (let i = 0; i < shaftList.length && activeAutoCount < desiredAutoOrders; i++) {
+        const sh = shaftList[i];
+        let digY = sh.deepestY + 1;
+        while (digY < world.height - 3 && world.getTile(sh.x, digY) === sil.TILES.AIR) digY++;
+        if (digY < world.height - 3) {
+          addFrontierAuto(sh.x, digY, true);
+        }
       }
     }
 
-    // 5. Wszystkie stare szyby wyczerpane -> otwórz nowy szyb w nowej części mapy!
-    if (existingShaftXs.length < 6) {
-      return openNewMineShaft(world, existingShaftXs, addAuto);
+    // 7. Jeśli istniejące szyby są już głębokie / wyczerpane i brak zleceń -> otwórz kolejny szyb!
+    if (activeAutoCount === 0 && existingShaftXs.length < 6) {
+      const col = findReachableSurfaceShaftColumn(session, existingShaftXs, autoMiners[0]);
+      if (col) addFrontierAuto(col.x, col.y, true);
     }
 
     return added;
@@ -424,32 +537,56 @@
       if (!epilogueOnly && !allowAuto && ord.auto) return;
       if ((ord.skipUntil || 0) > now) return;
 
-      const stands = getAdjacentStandableCandidates(world, ord.x, ord.y, 'ally');
+      const stands = getAdjacentStandableCandidates(world, ord.x, ord.y, 'ally', Boolean(ord.isShaftDig));
       if (stands.length === 0) return;
 
       const d = Math.hypot(ord.x - u.x, ord.y - u.y);
-      const takenByOther = Boolean(ord.assignedUnitId && ord.assignedUnitId !== u.id);
-      const priority = (ord.auto ? 220 : 0) + (takenByOther ? 42 : 0) + d + Math.max(0, ord.y - u.y) * 0.35;
-      candidates.push({ key, ord, stands, priority });
+      const takenByOther = Boolean(
+        ord.assignedUnitId &&
+        ord.assignedUnitId !== u.id &&
+        session.units.some((other) => other && other.hp > 0 && other.id === ord.assignedUnitId && other.assignedDigKey === key)
+      );
+      // Ręczne zlecenia gracza mają absolutny priorytet, a wolne zlecenia wygrywają z zajętymi
+      const priority = (ord.auto ? 300 : 0) + (takenByOther ? 520 : 0) + d + Math.max(0, ord.y - u.y) * 0.25;
+      candidates.push({ key, ord, stands, priority, takenByOther });
     });
 
     if (candidates.length === 0) return null;
     candidates.sort((a, b) => a.priority - b.priority);
 
-    const limit = Math.min(14, candidates.length);
+    const limit = Math.min(16, candidates.length);
     for (let i = 0; i < limit; i++) {
       const cand = candidates[i];
       cand.stands.sort((a, b) => (Math.hypot(a.x - u.x, a.y - u.y) + a.pref) - (Math.hypot(b.x - u.x, b.y - u.y) + b.pref));
 
+      let foundPath = null;
+      let foundStand = null;
       for (let s = 0; s < cand.stands.length; s++) {
         const st = cand.stands[s];
-        if (Math.hypot(u.x - st.x, u.y - st.y) <= 0.35) {
+        if (Math.hypot(u.x - st.x, u.y - st.y) <= 0.45) {
           return { key: cand.key, ord: cand.ord, stand: st, path: [] };
         }
         const path = sil.findPlatformPath(world, u.x, u.y, st.x, st.y, {
-          faction: 'ally', allowPartial: false, maxNodes: 2200
+          faction: 'ally', allowPartial: false, maxNodes: 2400
         });
-        if (path && path.length > 0) return { key: cand.key, ord: cand.ord, stand: st, path };
+        if (path && path.length > 0) {
+          foundPath = path;
+          foundStand = st;
+          break;
+        }
+      }
+
+      if (foundPath && foundStand) {
+        return { key: cand.key, ord: cand.ord, stand: foundStand, path: foundPath };
+      }
+
+      // Jeśli to zlecenie auto jest nieosiągalne dla tego górnika -> odnotuj porażkę, by nie blokowało kolejki!
+      if (cand.ord.auto && !cand.takenByOther) {
+        cand.ord.failCount = (cand.ord.failCount || 0) + 1;
+        cand.ord.skipUntil = now + 6.0;
+        if (cand.ord.failCount >= 2) {
+          world.digOrders.delete(cand.key);
+        }
       }
     }
     return null;
@@ -497,6 +634,7 @@
       if (g.x < 13 || g.x > world.spawnX - 6) continue;
       if (world.digOrders.has(`${g.x},${g.y}`) || world.digOrders.has(`${g.x},${g.y + 1}`)) continue;
 
+      // Nie zakopuj szybów górniczych
       let nearMineShaft = false;
       for (let dx = -1; dx <= 1; dx++) {
         const s0 = sil.getStructureAt(world, g.x + dx, g.y);
@@ -508,6 +646,7 @@
       }
       if (nearMineShaft) continue;
 
+      // Nie zakopuj celowych dołów z pułapkami gracza
       let hasPlayerTrap = false;
       for (let dy = 0; dy <= g.depth; dy++) {
         const stIn = sil.getStructureAt(world, g.x, g.y + dy);
@@ -545,10 +684,25 @@
       return false;
     }
 
+    // Górnik w trakcie pokoju z aktywnymi zleceniami kopania dostaje znacznie więcej czasu (bez wyrywania z kopalni)
+    const threshold = (u.role === 'miner' && session.defense.phase === 'prep') ? 5.5 : 2.2;
+
     if (u.path.length === 0 || Math.abs(u.vx || 0) < 0.06) {
       u.pitEscapeTimer = (u.pitEscapeTimer || 0) + dt;
-      if (u.pitEscapeTimer >= 2.0) {
+      if (u.pitEscapeTimer >= threshold) {
         u.pitEscapeTimer = 0;
+
+        // Najpierw sprawdź, czy potrafi normalnie wyjść istniejącym szybem
+        const outPath = sil.findPlatformPath(world, u.x, u.y, world.kingX + 6, world.kingGroundY - 1, {
+          faction: 'ally', allowPartial: false, maxNodes: 2400
+        });
+        if (outPath && outPath.length > 0) {
+          u.path = outPath;
+          u.pathNavVersion = world.navVersion;
+          return true;
+        }
+
+        // Brak drogi wyjścia -> postaw awaryjną drabinę w górę
         let builtAny = false;
         for (let cy = gy; cy >= sy; cy--) {
           if (world.getTile(gx, cy) === sil.TILES.AIR) {
@@ -558,10 +712,11 @@
           }
         }
         if (builtAny) {
-          sil.setEntityTarget(u, world, gx, sy - 1, 'ally', { force: true, repathInterval: 0.6, maxNodes: 2200 });
+          sil.setEntityTarget(u, world, gx, sy - 1, 'ally', { force: true, repathInterval: 0.6, maxNodes: 2400 });
           return true;
         }
-        for (let off = 0; off <= 4; off++) {
+
+        for (let off = 0; off <= 5; off++) {
           const candX = sil.clamp(gx - off, world.kingX + 2, world.width - 4);
           const candY = world.surfaceY[candX] - 1;
           if (sil.isStandable(world, candX, candY, 'ally')) {
@@ -578,9 +733,9 @@
     }
     return false;
   }
-
-  // =========================================================================
-  // 2B. SILNIK AUTONOMII KOLONII (OPCJONALNY AUTOPILOT Z USTAWIEŃ GRY)
+  // === KONIEC CZĘŚCI 1/4 — WKLEJ CZĘŚĆ 2/4 BEZPOŚREDNIO PONIŻEJ ===
+   // =========================================================================
+  // 3. PEŁNY AUTOPILOT KRÓLESTWA (POKÓJ: BUDOWA/ULEPSZENIA/REKRUTACJA + BITWA)
   // =========================================================================
   function canAffordWithReserve(resources, cost, reserve) {
     if (!cost) return true;
@@ -591,38 +746,165 @@
     return true;
   }
 
+  function isColumnNearMineShaft(world, gx, wTiles) {
+    const sil = S();
+    for (let dx = -1; dx <= wTiles; dx++) {
+      const cx = sil.clamp(gx + dx, 0, world.width - 1);
+      const sy = world.surfaceY[cx];
+      const s0 = sil.getStructureAt(world, cx, sy);
+      const s1 = sil.getStructureAt(world, cx, sy + 1);
+      if ((s0 && s0.defId === 'mine_shaft') || (s1 && s1.defId === 'mine_shaft')) return true;
+      if (world.digOrders.has(`${cx},${sy}`) || world.digOrders.has(`${cx},${sy + 1}`)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Szuka bezpiecznego, równego miejsca dla Autopilota w zadanej strefie:
+   *  - 'economy': serce kolonii (od Zamku do muru frontowego)
+   *  - 'defense': tuż za lub przy linii murów frontowych
+   *  - 'front_out': bezpośrednio przed frontowym murem (np. Kolce)
+   */
+  function findAutoBuildSpot(session, defId, zone = 'economy') {
+    const sil = S();
+    const world = session.world;
+    const def = sil.BLOCK_MAP.get(defId);
+    if (!def || def.autoOnly) return null;
+
+    const frontWallX = findFrontmostPlayerWallX(world);
+    let minX = 14;
+    let maxX = Math.max(18, frontWallX - def.w - 1);
+    let preferRight = false;
+
+    if (zone === 'defense') {
+      minX = Math.max(15, frontWallX - 10);
+      maxX = Math.min(world.spawnX - 9, frontWallX + 4);
+      preferRight = true;
+    } else if (zone === 'front_out') {
+      minX = Math.min(world.spawnX - 8, frontWallX + 1);
+      maxX = Math.min(world.spawnX - 7, frontWallX + 5);
+      preferRight = false;
+    }
+
+    const candidates = [];
+    for (let gx = minX; gx <= maxX; gx++) {
+      const gy = world.surfaceY[gx] - 1;
+      if (isColumnNearMineShaft(world, gx, def.w)) continue;
+      // Upewnij się, że teren pod całą szerokością budowli jest w miarę równy i bez wody
+      let flatOk = true;
+      for (let dx = 0; dx < def.w; dx++) {
+        const cx = gx + dx;
+        if (!world.inBounds(cx, gy + 1)) { flatOk = false; break; }
+        if (world.getTile(cx, gy + 1) === sil.TILES.WATER) { flatOk = false; break; }
+        if (Math.abs(world.surfaceY[cx] - world.surfaceY[gx]) > 1) { flatOk = false; break; }
+      }
+      if (!flatOk) continue;
+
+      if (sil.canPlaceStructure(session, defId, gx, gy).ok) {
+        const score = preferRight ? gx : -gx;
+        candidates.push({ x: gx, y: gy, score });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0];
+  }
+
+  function tryAutoPlaceStructure(session, defId, zone, reserve, callbacks) {
+    const sil = S();
+    const def = sil.BLOCK_MAP.get(defId);
+    if (!def || !sil.isBlockUnlocked(session, defId)) return false;
+    if (sil.getActiveBuildSiteCount(session) >= 2) return false;
+    if (!canAffordWithReserve(session.resources, def.cost, reserve)) return false;
+
+    const spot = findAutoBuildSpot(session, defId, zone);
+    if (!spot) return false;
+
+    const r = sil.placeStructure(session, defId, spot.x, spot.y, 1);
+    if (r.ok) {
+      if (callbacks.onAutonomyAction) {
+        callbacks.onAutonomyAction('build_struct', {
+          structure: r.structure,
+          x: spot.x + def.w * 0.5,
+          y: spot.y - def.h + 0.5,
+          label: `AUTO BUDOWA: ${def.name}`
+        });
+      }
+      return true;
+    }
+    return false;
+  }
+
   function tickAutonomy(session, dt, settings, callbacks = {}) {
     const sil = S();
     if (!session || !settings || !settings.autoPlay || session.defense.phase !== 'prep') return;
 
     session.autonomyTimer = (session.autonomyTimer || 0) + dt;
-    if (session.autonomyTimer < 3.2) return;
+    if (session.autonomyTimer < 2.6) return;
     session.autonomyTimer = 0;
 
     const res = session.resources;
     const wave = session.defense.waveNumber || 1;
-    const reserve = { gold: 55, wood: 24, stone: 24, iron: 6, food: 35 };
+    const reserve = {
+      gold: Math.min(85, 45 + wave * 2),
+      wood: 20,
+      stone: 20,
+      iron: 4,
+      food: 30
+    };
 
     // 1. Automatyczna naprawa uszkodzonych budowli po fali
     if (settings.autoRepair) {
       const repInfo = sil.getRepairAllInfo(session);
-      if (repInfo.available && canAffordWithReserve(res, repInfo.cost, { gold: 25, wood: 10, stone: 10 })) {
+      if (repInfo.available && canAffordWithReserve(res, repInfo.cost, { gold: 20, wood: 8, stone: 8 })) {
         const r = sil.repairAllStructures(session);
         if (r.ok && callbacks.onAutonomyAction) {
-          callbacks.onAutonomyAction('repair', { x: session.world.kingX + 6, y: session.world.kingGroundY - 2, label: `AUTO NAPRAWA (${r.repaired})` });
+          callbacks.onAutonomyAction('repair', {
+            x: session.world.kingX + 6,
+            y: session.world.kingGroundY - 2,
+            label: `AUTO NAPRAWA (${r.repaired})`
+          });
           return;
         }
       }
     }
 
-    // 2. Automatyczna rekrutacja brakujących cywilów i wojska (kontrującego kolejną falę!)
+    // Policzenie kluczowych budynków (ukończonych + w budowie)
+    const counts = {
+      sawmill: 0, farm_wheat: 0, house_cottage: 0, barracks: 0,
+      tower_archer: 0, tower_ballista: 0, tower_arcane: 0, spikes: 0,
+      decor_king_statue: 0, decor_card_arch: 0
+    };
+    session.world.structures.forEach((st) => {
+      if (counts[st.defId] !== undefined) counts[st.defId]++;
+    });
+
+    const pop = session.units.filter((u) => u && u.hp > 0 && u.contractSec <= 0).length;
+    const beds = sil.getBedsCapacity(session);
+    const prev = getNextWavePreview(session);
+    const tagIds = new Set((prev.tags || []).map((t) => t.id));
+
+    // 2. Automatyczna budowa brakujących kluczowych budynków (gdy ustawione autoUpgradeStructs)
+    if (settings.autoUpgradeStructs && sil.getActiveBuildSiteCount(session) < 2) {
+      if (counts.sawmill === 0 && tryAutoPlaceStructure(session, 'sawmill', 'economy', { gold: 30 }, callbacks)) return;
+      if (counts.barracks === 0 && wave >= 2 && tryAutoPlaceStructure(session, 'barracks', 'economy', reserve, callbacks)) return;
+      if (counts.farm_wheat < 2 && (session.ratesPerMin.food < 16 || pop >= 9) && tryAutoPlaceStructure(session, 'farm_wheat', 'economy', reserve, callbacks)) return;
+      if (counts.house_cottage < 3 && beds - pop <= 1 && tryAutoPlaceStructure(session, 'house_cottage', 'economy', reserve, callbacks)) return;
+      if (counts.tower_archer < Math.min(3, 1 + Math.floor(wave / 5)) && tryAutoPlaceStructure(session, 'tower_archer', 'defense', reserve, callbacks)) return;
+      if ((tagIds.has('air') || wave >= 8) && counts.tower_ballista < Math.min(2, 1 + Math.floor(wave / 12)) && tryAutoPlaceStructure(session, 'tower_ballista', 'defense', reserve, callbacks)) return;
+      if ((tagIds.has('domes') || wave >= 9) && counts.tower_arcane < Math.min(2, 1 + Math.floor(wave / 13)) && tryAutoPlaceStructure(session, 'tower_arcane', 'defense', reserve, callbacks)) return;
+      if (counts.spikes < 2 && wave >= 2 && tryAutoPlaceStructure(session, 'spikes', 'front_out', reserve, callbacks)) return;
+      if (counts.decor_king_statue === 0 && wave >= 3 && tryAutoPlaceStructure(session, 'decor_king_statue', 'economy', { gold: 80, stone: 40 }, callbacks)) return;
+      if (counts.decor_card_arch === 0 && wave >= 3 && tryAutoPlaceStructure(session, 'decor_card_arch', 'economy', { gold: 85, stone: 40 }, callbacks)) return;
+    }
+
+    // 3. Automatyczna rekrutacja brakujących cywilów i wojska (kontrującego kolejną falę!)
     if (settings.autoRecruit) {
-      const pop = session.units.filter((u) => u && u.hp > 0 && u.contractSec <= 0).length;
-      const beds = sil.getBedsCapacity(session);
-      if (pop < beds && res.food >= 48) {
+      if (pop < beds && res.food >= 42) {
         const countRole = (r) => session.units.filter((u) => u && u.hp > 0 && u.role === r).length;
-        let farmCount = 0;
-        session.world.structures.forEach((st) => { if (!st.underConstruction && st.defId === 'farm_wheat') farmCount++; });
+        let readyFarms = 0;
+        session.world.structures.forEach((st) => { if (!st.underConstruction && st.defId === 'farm_wheat') readyFarms++; });
 
         const workers = countRole('worker');
         const farmers = countRole('farmer');
@@ -630,12 +912,9 @@
 
         let pickRole = null;
         if (workers < Math.min(3, 2 + Math.floor(wave / 8))) pickRole = 'worker';
-        else if (farmers < Math.max(1, farmCount)) pickRole = 'farmer';
-        else if (miners < Math.min(4, 2 + Math.floor(wave / 7))) pickRole = 'miner';
+        else if (farmers < Math.max(1, readyFarms)) pickRole = 'farmer';
+        else if (miners < Math.min(4, 2 + Math.floor(wave / 6))) pickRole = 'miner';
         else {
-          // Dobór armii pod zagrożenia nadchodzącej fali
-          const prev = getNextWavePreview(session);
-          const tagIds = new Set((prev.tags || []).map((t) => t.id));
           const meleeCnt = session.units.filter((u) => u && u.hp > 0 && ['knight', 'paladin', 'pikeman', 'commander', 'dlc_royal_bannerman', 'tunnel_warden', 'crown_champion'].includes(u.role)).length;
           const rangedCnt = session.units.filter((u) => u && u.hp > 0 && ['archer', 'crossbowman', 'engineer', 'dlc_mine_sapper', 'cannoneer', 'sky_hunter', 'battle_mage'].includes(u.role)).length;
 
@@ -682,10 +961,8 @@
       }
     }
 
-    // 3. Automatyczne ulepszanie budowli (ekonomia -> obrona)
+    // 4. Automatyczne ulepszanie istniejących budowli (ekonomia -> obrona)
     if (settings.autoUpgradeStructs) {
-      const pop = session.units.filter((u) => u && u.hp > 0 && u.contractSec <= 0).length;
-      const beds = sil.getBedsCapacity(session);
       const maxAutoStructLvl = Math.min(7, 2 + Math.floor(wave / 3));
       const candidates = [];
 
@@ -699,13 +976,13 @@
         if (!cost || !canAffordWithReserve(res, cost, reserve)) return;
 
         let prio = 20 - curLvl * 4;
-        if (st.defId === 'house_cottage' && beds - pop <= 1) prio += 45;
-        else if (st.defId === 'farm_wheat' && (session.ratesPerMin.food < 15 || res.food < 85)) prio += 42;
-        else if (st.defId === 'sawmill' && session.ratesPerMin.wood < 48) prio += 38;
-        else if (bDef.isTower) prio += 30;
-        else if (st.defId === 'barracks') prio += 26;
-        else if (st.defId === 'wall_stone' || st.defId === 'gate_wood') prio += 22;
-        else if (st.defId === 'wall_wood' || st.defId === 'spikes' || st.defId === 'trap_pitfall') prio += 16;
+        if (st.defId === 'house_cottage' && beds - pop <= 1) prio += 48;
+        else if (st.defId === 'farm_wheat' && (session.ratesPerMin.food < 15 || res.food < 85)) prio += 44;
+        else if (st.defId === 'sawmill' && session.ratesPerMin.wood < 50) prio += 40;
+        else if (bDef.isTower) prio += 32;
+        else if (st.defId === 'barracks') prio += 28;
+        else if (st.defId === 'wall_stone' || st.defId === 'gate_wood') prio += 24;
+        else if (st.defId === 'wall_wood' || st.defId === 'spikes' || st.defId === 'trap_pitfall') prio += 18;
 
         candidates.push({ st, bDef, prio });
       });
@@ -726,7 +1003,7 @@
       }
     }
 
-    // 4. Automatyczne awansowanie jednostek (najpierw Weterani i kluczowi obrońcy)
+    // 5. Automatyczne awansowanie jednostek (Weterani, Górnicy i kluczowi obrońcy)
     if (settings.autoUpgradeUnits) {
       const maxAutoUnitLvl = Math.min(sil.MAX_UNIT_LEVEL, 2 + Math.floor(wave / 3));
       const unitCands = [];
@@ -740,7 +1017,7 @@
         if (!cost || !canAffordWithReserve(res, cost, reserve)) continue;
         const uDef = sil.UNIT_MAP.get(u.role);
         const isArmy = uDef && uDef.group === 'army';
-        const prio = (isArmy ? 30 : 12) + Math.min(20, (u.kills || 0) * 1.5) - lvl * 6 + (u.role === 'miner' ? 10 : 0);
+        const prio = (isArmy ? 30 : 12) + Math.min(22, (u.kills || 0) * 1.6) - lvl * 6 + (u.role === 'miner' ? 12 : 0);
         unitCands.push({ u, prio });
       }
 
@@ -760,8 +1037,99 @@
     }
   }
 
+  /**
+   * Autopilot bojowy — podczas aktywnej fali inteligentnie używa 3 Zdolności Króla (Q/E/F)
+   * i wzywa kryzysowego Najemnika, gdy linia obrony zaczyna pękać.
+   */
+  function tickCombatAutonomy(session, dt, callbacks = {}) {
+    const sil = S();
+    const s = session && session.settings;
+    if (!session || !s || !s.autoPlay || session.defense.phase !== 'active') return;
+
+    session.combatAutonomyTimer = (session.combatAutonomyTimer || 0) + dt;
+    if (session.combatAutonomyTimer < 1.6) return;
+    session.combatAutonomyTimer = 0;
+
+    const def = session.defense;
+    const cds = def.kingPowers || {};
+    const res = session.resources;
+    const enemies = def.enemies || [];
+
+    // 1. Awaryjna Naprawa [F], gdy Tron lub kluczowe fortyfikacje są mocno uszkodzone
+    if ((cds.emergency_repair || 0) <= 0 && canAffordWithReserve(res, { gold: 45, wood: 20 }, { gold: 25, wood: 0 })) {
+      let criticalStructs = 0;
+      session.world.structures.forEach((st) => {
+        if (!st.underConstruction && st.maxHp > 0 && (st.hp / st.maxHp) < 0.48) {
+          const b = sil.BLOCK_MAP.get(st.defId);
+          if (b && !b.autoOnly && !b.isEnemyStruct) criticalStructs++;
+        }
+      });
+      if (def.throne.hp < def.throne.maxHp * 0.84 || criticalStructs >= 2) {
+        const r = triggerKingPower(session, 'emergency_repair', callbacks);
+        if (r.ok && callbacks.onAutonomyAction) {
+          callbacks.onAutonomyAction('king_power', { x: session.world.kingX + 2, y: session.world.kingGroundY - 3, label: 'AUTO: AWARYJNA NAPRAWA' });
+          return;
+        }
+      }
+    }
+
+    // 2. Róg Zbiórki [E], gdy obrońcy są ranni podczas ostrej walki
+    if ((cds.war_horn || 0) <= 0 && canAffordWithReserve(res, { gold: 30 }, { gold: 25 })) {
+      let wounded = 0;
+      let totalArmy = 0;
+      for (let i = 0; i < session.units.length; i++) {
+        const u = session.units[i];
+        if (!u || u.hp <= 0) continue;
+        const d = sil.UNIT_MAP.get(u.role);
+        if (d && (d.group === 'army' || d.group === 'merc')) {
+          totalArmy++;
+          if (u.hp < u.maxHp * 0.68) wounded++;
+        }
+      }
+      if (enemies.length >= 3 && (wounded >= 2 || (totalArmy > 0 && wounded / totalArmy >= 0.45))) {
+        const r = triggerKingPower(session, 'war_horn', callbacks);
+        if (r.ok && callbacks.onAutonomyAction) {
+          callbacks.onAutonomyAction('king_power', { x: session.world.kingX + 2, y: session.world.kingGroundY - 3, label: 'AUTO: RÓG ZBIÓRKI' });
+          return;
+        }
+      }
+    }
+
+    // 3. Deszcz Strzał [Q], gdy na polu jest gęste zgrupowanie, kopuła lub boss
+    if ((cds.arrow_volley || 0) <= 0 && canAffordWithReserve(res, { gold: 35 }, { gold: 25 })) {
+      const visibleEnemies = enemies.filter((e) => e && e.hp > 0 && e.burrowState !== 'underground');
+      const hasBigThreat = visibleEnemies.some((e) => (e.domeHp || 0) > 0 || e.kind.indexOf('boss') === 0 || e.isVehicle);
+      if (visibleEnemies.length >= 5 || (visibleEnemies.length >= 2 && hasBigThreat)) {
+        const r = triggerKingPower(session, 'arrow_volley', callbacks);
+        if (r.ok && callbacks.onAutonomyAction) {
+          callbacks.onAutonomyAction('king_power', { x: session.world.kingX + 2, y: session.world.kingGroundY - 4, label: 'AUTO: DESZCZ STRZAŁ' });
+          return;
+        }
+      }
+    }
+
+    // 4. Kryzysowe wezwanie Najemnika, gdy wróg podszedł blisko Zamku lub zabrakło armii
+    if (s.autoRecruit && res.gold >= 135) {
+      const aliveArmy = session.units.filter((u) => {
+        if (!u || u.hp <= 0) return false;
+        const d = sil.UNIT_MAP.get(u.role);
+        return Boolean(d && (d.group === 'army' || d.group === 'merc'));
+      }).length;
+      const enemyNearKeep = enemies.some((e) => e && e.hp > 0 && e.x <= session.world.kingX + 15);
+      const airThreat = enemies.some((e) => e && e.hp > 0 && e.isFlying);
+
+      if ((enemyNearKeep && aliveArmy < 5) || aliveArmy <= 1) {
+        const mercId = airThreat ? 'merc_crossbow' : 'merc_berserker';
+        const r = sil.recruitUnit(session, mercId);
+        if (r.ok && callbacks.onAutonomyAction) {
+          callbacks.onAutonomyAction('recruit', { unit: r.unit, x: r.unit.x, y: r.unit.y, label: `AUTO NAJEMNIK: ${r.unit.name}` });
+        }
+      }
+    }
+  }
+
   // =========================================================================
-  // 3. SYSTEM PRZYDZIAŁU PLACÓW BUDOWY (PODZIAŁ PRACY + WSPÓŁPRACA)
+  // 4. PRZYDZIAŁ PLACÓW BUDOWY, FARM I TARTAKÓW (ZERO ZACINANIA CYWILÓW)
   // =========================================================================
   function isBuilderRole(role) {
     return role === 'worker' || role === 'engineer' || role === 'dlc_mine_sapper';
@@ -769,10 +1137,11 @@
 
   function assignConstructionBuilders(session, allowAllPhases = false) {
     const world = session.world;
+    const unreach = getUnreachableCache(session);
     const sites = [];
     world.structures.forEach((st) => {
       st.activeBuilders = 0;
-      if (st.underConstruction) sites.push(st);
+      if (st.underConstruction && !unreach.sites.has(st.uid)) sites.push(st);
     });
 
     const builders = session.units.filter((u) => (
@@ -800,13 +1169,17 @@
       }
     }
 
+    // Jeśli plac nie ma żadnego budowniczego, przejmij nadmiarowego budowniczego (który jeszcze nie buduje przy innym)
     for (let s = 0; s < sites.length; s++) {
       const emptySite = sites[s];
       if ((assignedCount.get(emptySite.uid) || 0) > 0) continue;
       let donor = null;
       for (let i = 0; i < builders.length; i++) {
         const b = builders[i];
-        if (b.assignedBuildUid && (assignedCount.get(b.assignedBuildUid) || 0) >= 2) { donor = b; break; }
+        if (b.assignedBuildUid && (assignedCount.get(b.assignedBuildUid) || 0) >= 2 && !b.isBuildingNow) {
+          donor = b;
+          break;
+        }
       }
       if (donor) {
         assignedCount.set(donor.assignedBuildUid, assignedCount.get(donor.assignedBuildUid) - 1);
@@ -837,8 +1210,36 @@
     return sites;
   }
 
+  function pickBalancedWorkplace(session, u, defId) {
+    const world = session.world;
+    const list = [];
+    world.structures.forEach((st) => {
+      if (!st.underConstruction && st.defId === defId) list.push(st);
+    });
+    if (list.length === 0) return null;
+    if (list.length === 1) return list[0];
+
+    // Policz, ilu pracowników tej samej klasy już stoi/idzie do danego obiektu
+    let best = list[0];
+    let bestScore = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      let busyHere = 0;
+      for (let k = 0; k < session.units.length; k++) {
+        const other = session.units[k];
+        if (!other || other === u || other.hp <= 0 || other.role !== u.role) continue;
+        if (other.workplaceUid === st.uid) busyHere++;
+      }
+      const d = Math.hypot(st.x - u.x, st.y - u.y);
+      const sc = busyHere * 25 + d;
+      if (sc < bestScore) { bestScore = sc; best = st; }
+    }
+    u.workplaceUid = best.uid;
+    return best;
+  }
+
   // =========================================================================
-  // 4. FORMACJE ZBROJNE I STANOWISKA NA MURACH
+  // 5. WERYFIKACJA SCHODÓW NA MURY, PUNKT OSTRZAŁU I FORMACJE ZBROJNE
   // =========================================================================
   function isValidHighSpot(session, unit, sx, sy) {
     const sil = S();
@@ -859,19 +1260,31 @@
     return !session.units.some((o) => o !== unit && o.hp > 0 && Math.abs(o.x - sx) < 0.7 && Math.abs(o.y - sy) < 0.7);
   }
 
+  /**
+   * Fix v10.3: Zanim strzelec zarezerwuje stanowisko na murze/wieży,
+   * weryfikujemy realną ścieżkę A* (z cache'em po navVersion).
+   * Dzięki temu brak schodów nie blokuje łuczników u podstawy muru!
+   */
   function findBestHighSpotForRanged(session, unit, targetEnemy = null) {
     const sil = S();
     const world = session.world;
+    const unreach = getUnreachableCache(session);
 
     if (unit.reservedSpot) {
       const rs = unit.reservedSpot;
-      if (isValidHighSpot(session, unit, rs.x, rs.y)) {
-        if (!targetEnemy || targetEnemy.isFlying || sil.hasLineOfSight(world, rs.x, rs.y, targetEnemy.x, targetEnemy.y)) return rs;
+      const rKey = `${rs.x},${rs.y}`;
+      if (!unreach.spots.has(rKey) && isValidHighSpot(session, unit, rs.x, rs.y)) {
+        if (!targetEnemy || targetEnemy.isFlying || sil.hasLineOfSight(world, rs.x, rs.y, targetEnemy.x, targetEnemy.y)) {
+          if (Math.hypot(unit.x - rs.x, unit.y - rs.y) <= 0.85) return rs;
+          const okPath = sil.findPlatformPath(world, unit.x, unit.y, rs.x, rs.y, { faction: 'ally', allowPartial: false, maxNodes: 1400 });
+          if (okPath && okPath.length > 0) return rs;
+          unreach.spots.add(rKey);
+        }
       }
+      unit.reservedSpot = null;
     }
 
-    let best = null;
-    let bestScore = -1e9;
+    const candidates = [];
     world.structures.forEach((st) => {
       if (st.underConstruction || st.isEpilogueSite) return;
       const def = sil.BLOCK_MAP.get(st.defId);
@@ -886,6 +1299,8 @@
       for (let dx = 0; dx < st.w; dx++) {
         const topX = st.x + dx;
         const topY = st.y - st.h;
+        const sKey = `${topX},${topY}`;
+        if (unreach.spots.has(sKey)) continue;
         if (!isValidHighSpot(session, unit, topX, topY)) continue;
 
         let score = topX * 1.3 - topY * 2.4;
@@ -898,20 +1313,38 @@
           score += los ? (45 - d * 0.4) : -30;
         }
         score -= Math.hypot(topX - unit.x, topY - unit.y) * 0.45;
-        if (score > bestScore) { bestScore = score; best = { x: topX, y: topY }; }
+        candidates.push({ x: topX, y: topY, key: sKey, score });
       }
     });
 
-    if (best) unit.reservedSpot = best;
-    return best;
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.score - a.score);
+
+    const checkLimit = Math.min(6, candidates.length);
+    for (let i = 0; i < checkLimit; i++) {
+      const c = candidates[i];
+      if (Math.hypot(unit.x - c.x, unit.y - c.y) <= 0.85) {
+        unit.reservedSpot = { x: c.x, y: c.y };
+        return unit.reservedSpot;
+      }
+      const p = sil.findPlatformPath(world, unit.x, unit.y, c.x, c.y, {
+        faction: 'ally', allowPartial: false, maxNodes: 1400
+      });
+      if (p && p.length > 0) {
+        unit.reservedSpot = { x: c.x, y: c.y };
+        return unit.reservedSpot;
+      }
+      unreach.spots.add(c.key);
+    }
+
+    return null;
   }
 
   function findVantagePointWithLOS(world, unit, target, effRange) {
     const sil = S();
     const ux = Math.round(unit.x);
     const uy = Math.round(unit.y);
-    let best = null;
-    let bestScore = -1e9;
+    const list = [];
 
     for (let dx = -7; dx <= 7; dx++) {
       const cx = sil.clamp(ux + dx, world.kingX + 2, world.width - 4);
@@ -924,10 +1357,21 @@
 
         const moveDist = Math.hypot(cx - ux, cy - uy);
         const sc = -moveDist * 2.2 - cy * 0.6 + (distToEnemy > 4 ? 6 : 0);
-        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+        list.push({ x: cx, y: cy, sc });
       }
     }
-    return best;
+
+    if (list.length === 0) return null;
+    list.sort((a, b) => b.sc - a.sc);
+    const tries = Math.min(4, list.length);
+    for (let i = 0; i < tries; i++) {
+      const c = list[i];
+      const p = sil.findPlatformPath(world, unit.x, unit.y, c.x, c.y, {
+        faction: 'ally', allowPartial: false, maxNodes: 900
+      });
+      if (p && p.length > 0) return c;
+    }
+    return null;
   }
 
   function computeArmyFormation(session) {
@@ -1038,9 +1482,9 @@
 
     return { anchorX, slowestMovingX, slowestSpeed, hasFormation: autoCombat.length >= 2 };
   }
-
-  // =========================================================================
-  // 5. LISTA ZADAŃ AI (TASK QUEUE)
+  // === KONIEC CZĘŚCI 2/4 — WKLEJ CZĘŚĆ 3/4 BEZPOŚREDNIO PONIŻEJ ===
+   // =========================================================================
+  // 6. LISTA ZADAŃ AI (TASK QUEUE DO INSPEKTORA)
   // =========================================================================
   function buildUnitTaskQueue(session, u) {
     const sil = S();
@@ -1089,13 +1533,13 @@
     } else if (u.role === 'battle_mage') {
       tasks.push({ label: 'Priorytet: rozbijanie kopuł ochronnych wroga (x3.4 obr.!)', status: 'queued' });
     } else if (u.role === 'tunnel_warden') {
-      tasks.push({ label: 'Priorytet: podkopywacze i Wiertnice (+130% obr.!)', status: 'queued' });
+      tasks.push({ label: 'Priorytet: przechwytywanie podkopywaczy i Wiertnic (+130% obr.!)', status: 'queued' });
     } else if (u.role === 'crown_champion') {
       tasks.push({ label: 'Elita Korony: przebicie pancerza + aura leczenia', status: 'queued' });
     } else if (u.role === 'engineer' || u.role === 'dlc_mine_sapper') {
       tasks.push({ label: isWave ? 'Ładunki wybuchowe (AOE + kopuły + maszyny)' : `Szybkie budowanie, naprawa i zasypywanie (${def.repairMult || 2.2}x)`, status: 'queued' });
     } else if (def.range > 3) {
-      tasks.push({ label: 'Zajmowanie murów (+25% zasięgu) · ostrzał celów', status: 'queued' });
+      tasks.push({ label: 'Zajmowanie dostępnych murów (+25% zasięgu) · omijanie kopuł', status: 'queued' });
     } else {
       tasks.push({ label: isWave ? 'Walka wręcz i przełamywanie kopuł wroga' : 'Warta w szyku obronnym', status: 'queued' });
     }
@@ -1104,7 +1548,7 @@
   }
 
   // =========================================================================
-  // 6. KOPUŁY OCHRONNE, POMOCNICY WALKI, STATUSY (BURN/POISON) I ZDOLNOŚCI KRÓLA
+  // 7. KOPUŁY OCHRONNE, POMOCNICY WALKI, STATUSY (BURN/POISON) I ZDOLNOŚCI KRÓLA
   // =========================================================================
   function findCoveringDome(enemies, px, py) {
     for (let i = 0; i < enemies.length; i++) {
@@ -1455,7 +1899,7 @@
   }
 
   // =========================================================================
-  // 7. GŁÓWNE AI JEDNOSTEK GRACZA (SKOK, KRATERY, TARTAK, BUDOWANIE, DLC, DOT)
+  // 8. GŁÓWNA PĘTLA AI JEDNOSTEK GRACZA (v10.3 — ZERO ZACINANIA I JO-JO!)
   // =========================================================================
   function applyCommanderAuras(session, dt, isWave, callbacks) {
     const sil = S();
@@ -1514,12 +1958,20 @@
 
   function selectBestMeleeTarget(session, u, uDef) {
     const enemies = session.defense.enemies;
+    const isWarden = u.role === 'tunnel_warden';
+
     let locked = null;
     let lockedDist = Infinity;
     if (u.targetEnemyId) {
       for (let j = 0; j < enemies.length; j++) {
         const e = enemies[j];
-        if (e && e.hp > 0 && !e.isFlying && e.id === u.targetEnemyId) { locked = e; lockedDist = Math.hypot(e.x - u.x, e.y - u.y); break; }
+        if (e && e.hp > 0 && !e.isFlying && e.id === u.targetEnemyId) {
+          if (e.burrowState !== 'underground' || isWarden) {
+            locked = e;
+            lockedDist = Math.hypot(e.x - u.x, e.y - u.y);
+          }
+          break;
+        }
       }
     }
 
@@ -1528,14 +1980,15 @@
     for (let j = 0; j < enemies.length; j++) {
       const e = enemies[j];
       if (!e || e.hp <= 0 || e.isFlying) continue;
-      if (e.burrowState === 'underground' && u.role !== 'tunnel_warden') continue;
+      if (e.burrowState === 'underground' && !isWarden) continue;
+
       const d = Math.hypot(e.x - u.x, e.y - u.y);
       let sc = -d;
-      if (uDef.antiBurrowerMult && e.isBurrower) sc += 14.0;
-      if ((e.domeHp || 0) > 0 && d < 14) sc += 8.5;
-      if (uDef.antiHeavyMult && (e.isVehicle || e.isCavalry)) sc += 5.5;
+      if (uDef.antiBurrowerMult && e.isBurrower) sc += 22.0;
+      if ((e.domeHp || 0) > 0 && d < 16) sc += 10.5;
+      if (uDef.antiHeavyMult && (e.isVehicle || e.isCavalry)) sc += 6.0;
       if (e.isBridgeBuilder && d < 12) sc += 4.5;
-      if ((e.kind === 'catapult' || e.kind === 'trebuchet' || e.kind === 'war_cannon') && d < 16) sc += 5.0;
+      if ((e.kind === 'catapult' || e.kind === 'trebuchet' || e.kind === 'war_cannon') && d < 18) sc += 5.5;
       if (sc > bestScore) { bestScore = sc; best = e; }
     }
     u.targetEnemyId = best ? best.id : null;
@@ -1548,6 +2001,8 @@
     const enemies = session.defense.enemies;
     const uDef = sil.UNIT_MAP.get(u.role) || sil.UNITS[0];
     const isArcLob = u.role === 'engineer' || u.role === 'dlc_mine_sapper' || u.role === 'battle_mage';
+    const isDomeBreaker = Boolean(uDef.isArcane || (uDef.domeBreakerMult || 1) >= 1.5);
+
     let bestVisible = null;
     let bestScore = -1e9;
     let nearestBlocked = null;
@@ -1563,14 +2018,20 @@
       const losOk = e.isFlying || uDef.isArcane || sil.hasLineOfSight(world, u.x, u.y, e.x, e.y, { startYOffset: isArcLob ? -0.35 : 0.28 });
       if (d <= effRange && losOk) {
         let sc = -d;
-        if (uDef.antiAirMult && e.isFlying) sc += 26;
-        if ((uDef.domeBreakerMult || 1) > 1.5 && (e.domeHp || 0) > 0) sc += 24;
+        const underDome = Boolean(findCoveringDome(enemies, e.x + 0.5, e.y + 0.2));
+
+        // Mądra selekcja celów wobec kopuł: łamacze kopuł biją w kopuły, zwykli łucznicy omijają kopuły gdy mają wolny cel!
+        if (isDomeBreaker && ((e.domeHp || 0) > 0 || underDome)) sc += 28;
+        else if (!isDomeBreaker && underDome) sc -= 28;
+
+        if (uDef.antiAirMult && e.isFlying) sc += 28;
         if (e.isSummoner || e.isHealer) sc += 15;
         if (e.enemyAura) sc += 14;
         if (e.isBridgeBuilder) sc += 13;
         if (e.kind === 'sapper' || e.kind === 'bomb_runner' || e.kind === 'pyromancer') sc += 9;
         if ((u.role === 'cannoneer' || u.role === 'engineer' || u.role === 'dlc_mine_sapper') && e.isVehicle) sc += 12;
         if ((u.role === 'crossbowman' || u.role === 'merc_crossbow') && (e.armor >= 6 || e.kind === 'heavy_crossbow')) sc += 8;
+
         if (sc > bestScore) { bestScore = sc; bestVisible = e; }
       } else if (d < nearestBlockedDist) {
         nearestBlockedDist = d;
@@ -1580,6 +2041,30 @@
     return { bestVisible, nearestBlocked };
   }
 
+  function assignMinerNextDigOrder(session, u) {
+    const world = session.world;
+    const picked = findReachableDigOrder(session, u);
+    if (!picked) {
+      u.assignedDigKey = null;
+      return null;
+    }
+    if (u.assignedDigKey && u.assignedDigKey !== picked.key) {
+      const prev = world.digOrders.get(u.assignedDigKey);
+      if (prev && prev.assignedUnitId === u.id) prev.assignedUnitId = null;
+    }
+    u.assignedDigKey = picked.key;
+    picked.ord.assignedUnitId = u.id;
+    picked.ord.unreachableSec = 0;
+    u.digStandTarget = picked.stand;
+    u.path = picked.path;
+    u.pathNavVersion = world.navVersion;
+    u.digStuckTimer = 0;
+    u.minerIdleGrace = 2.0;
+    u.lastDigX = u.x;
+    u.lastDigY = u.y;
+    return picked.ord;
+  }
+
   function tickUnits(session, dt, callbacks) {
     const sil = S();
     const world = session.world;
@@ -1587,8 +2072,13 @@
     const isWave = def.phase === 'active';
     const aura = sil.getAuraMultiplier(session);
     const now = session.economy.progress.playTimeSec;
+    const unreach = getUnreachableCache(session);
 
-    if (!isWave && world.digOrders.size > 0) tickManualDigFailsafe(session, dt, callbacks);
+    if (isWave) {
+      tickCombatAutonomy(session, dt, callbacks);
+    } else if (world.digOrders.size > 0) {
+      tickManualDigFailsafe(session, dt, callbacks);
+    }
 
     applyCommanderAuras(session, dt, isWave, callbacks);
     const activeSites = !isWave ? assignConstructionBuilders(session) : [];
@@ -1623,7 +2113,6 @@
 
       u.isBuildingNow = false;
 
-      // Statusy DoT na sojusznikach (Podpalenie / Zatrucie)
       if ((u.burnTimer || 0) > 0) {
         u.burnTimer = Math.max(0, u.burnTimer - dt);
         u.hp -= (u.burnDps || 6) * dt;
@@ -1715,21 +2204,39 @@
         const e = def.enemies[j];
         if (!e || e.hp <= 0) continue;
         if (!isRanged && e.isFlying) continue;
+        if (e.burrowState === 'underground' && u.role !== 'tunnel_warden') continue;
         const d = Math.hypot(e.x - u.x, e.y - u.y);
         if (d < nearestDist) { nearestDist = d; nearestEnemy = e; }
       }
 
-      // --- A. ROZKAZY RĘCZNE ---
+      // --- A. ROZKAZY RĘCZNE (Z OCHRONĄ ANTY-STUCK) ---
       if (u.orderMode === 'move' || u.orderMode === 'retreat') {
         const tgt = u.orderTarget;
-        if (tgt && Math.hypot(u.x - tgt.x, u.y - tgt.y) > 0.9) {
+        if (tgt && Math.hypot(u.x - tgt.x, u.y - tgt.y) > 0.95) {
           u.stateLabel = u.orderMode === 'retreat' ? 'Wraca do Warowni' : 'Marsz na rozkaz';
+          const prevX = u.x;
           if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
-            sil.setEntityTarget(u, world, tgt.x, tgt.y, 'ally', { repathInterval: 0.7 });
+            const climbHelp = (u.moveStuckTimer || 0) >= 1.4;
+            sil.setEntityTarget(u, world, tgt.x, tgt.y, 'ally', {
+              repathInterval: 0.7, canClimbWalls: climbHelp, maxNodes: 1800
+            });
           }
           sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.08, 'ally', callbacks);
+
+          if (Math.abs(u.x - prevX) < 0.015) {
+            u.moveStuckTimer = (u.moveStuckTimer || 0) + dt;
+            if (u.moveStuckTimer >= 2.8) {
+              u.moveStuckTimer = 0;
+              u.orderMode = u.orderMode === 'retreat' ? 'auto' : 'hold';
+              u.orderTarget = u.orderMode === 'hold' ? { x: Math.round(u.x), y: Math.round(u.y) } : null;
+              u.path = [];
+            }
+          } else {
+            u.moveStuckTimer = 0;
+          }
           continue;
         } else {
+          u.moveStuckTimer = 0;
           if (u.orderMode === 'retreat') { u.orderMode = 'auto'; u.orderTarget = null; }
           else { u.orderMode = 'hold'; }
           u.vx = 0;
@@ -1748,7 +2255,7 @@
             if (u.atkCooldown <= 0) fireAllyProjectile(session, u, uStats, bestVisible, aura, elevated, callbacks);
             continue;
           }
-        } else if (nearestEnemy && nearestDist <= effRange) {
+        } else if (nearestEnemy && nearestDist <= effRange && nearestEnemy.burrowState !== 'underground') {
           u.facing = nearestEnemy.x >= u.x ? 1 : -1;
           if (u.atkCooldown <= 0) {
             let bonus = 1.0;
@@ -1812,7 +2319,7 @@
           if (Math.hypot(u.x - safeX, u.y - safeY) > 1.5) {
             u.stateLabel = 'Schronienie przy zamku';
             if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
-              sil.setEntityTarget(u, world, safeX, safeY, 'ally', { repathInterval: 1.2, maxNodes: 2000 });
+              sil.setEntityTarget(u, world, safeX, safeY, 'ally', { repathInterval: 1.2, maxNodes: 2400 });
             }
             sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.15, 'ally', callbacks);
           } else {
@@ -1823,16 +2330,16 @@
         continue;
       }
 
-      // --- C. WZNOSZENIE PLACÓW BUDOWY ---
+      // --- C. WZNOSZENIE PLACÓW BUDOWY (Z WYKRYWANIEM NIEOSIĄGALNYCH PLACÓW) ---
       if (!isWave && activeSites.length > 0 && isBuilderRole(u.role) && u.assignedBuildUid) {
         const site = world.structures.get(u.assignedBuildUid);
-        if (site && site.underConstruction) {
+        if (site && site.underConstruction && !unreach.sites.has(site.uid)) {
           const bDef = sil.BLOCK_MAP.get(site.defId);
-          const reach = (bDef && bDef.isBridge) ? 2.55 : 2.25;
+          const reach = (bDef && bDef.isBridge) ? 2.65 : 2.35;
           const distToSite = distToStructureRect(site, u.x, u.y);
 
           if (distToSite <= reach) {
-            u.vx = 0; u.path = [];
+            u.vx = 0; u.path = []; u.buildStuckTimer = 0;
             u.facing = (site.x + site.w * 0.5) >= u.x ? 1 : -1;
             u.isBuildingNow = true;
             site.activeBuilders = (site.activeBuilders || 0) + 1;
@@ -1853,12 +2360,39 @@
             }
           } else {
             const stand = findStandableSpotNearStructure(world, site, u, usedBuilderSpots);
-            usedBuilderSpots.add(`${stand.x},${stand.y}`);
-            u.stateLabel = `Idzie budować: ${bDef ? bDef.name : 'obiekt'}`;
-            if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
-              sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 0.9 });
+            if (!stand) {
+              unreach.sites.add(site.uid);
+              u.assignedBuildUid = null;
+              u.path = [];
+            } else {
+              usedBuilderSpots.add(`${stand.x},${stand.y}`);
+              u.stateLabel = `Idzie budować: ${bDef ? bDef.name : 'obiekt'}`;
+              const prevX = u.x;
+              if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
+                const ok = sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', {
+                  repathInterval: 0.9, allowPartial: false, canClimbWalls: (u.buildStuckTimer || 0) >= 1.2, maxNodes: 1800
+                });
+                if (!ok) {
+                  unreach.sites.add(site.uid);
+                  u.assignedBuildUid = null;
+                  u.path = [];
+                  continue;
+                }
+              }
+              sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.08, 'ally', callbacks);
+
+              if (Math.abs(u.x - prevX) < 0.015) {
+                u.buildStuckTimer = (u.buildStuckTimer || 0) + dt;
+                if (u.buildStuckTimer >= 3.2) {
+                  unreach.sites.add(site.uid);
+                  u.assignedBuildUid = null;
+                  u.buildStuckTimer = 0;
+                  u.path = [];
+                }
+              } else {
+                u.buildStuckTimer = 0;
+              }
             }
-            sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.06, 'ally', callbacks);
           }
           continue;
         } else {
@@ -1882,7 +2416,9 @@
           world.structures.forEach((st) => { if (!st.underConstruction && st.defId === 'barracks') { healX = st.x + 1; healY = st.y; } });
           if (Math.hypot(u.x - healX, u.y - healY) > 1.8) {
             u.stateLabel = 'Odwrót po leczenie';
-            if (u.repathTimer <= 0 || u.path.length === 0) sil.setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 1.0 });
+            if (u.repathTimer <= 0 || u.path.length === 0) {
+              sil.setEntityTarget(u, world, healX, healY, 'ally', { repathInterval: 1.0, canClimbWalls: true, maxNodes: 1600 });
+            }
             sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.15, 'ally', callbacks);
           } else {
             u.stateLabel = 'Leczy rany'; u.vx = 0;
@@ -1903,11 +2439,11 @@
           });
           if (damaged) {
             const stand = findStandableSpotNearStructure(world, damaged, u);
-            if (distToStructureRect(damaged, u.x, u.y) <= 2.1) {
+            if (distToStructureRect(damaged, u.x, u.y) <= 2.2) {
               u.vx = 0; u.isBuildingNow = true;
               u.stateLabel = `Naprawa inżynieryjna (${uDef.repairMult || 2.2}x)`;
               damaged.hp = Math.min(damaged.maxHp, damaged.hp + 34 * (uDef.repairMult || 2.2) * uStats.workMult * aura.workMult * dt);
-            } else {
+            } else if (stand) {
               u.stateLabel = 'Idzie naprawić fortyfikacje';
               if (u.repathTimer <= 0) sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 1.0 });
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally', callbacks);
@@ -1917,7 +2453,7 @@
 
           const crater = findCraterToAutoFill(session, u);
           if (crater && crater.stand) {
-            if (Math.hypot(u.x - crater.x, u.y - (crater.y - 1)) <= 2.4) {
+            if (Math.hypot(u.x - crater.x, u.y - (crater.y - 1)) <= 2.5) {
               u.vx = 0; u.isBuildingNow = true; u.facing = crater.x >= u.x ? 1 : -1;
               u.stateLabel = 'Zasypuje wyrwę po podkopie';
               u.fillWorkProg = (u.fillWorkProg || 0) + 1.45 * uStats.workMult * dt;
@@ -1969,7 +2505,7 @@
               else {
                 const highSpot = findBestHighSpotForRanged(session, u, nearestBlocked);
                 if (highSpot && Math.hypot(u.x - highSpot.x, u.y - highSpot.y) > 0.8) {
-                  sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.1 });
+                  sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.1, allowPartial: false });
                 } else if (u.formationSlot) {
                   sil.setEntityTarget(u, world, u.formationSlot.x, u.formationSlot.y, 'ally', { repathInterval: 0.9 });
                 }
@@ -1980,8 +2516,12 @@
             const highSpot = findBestHighSpotForRanged(session, u, nearestEnemy);
             if (highSpot && Math.hypot(u.x - highSpot.x, u.y - highSpot.y) > 0.75) {
               u.stateLabel = 'Wchodzi na mury';
-              if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion) {
-                sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.3 });
+              if (u.repathTimer <= 0 || u.pathNavVersion !== world.navVersion || u.path.length === 0) {
+                const ok = sil.setEntityTarget(u, world, highSpot.x, highSpot.y, 'ally', { repathInterval: 1.3, allowPartial: false, maxNodes: 1400 });
+                if (!ok) {
+                  unreach.spots.add(`${highSpot.x},${highSpot.y}`);
+                  u.reservedSpot = null;
+                }
               }
               sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally', callbacks);
             } else if (!elevated && u.formationSlot && Math.hypot(u.x - u.formationSlot.x, u.y - u.formationSlot.y) > 0.9) {
@@ -2013,9 +2553,34 @@
           }
         } else {
           const meleeTarget = selectBestMeleeTarget(session, u, uDef);
-          const engageDist = u.role === 'tunnel_warden' ? 18.0 : (u.formationRole === 'front' ? 12.0 : 9.5);
+          const engageDist = u.role === 'tunnel_warden' ? 24.0 : (u.formationRole === 'front' ? 12.5 : 9.5);
 
-          if (meleeTarget && (Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y) <= engageDist || meleeTarget.x <= formation.anchorX + 7 || (meleeTarget.domeHp || 0) > 0)) {
+          if (
+            meleeTarget && (
+              Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y) <= engageDist ||
+              meleeTarget.x <= formation.anchorX + 7 ||
+              (meleeTarget.domeHp || 0) > 0 ||
+              (u.role === 'tunnel_warden' && meleeTarget.isBurrower)
+            )
+          ) {
+            // Strażnik Tuneli polujący na podziemnego Kretowca czeka na powierzchni nad punktem jego wynurzenia!
+            if (meleeTarget.burrowState === 'underground' && u.role === 'tunnel_warden') {
+              const ambX = sil.clamp(Math.round(meleeTarget.burrowExitX || meleeTarget.x), world.kingX + 4, world.width - 5);
+              const ambY = world.surfaceY[ambX] - 1;
+              if (Math.hypot(u.x - ambX, u.y - ambY) > 1.1) {
+                u.stateLabel = 'Przechwytuje podkop!';
+                if (u.repathTimer <= 0 || u.path.length === 0) {
+                  sil.setEntityTarget(u, world, ambX, ambY, 'ally', { repathInterval: 0.75 });
+                }
+                sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.12, 'ally', callbacks);
+              } else {
+                u.vx = 0;
+                u.facing = meleeTarget.x >= u.x ? 1 : -1;
+                u.stateLabel = 'Czeka na wynurzenie podkopu';
+              }
+              continue;
+            }
+
             const d = Math.hypot(meleeTarget.x - u.x, meleeTarget.y - u.y);
             if (d <= effRange) {
               u.vx = 0;
@@ -2071,8 +2636,12 @@
         continue;
       }
 
-      // --- E. AUTO AI CYWILÓW ---
-      if ((u.role === 'miner' || u.role === 'worker') && world.digOrders.size > 0) {
+      // --- E. AUTO AI CYWILÓW (GÓRNICY CIĄGŁA PRACA + ROBOTNICY + ROLNICY) ---
+      if (u.role === 'miner' || (u.role === 'worker' && world.digOrders.size > 0)) {
+        if (u.role === 'miner' && world.digOrders.size === 0) {
+          planAutonomousMinerDig(session);
+        }
+
         let activeOrder = u.assignedDigKey ? world.digOrders.get(u.assignedDigKey) : null;
         if (activeOrder) {
           const tid = world.getTile(activeOrder.x, activeOrder.y);
@@ -2083,51 +2652,45 @@
           }
         }
 
-        if (!activeOrder || (u.path.length === 0 && Math.hypot(u.x - activeOrder.x, u.y - activeOrder.y) > 1.65)) {
-          const picked = findReachableDigOrder(session, u);
-          if (picked) {
-            if (u.assignedDigKey && u.assignedDigKey !== picked.key) {
-              const prev = world.digOrders.get(u.assignedDigKey);
-              if (prev && prev.assignedUnitId === u.id) prev.assignedUnitId = null;
+        if (!activeOrder || (u.path.length === 0 && Math.hypot(u.x - activeOrder.x, u.y - activeOrder.y) > 1.85)) {
+          activeOrder = assignMinerNextDigOrder(session, u);
+          if (!activeOrder && u.role === 'miner') {
+            // Brak natychmiastowych zleceń -> dopisz nowe na bieżąco i spróbuj jeszcze raz!
+            if (planAutonomousMinerDig(session) > 0) {
+              activeOrder = assignMinerNextDigOrder(session, u);
             }
-            u.assignedDigKey = picked.key;
-            picked.ord.assignedUnitId = u.id;
-            picked.ord.unreachableSec = 0;
-            u.digStandTarget = picked.stand;
-            u.path = picked.path;
-            u.pathNavVersion = world.navVersion;
-            u.digStuckTimer = 0;
-            u.lastDigX = u.x; u.lastDigY = u.y;
-            activeOrder = picked.ord;
-          } else {
-            u.assignedDigKey = null;
-            activeOrder = null;
           }
         }
 
         if (activeOrder) {
           const distToTile = Math.hypot(u.x - activeOrder.x, u.y - activeOrder.y);
-          if (distToTile <= 1.65) {
+          if (distToTile <= 1.85) {
             u.vx = 0; u.path = []; u.digStuckTimer = 0;
+            u.minerIdleGrace = 2.5;
             u.facing = activeOrder.x >= u.x ? 1 : -1;
             u.stateLabel = activeOrder.auto ? 'Kopie tunele i rudy' : 'Kopie wyznaczony tunel';
-            const digSpeed = (u.role === 'miner' ? 1.55 : 0.80) * uStats.workMult * aura.workMult;
+            const digSpeed = (u.role === 'miner' ? 1.60 : 0.82) * uStats.workMult * aura.workMult;
             activeOrder.progress += digSpeed * dt;
             if (activeOrder.progress >= 1.0) {
               u.assignedDigKey = null;
               sil.finishDigOrder(session, activeOrder, u, callbacks);
+              // NATYCHMIASTOWE ŁAŃCUCHOWANIE: planuj i przydziel kolejny blok bez wychodzenia na powierzchnię!
+              if (u.role === 'miner') {
+                planAutonomousMinerDig(session);
+                assignMinerNextDigOrder(session, u);
+              }
             }
           } else {
             u.stateLabel = activeOrder.auto ? 'Schodzi do kopalni' : 'Idzie kopać tunel';
             if (u.pathNavVersion !== world.navVersion && u.digStandTarget) {
-              sil.setEntityTarget(u, world, u.digStandTarget.x, u.digStandTarget.y, 'ally', { allowPartial: false, repathInterval: 0.9, maxNodes: 2200 });
+              sil.setEntityTarget(u, world, u.digStandTarget.x, u.digStandTarget.y, 'ally', { allowPartial: false, repathInterval: 0.9, maxNodes: 2400 });
             }
             sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally', callbacks);
 
             if (Math.hypot(u.x - (u.lastDigX || u.x), u.y - (u.lastDigY || u.y)) < 0.08) {
               u.digStuckTimer = (u.digStuckTimer || 0) + dt;
-              if (u.digStuckTimer >= 2.6) {
-                activeOrder.skipUntil = now + 8.0;
+              if (u.digStuckTimer >= 2.2) {
+                activeOrder.skipUntil = now + 7.0;
                 activeOrder.failCount = (activeOrder.failCount || 0) + 1;
                 if (activeOrder.auto && activeOrder.failCount >= 2) {
                   world.digOrders.delete(`${activeOrder.x},${activeOrder.y}`);
@@ -2135,12 +2698,26 @@
                   activeOrder.assignedUnitId = null;
                 }
                 u.assignedDigKey = null; u.path = []; u.digStuckTimer = 0;
+                if (u.role === 'miner') {
+                  planAutonomousMinerDig(session);
+                  assignMinerNextDigOrder(session, u);
+                }
               }
             } else {
               u.digStuckTimer = 0; u.lastDigX = u.x; u.lastDigY = u.y;
             }
           }
           continue;
+        }
+
+        // Górnik w podziemiach chwilowo bez celu dostaje krótką pauzę na odświeżenie kopalni (bez bezsensownego wchodzenia na górę!)
+        if (u.role === 'miner' && Math.round(u.y) > world.surfaceY[gx]) {
+          u.minerIdleGrace = Math.max(0, (u.minerIdleGrace || 0) - dt);
+          if (u.minerIdleGrace > 0) {
+            u.vx = 0;
+            u.stateLabel = 'Szuka kolejnej żyły rudy';
+            continue;
+          }
         }
       }
 
@@ -2157,10 +2734,10 @@
         });
         if (damaged) {
           const stand = findStandableSpotNearStructure(world, damaged, u);
-          if (distToStructureRect(damaged, u.x, u.y) <= 2.1) {
+          if (distToStructureRect(damaged, u.x, u.y) <= 2.2) {
             u.vx = 0; u.isBuildingNow = true; u.stateLabel = 'Naprawia mury';
             damaged.hp = Math.min(damaged.maxHp, damaged.hp + 34 * uStats.workMult * aura.workMult * dt);
-          } else {
+          } else if (stand) {
             u.stateLabel = 'Idzie naprawiać';
             if (u.repathTimer <= 0) sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 1.0 });
             sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally', callbacks);
@@ -2170,7 +2747,7 @@
 
         const crater = findCraterToAutoFill(session, u);
         if (crater && crater.stand) {
-          if (Math.hypot(u.x - crater.x, u.y - (crater.y - 1)) <= 2.4) {
+          if (Math.hypot(u.x - crater.x, u.y - (crater.y - 1)) <= 2.5) {
             u.vx = 0; u.isBuildingNow = true; u.facing = crater.x >= u.x ? 1 : -1;
             u.stateLabel = 'Zasypuje wyrwę w gruncie';
             u.fillWorkProg = (u.fillWorkProg || 0) + 0.95 * uStats.workMult * aura.workMult * dt;
@@ -2187,15 +2764,7 @@
           continue;
         }
 
-        // Wolny Robotnik pracuje fizycznie przy Tartaku (zamiast tylko stać)
-        let sawmill = null;
-        let smDist = Infinity;
-        world.structures.forEach((st) => {
-          if (!st.underConstruction && st.defId === 'sawmill') {
-            const d = Math.hypot(st.x - u.x, st.y - u.y);
-            if (d < smDist) { smDist = d; sawmill = st; }
-          }
-        });
+        const sawmill = pickBalancedWorkplace(session, u, 'sawmill');
         if (sawmill) {
           const smX = sawmill.x + (u.id % sawmill.w);
           const smY = sawmill.y;
@@ -2212,8 +2781,7 @@
       }
 
       if (u.role === 'farmer') {
-        let farm = null;
-        world.structures.forEach((st) => { if (!farm && !st.underConstruction && st.defId === 'farm_wheat') farm = st; });
+        const farm = pickBalancedWorkplace(session, u, 'farm_wheat');
         if (farm) {
           const slot = Math.floor((now * 0.2 + u.id) % farm.w);
           const fx = farm.x + slot;
@@ -2232,7 +2800,7 @@
       if (Math.round(u.y) > world.surfaceY[gx]) {
         u.stateLabel = 'Wychodzi szybem na powierzchnię';
         if (u.repathTimer <= 0 || u.path.length === 0) {
-          sil.setEntityTarget(u, world, world.kingX + 6, world.kingGroundY - 1, 'ally', { repathInterval: 1.2, maxNodes: 2200 });
+          sil.setEntityTarget(u, world, world.kingX + 6, world.kingGroundY - 1, 'ally', { repathInterval: 1.2, maxNodes: 2400 });
         }
         sil.moveEntityAlongPath(u, world, dt, uStats.speed, 'ally', callbacks);
         continue;
@@ -2254,9 +2822,9 @@
 
     resolveEntitySpacing(session.units, world, dt, 'ally');
   }
-  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
+  // === KONIEC CZĘŚCI 3/4 — WKLEJ CZĘŚĆ 4/4 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 8. AGRESYWNY REŻYSER FAL (ENDGAME DO 30. FALI + TIERY T1–T4 + PODGLĄD FALI)
+  // 9. AGRESYWNY REŻYSER FAL (ENDGAME DO 30. FALI + TIERY T1–T4 + PODGLĄD FALI)
   // =========================================================================
   function updateEnemyAdaptationAfterWave(session) {
     const sil = S();
@@ -2582,7 +3150,7 @@
     const def = session.defense;
     if (def.phase !== 'prep') return { ok: false, reason: 'Fala jest już aktywna.' };
 
-    // Automatyczne zamykanie otwartych bram przed atakiem (zero zapomnianych furtek!)
+    // Automatyczne zamykanie otwartych bram przed atakiem
     let closedGates = 0;
     session.world.structures.forEach((st) => {
       if (!st.underConstruction && st.defId === 'gate_wood' && st.isOpen) {
@@ -2634,7 +3202,7 @@
   }
 
   // =========================================================================
-  // 9. SPECJALNE AI: LOTNICTWO, PODKOPYWACZE (BEZPIECZNE WYJŚCIE), ZAPADNIA
+  // 10. SPECJALNE AI: LOTNICTWO, PODKOPYWACZE (BEZPIECZNE WYJŚCIE), ZAPADNIA
   // =========================================================================
   function tickFlyingEnemy(session, e, dt, frontWallX, eProjs, callbacks) {
     const sil = S();
@@ -2741,7 +3309,6 @@
     const maxX = Math.max(minX + 1, frontWallX - 3);
     const startX = sil.clamp(preferredX, minX, maxX);
 
-    // Szukaj wolnej kolumny bez muru ani budynku na powierzchni
     for (let off = 0; off <= 12; off++) {
       const candidates = off === 0 ? [startX] : [startX - off, startX + off];
       for (let i = 0; i < candidates.length; i++) {
@@ -2825,7 +3392,6 @@
 
     if (e.burrowState === 'surfacing') {
       const surfRow = world.surfaceY[gx] - 1;
-      // Fix v10.2: Jeśli bezpośrednio nad punktem wynurzenia stoi budowla/mur, nie wchodź w nią — przesuń się o 1 pole w lewo lub uszkodź budowlę!
       const stAtSurf = sil.getActiveStructureAt(world, gx, surfRow);
       if (stAtSurf && stAtSurf.defId !== 'torch_post' && stAtSurf.defId !== 'mine_shaft' && gy <= surfRow + 2) {
         const altX = pickSafeBurrowExitX(world, frontWallX, gx - 2);
@@ -2834,7 +3400,6 @@
           e.burrowState = 'underground';
           return true;
         }
-        // Jeśli brak wolnego pola — uszkadza podstawę budowli i wynurza się obok
         stAtSurf.hp -= Math.round(e.dmg * 1.4 * dt);
         if (stAtSurf.hp <= 0) {
           sil.unregisterStructure(world, stAtSurf.uid, callbacks);
@@ -2986,7 +3551,7 @@
   }
 
   // =========================================================================
-  // 10. GŁÓWNA PĘTLA WALKI, WIEŻ (ŁUCZNICZA, BALISTA, OBELISK P7) I WROGÓW
+  // 11. GŁÓWNA PĘTLA WALKI, WIEŻ (Z OMIJANIEM KOPUŁ) I 47 WROGÓW
   // =========================================================================
   function tickEnemiesAndCombat(session, dt, callbacks) {
     const sil = S();
@@ -3045,13 +3610,16 @@
         if (!losOk) continue;
 
         let sc = -d;
+        const underDome = Boolean(findCoveringDome(def.enemies, e.x + 0.5, e.y + 0.2));
         if (bDef.isBallista) {
-          if (e.isFlying) sc += 40;
+          if (e.isFlying) sc += 42;
           if (e.isVehicle) sc += 18;
+          if (underDome && lvl < 6) sc -= 20;
         } else if (bDef.isArcane) {
-          if ((e.domeHp || 0) > 0) sc += 45;
+          if ((e.domeHp || 0) > 0) sc += 48;
           if (e.armor >= 8) sc += 14;
         } else {
+          if (underDome) sc -= 26;
           if (e.isHealer || e.isSummoner) sc += 12;
           if (e.isBridgeBuilder) sc += 11;
           if (e.kind === 'sapper' || e.kind === 'bomb_runner') sc += 9;
@@ -3119,7 +3687,7 @@
       }
     });
 
-    // 2. Pociski gracza (z Midpoint Check, obsługą Kopuł, Obeliskiem P7 i Podpaleniem!)
+    // 2. Pociski gracza (Midpoint Check + Kopuły + Obelisk P7 + Podpalenie)
     for (let i = def.projectiles.length - 1; i >= 0; i--) {
       const p = def.projectiles[i];
       p.life -= dt;
@@ -3138,7 +3706,6 @@
         const mult = isArrowLike ? (p.armorPierce ? 0.55 : 0.38) : (p.domeBreakerMult || 1.6);
         hitEnemyDome(domeOwner, p.dmg, mult, callbacks);
 
-        // Obelisk Poz. 7 przebija kopułę, zadając również bezpośrednie obrażenia jej nosicielowi
         if (p.piercesDome && domeOwner.hp > 0) {
           damageEnemy(session, domeOwner, Math.round(p.dmg * 0.65), p.ownerUnit, callbacks, { armorPierce: true, color: '#e879f9' });
         }
@@ -3350,7 +3917,6 @@
         continue;
       }
 
-      // Statusy DoT (Podpalenie / Zatrucie)
       if ((e.burnTimer || 0) > 0) {
         e.burnTimer = Math.max(0, e.burnTimer - dt);
         e.hp -= (e.burnDps || 9) * dt;
@@ -3468,7 +4034,7 @@
         }
       }
 
-      // Fix v10.2: Budowniczy Wroga mostuje tylko przeszkody przed murem (albo po jego przejściu), nigdy nie blokując się pod murem!
+      // Budowniczy Wroga mostuje tylko przeszkody przed murem (albo po jego przejściu)
       if (e.isBridgeBuilder && bridgeObstacles.length > 0) {
         const wallRightAhead = findBlockingStructureInFrontOfEnemy(world, e.x, e.y, 1.65);
         let targetSpot = null;
@@ -3476,7 +4042,6 @@
         for (let s = 0; s < bridgeObstacles.length; s++) {
           const sp = bridgeObstacles[s];
           if (sp.x > e.x + 2) continue;
-          // Ignoruj wyrwy za nienaruszonym murem gracza, jeśli Budowniczy jest nadal przed murem
           if (e.x > frontWallX + 0.5 && sp.x < frontWallX) continue;
           const d = Math.abs(e.x - (sp.x + 1));
           if (d < bestD) { bestD = d; targetSpot = sp; }
@@ -3755,7 +4320,7 @@
 
     resolveEntitySpacing(def.enemies, world, dt, 'enemy');
 
-    // 6. ZWYCIĘSTWO W FALI (+ PREMIA PERFEKCYJNEJ OBRONY +25% ZŁOTA!)
+    // 6. ZWYCIĘSTWO W FALI (+ PREMIA PERFEKCYJNEJ OBRONY +25% ZŁOTA)
     if (def.spawnQueue.length === 0 && def.enemies.length === 0) {
       updateEnemyAdaptationAfterWave(session);
       const clearedNum = def.waveNumber;
@@ -3772,6 +4337,11 @@
       def.enemyProjectiles = [];
       def.combatIntensity = 0;
 
+      for (let uIdx = 0; uIdx < session.units.length; uIdx++) {
+        const u = session.units[uIdx];
+        if (u) u.targetEnemyId = null;
+      }
+
       if (clearedNum >= (def.finalWave || sil.FINAL_WAVE)) {
         beginVictoryMarch(session, callbacks);
         return;
@@ -3783,6 +4353,9 @@
       def.delaysUsed = 0;
       def.isBreatherWave = false;
 
+      // Natychmiastowe zaplanowanie kopalni po fali, żeby Górnicy ruszyli bez czekania
+      planAutonomousMinerDig(session);
+
       const newlyUnlockedUnits = sil.UNITS.filter((u) => u.unlockWave === def.waveNumber && sil.isDlcUnlocked(session, u.dlcKey)).map((u) => u.name);
       const newlyUnlockedBlocks = sil.BLOCKS.filter((b) => b.unlockWave === def.waveNumber && !b.autoOnly && sil.isDlcUnlocked(session, b.dlcKey)).map((b) => b.name);
       const newlyUnlocked = [].concat(newlyUnlockedUnits, newlyUnlockedBlocks);
@@ -3792,7 +4365,7 @@
   }
 
   // =========================================================================
-  // 11. FINAŁ KAMPANII (PO 30. FALI): KONTRATAK + BUDOWA NOWEJ WIOSKI + KOPALNIA
+  // 12. FINAŁ KAMPANII (PO 30. FALI): KONTRATAK + BUDOWA NOWEJ WIOSKI + KOPALNIA
   // =========================================================================
   function beginVictoryMarch(session, callbacks) {
     const sil = S();
@@ -3932,7 +4505,7 @@
           const tx = sil.clamp(Math.round(campX - stopDist + 1), 14, world.width - 3);
           const ty = world.surfaceY[tx] - 1;
           if (u.repathTimer <= 0 || u.path.length === 0) {
-            sil.setEntityTarget(u, world, tx, ty, 'ally', { repathInterval: 1.0 });
+            sil.setEntityTarget(u, world, tx, ty, 'ally', { repathInterval: 1.0, maxNodes: 2000 });
           }
           sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.35, 'ally', callbacks);
           u.stateLabel = isCombat ? 'Kontratak na Obóz Wroga!' : 'Idzie założyć Nową Osadę!';
@@ -4003,10 +4576,12 @@
               }
             } else {
               const stand = findStandableSpotNearStructure(world, site, u, usedSpots);
-              usedSpots.add(`${stand.x},${stand.y}`);
-              if (u.repathTimer <= 0 || u.path.length === 0) sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 0.9 });
-              sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.4, 'ally', callbacks);
-              u.stateLabel = 'Idzie budować Nową Wioskę';
+              if (stand) {
+                usedSpots.add(`${stand.x},${stand.y}`);
+                if (u.repathTimer <= 0 || u.path.length === 0) sil.setEntityTarget(u, world, stand.x, stand.y, 'ally', { repathInterval: 0.9 });
+                sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.4, 'ally', callbacks);
+                u.stateLabel = 'Idzie budować Nową Wioskę';
+              }
             }
             continue;
           }
@@ -4026,7 +4601,7 @@
             }
           }
           if (ord) {
-            if (Math.hypot(u.x - ord.x, u.y - ord.y) <= 1.75) {
+            if (Math.hypot(u.x - ord.x, u.y - ord.y) <= 1.85) {
               u.vx = 0; u.path = [];
               u.stateLabel = 'Zakłada nową kopalnię!';
               ord.progress += 2.2 * dt;
@@ -4035,7 +4610,7 @@
                 sil.finishDigOrder(session, ord, u, callbacks);
               }
             } else {
-              if (u.repathTimer <= 0 && u.digStandTarget) sil.setEntityTarget(u, world, u.digStandTarget.x, u.digStandTarget.y, 'ally', { repathInterval: 0.9 });
+              if (u.repathTimer <= 0 && u.digStandTarget) sil.setEntityTarget(u, world, u.digStandTarget.x, u.digStandTarget.y, 'ally', { repathInterval: 0.9, maxNodes: 2400 });
               sil.moveEntityAlongPath(u, world, dt, uStats.speed * 1.35, 'ally', callbacks);
               u.stateLabel = 'Idzie kopać nową kopalnię';
             }
@@ -4126,6 +4701,7 @@
     findBridgeableObstacles,
     planAutonomousMinerDig,
     tickAutonomy,
+    tickCombatAutonomy,
     buildUnitTaskQueue,
     triggerKingPower,
     getNextWavePreview,
