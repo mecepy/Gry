@@ -1,8 +1,9 @@
 /* ==========================================================================
-   MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki (Słaba / Średnia / Ultra)
-   Plik: gra-kolonia-grafika.js (Etap 1/3 v9.5 — 3 Poziomy Grafiki: Low / Medium /
-   Ultra z DPR 4, God Rays, 3-warstwową paralaksą, AO jaskiń, kaustyką wody,
-   cieniami kontaktowymi, bloomem, smugami pocisków i atmosferą)
+   MECEPY GRY — Średniowieczna Kolonia Króla: Moduł Grafiki (v10.0)
+   Plik: gra-kolonia-grafika.js (Etap 5/9 + 6/9 v10.0 — 3 Poziomy Grafiki:
+   Low / Medium / Ultra z DPR 4, Kładka-Zapadnia, Radar Sejsmiczny podkopów,
+   Interaktywna Minimapa 2D, podgląd Zasypywania terenu, 20 Budowli, 17 Klas,
+   47 Wrogów T1-T4, 10 Skórek i ikony SVG nowego HUD-u)
    Wykorzystuje GameEngine v2.0: Canvas (createOffscreen, drawRoundedRect,
    drawBar), Camera, Lighting2D, Particles, Math2D.
    Zero emoji · 100% Canvas 2D + wektorowe SVG UI
@@ -202,6 +203,7 @@
     sword:    '<path d="M18.5 3.5L10 12l-2-2 8.5-8.5 2 2Z" fill="#f87171" fill-opacity="0.3" stroke="#fca5a5" stroke-width="1.7"/><path d="M6.5 11.5l6 6M4.5 19.5l4-4" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>',
     build:    '<path d="M14.5 5.5l4 4L9 19H5v-4l9.5-9.5Z" fill="#fbbf24" fill-opacity="0.2" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
     pickaxe:  '<path d="M5 19L15 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10.5 4.5c3.5 0 7 2 8.5 5.5l-2.8 1.4c-1-2-3.2-3.4-5.7-3.6V4.5Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    shovel:   '<path d="M14.5 4.5l5 5-2 2-5-5 2-2Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15 9L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.5 14.5l5 5-3.2 1.2a1.8 1.8 0 0 1-2.3-2.3l.5-3.9Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
     rotate:   '<polyline points="20 4 20 10 14 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.8 14.5A7.5 7.5 0 1 1 17 7.3L20 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     trash:    '<polyline points="4 6 20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 6l1 13h8l1-13M10 6V4h4v2" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
     wrench:   '<path d="M14.7 6.3a4.5 4.5 0 0 0-5.9 5.9L4 17l3 3 4.8-4.8a4.5 4.5 0 0 0 5.9-5.9l-2.4 2.4-3-3 2.4-2.4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
@@ -211,6 +213,10 @@
     shield:   '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6L12 3Z" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round"/>',
     music:    '<path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.9"/>',
     skip:     '<polygon points="5,5 15,12 5,19" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    pause:    '<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/>',
+    play:     '<polygon points="6,4 20,12 6,20" fill="currentColor"/>',
+    gear:     '<circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.4 1Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    map:      '<polygon points="3,6 9,3 15,6 21,3 21,18 15,21 9,18 3,21" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><line x1="9" y1="3" x2="9" y2="18" stroke="currentColor" stroke-width="1.5"/><line x1="15" y1="6" x2="15" y2="21" stroke="currentColor" stroke-width="1.5"/>',
     flag:     '<path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5h12l-2.6 4.2L17 13.5H5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
     anchor:   '<circle cx="12" cy="6" r="2.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.2V20M7 11h10M5.5 15.5a6.5 6.5 0 0 0 13 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
     home:     '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 21v-6h5v6" stroke="currentColor" stroke-width="1.8"/>',
@@ -221,7 +227,8 @@
     lock:     '<rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.9"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" stroke="currentColor" stroke-width="1.9"/>',
     palette:  '<path d="M12 3a9 9 0 0 0 0 18h1.5a2.5 2.5 0 0 0 2.2-3.7c-.4-.8.1-1.8 1-1.8h1.3A4 4 0 0 0 22 11.5C22 6.8 17.5 3 12 3Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="10" r="1.2" fill="#f87171"/><circle cx="11.5" cy="7.5" r="1.2" fill="#fbbf24"/><circle cx="15.5" cy="9.5" r="1.2" fill="#38bdf8"/>',
     hammer:   '<path d="M14 4l6 6-3 3-6-6 3-3Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12.5 8.5L4.5 16.5l3 3 8-8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-    bolt:     '<polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'
+    bolt:     '<polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    pitfall:  '<path d="M3 8h18M3 8l6 7M21 8l-6 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13v7m0 0l-3-3m3 3l3-3" stroke="#fb923c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
   });
 
   function renderIconSvg(name, size = 16) {
@@ -252,7 +259,6 @@
     };
   }
 
-  // --- A. SŁABA GRAFIKA (LOW): ultra-szybkie, płaskie kafelki DPR 1 ---
   function buildTileSpriteLow(tileId) {
     return makeOffscreen(TILE_SIZE, TILE_SIZE, (g, w, h) => {
       if (tileId === TILES.GRASS) {
@@ -296,7 +302,6 @@
     }, 1);
   }
 
-  // --- B. BAZY SKALNE I MIKRO-FAKTURA ULTRA (DPR 4) ---
   function drawStoneBase(g, w, h, cTop, cMid, cBot, isUltra, seed) {
     const stG = g.createLinearGradient(0, 0, w, h);
     stG.addColorStop(0, cTop);
@@ -306,7 +311,6 @@
     g.fillRect(0, 0, w, h);
 
     if (isUltra) {
-      // Mikro-ziarno mineralne i drobne łupki (4K DPR 4)
       for (let i = 0; i < 32; i++) {
         const rx = hash2D(seed + i * 3, i * 11) * (w - 2);
         const ry = hash2D(i * 7, seed + i * 5) * (h - 2);
@@ -314,7 +318,6 @@
         g.fillStyle = (i & 1) === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(9,13,22,0.18)';
         g.fillRect(rx, ry, sz, sz * 0.85);
       }
-      // Wyraźne ciosane warstwy kamienia i cieniowane szczeliny
       g.fillStyle = 'rgba(255,255,255,0.10)';
       g.fillRect(1.5, 1.8, w * 0.48, 2.2);
       g.fillRect(w * 0.44, h * 0.48, w * 0.46, 2.0);
@@ -339,7 +342,6 @@
     g.stroke();
 
     if (isUltra) {
-      // Jasny rant przy pęknięciu (efekt głębi reliefu)
       g.strokeStyle = 'rgba(226, 232, 240, 0.18)';
       g.lineWidth = 0.6;
       g.beginPath();
@@ -351,15 +353,12 @@
   function drawUltraMineralCluster(g, pts, darkCol, midCol, hiCol, glintCol) {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      // Ciemne wgłębienie osadzenia w skale
       g.fillStyle = 'rgba(2, 6, 23, 0.65)';
       roundedRect(g, p[0] - 0.7, p[1] - 0.5, p[2] + 1.4, p[3] + 1.2, 1.5);
       g.fill();
-      // Ciemna faseta
       g.fillStyle = darkCol;
       roundedRect(g, p[0], p[1], p[2], p[3], 1.2);
       g.fill();
-      // Średnia faseta
       g.fillStyle = midCol;
       g.beginPath();
       g.moveTo(p[0] + 0.7, p[1] + 0.7);
@@ -368,7 +367,6 @@
       g.lineTo(p[0] + 0.9, p[1] + p[3] - 1.4);
       g.closePath();
       g.fill();
-      // Jasny refleks metaliczny
       g.fillStyle = hiCol;
       g.fillRect(p[0] + 1.0, p[1] + 0.9, Math.max(1.4, p[2] * 0.42), 1.3);
       if (glintCol) {
@@ -401,7 +399,6 @@
             g.fillStyle = (i % 3 === 0) ? 'rgba(138, 92, 56, 0.45)' : 'rgba(35, 19, 10, 0.45)';
             g.fillRect(rx, ry, 1.6, 1.3);
           }
-          // Drobne korzonki pod darnią
           g.strokeStyle = 'rgba(120, 74, 42, 0.55)';
           g.lineWidth = 0.7;
           g.beginPath();
@@ -623,7 +620,7 @@
   }
 
   // =========================================================================
-  // 3. RYSOWANIE 19 KONSTRUKCJI + WARSTWA DETALI ULTRA (CIENIE, AO, BLOOM)
+  // 3. RYSOWANIE 20 KONSTRUKCJI (W TYM KŁADKA-ZAPADNIA) + DETALE ULTRA
   // =========================================================================
   function drawBannerFlag(ctx, fx, fy, len, col, trimCol, time) {
     const wave = Math.sin(time * 5.2 + fx * 0.12) * 2.2;
@@ -691,22 +688,18 @@
   }
 
   function drawStructureUltraOverlay(ctx, defId, x, y, w, h, level, time) {
-    // 1. Miękki cień kontaktowy u podstawy + rzucany skośny cień budowli
-    if (defId !== 'bridge_wood' && defId !== 'enemy_bridge' && defId !== 'mine_shaft') {
+    if (defId !== 'bridge_wood' && defId !== 'enemy_bridge' && defId !== 'trap_pitfall' && defId !== 'mine_shaft') {
       const shG = ctx.createLinearGradient(x, y + h - 5, x, y + h + 3);
       shG.addColorStop(0, 'rgba(0, 0, 0, 0.46)');
       shG.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = shG;
       ctx.fillRect(x - 3, y + h - 2.5, w + 8, 5.5);
 
-      // Delikatny kierunkowy rim-highlight od lewej górnej krawędzi
       ctx.fillStyle = 'rgba(254, 249, 195, 0.12)';
       ctx.fillRect(x + 1, y + 1, 2.2, h - 2);
     }
 
-    // 2. Dodatkowe efekty Ultra zależne od typu budowli
     if (defId === 'house_cottage') {
-      // Ciepły bloom z oświetlonego okna chaty
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const wx = x + w - 18.5;
@@ -718,7 +711,6 @@
       ctx.beginPath(); ctx.arc(wx, wy, 20, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (defId === 'tower_arcane') {
-      // Wirujący runiczny okrąg mocy wokół Obelisku
       const cx = x + w * 0.5;
       const cy = y + 8;
       ctx.save();
@@ -729,7 +721,6 @@
       ctx.beginPath(); ctx.arc(cx, cy, 18 + Math.sin(time * 4) * 2, time * 1.4, time * 1.4 + Math.PI * 2); ctx.stroke();
       ctx.restore();
     } else if (defId === 'torch_post' || (defId === 'tower_archer' && level >= 5)) {
-      // Unoszące się drobne iskierki z płomienia
       const fx = x + w * 0.5;
       const fy = defId === 'torch_post' ? y + 4 : y - 8;
       ctx.fillStyle = '#fef08a';
@@ -742,7 +733,6 @@
       }
       ctx.globalAlpha = 1;
     } else if (defId === 'wall_stone' || defId === 'gate_wood') {
-      // Delikatny połysk na kamiennych blankach / metalowych okuciach
       ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.fillRect(x + 2, y + 1, w - 4, 1.4);
     }
@@ -760,6 +750,61 @@
     if (isGhost) ctx.globalAlpha = opts.ghostAlpha !== undefined ? opts.ghostAlpha : 0.72;
 
     switch (defId) {
+      case 'trap_pitfall': {
+        const pitOpen = Boolean(opts.pitfallOpen);
+        const cooling = (Number(opts.pitfallCooldown) || 0) > 0;
+        const metalCol = level >= 4 ? '#fde047' : (level >= 3 ? '#cbd5e1' : '#94a3b8');
+
+        // Stalowe okucia boczne (zawiasy trzymające klapy w ścianach rowu)
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(x, y, 3.5, 9);
+        ctx.fillRect(x + w - 3.5, y, 3.5, 9);
+        ctx.fillStyle = metalCol;
+        ctx.fillRect(x + 0.5, y + 1, 2.5, 3);
+        ctx.fillRect(x + w - 3, y + 1, 2.5, 3);
+
+        if (pitOpen) {
+          // Otwarte klapy opuszczone w dół (wróg właśnie spada!)
+          ctx.strokeStyle = '#92400e';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(x + 2.5, y + 3.5); ctx.lineTo(x + 6.5, y + h - 3);
+          ctx.moveTo(x + w - 2.5, y + 3.5); ctx.lineTo(x + w - 6.5, y + h - 3);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x + 3.5, y + 5); ctx.lineTo(x + 7, y + h - 4);
+          ctx.moveTo(x + w - 3.5, y + 5); ctx.lineTo(x + w - 7, y + h - 4);
+          ctx.stroke();
+        } else {
+          // Zamknięta kładka-zapadnia (przepuszcza swoich, uzbrojona na wrogów)
+          ctx.fillStyle = level >= 4 ? '#52525b' : '#854d1e';
+          ctx.fillRect(x + 2, y, w - 4, 6.5);
+          ctx.fillStyle = level >= 5 ? '#fef08a' : (level >= 3 ? '#cbd5e1' : '#d99b52');
+          ctx.fillRect(x + 2, y, w - 4, 2.0);
+
+          // Linia podziału dwóch klap pośrodku
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5, y); ctx.lineTo(x + w * 0.5, y + 7);
+          ctx.stroke();
+
+          // Ostrzegawczy mechanizm zapadkowy pod spodem
+          ctx.fillStyle = cooling ? '#64748b' : (level >= 4 ? '#f97316' : '#fbbf24');
+          ctx.fillRect(x + w * 0.5 - 3, y + 6.5, 6, 2.6);
+
+          if (!cooling && q !== 'low') {
+            const p = 0.55 + 0.45 * Math.sin(time * 6 + x);
+            ctx.fillStyle = `rgba(251, 146, 60, ${p.toFixed(2)})`;
+            ctx.fillRect(x + w * 0.5 - 1.5, y + 2.2, 3, 2.2);
+          }
+        }
+        break;
+      }
+
       case 'tower_ballista': {
         const platY = y + Math.round(h * 0.34);
         const bodyH = h - Math.round(h * 0.34);
@@ -1505,7 +1550,7 @@
     }
 
     if (!isSwimming) {
-      const step = isMoving ? Math.sin(time * 12 + seedId) * 3.1 : 0;
+      const step = opts.isJumping ? 2.8 : (isMoving ? Math.sin(time * 12 + seedId) * 3.1 : 0);
       ctx.strokeStyle = lvl >= 5 || role === 'paladin' || isChamp ? '#94a3b8' : '#1e293b';
       ctx.lineWidth = 3.0; ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1546,7 +1591,6 @@
       ctx.stroke();
 
       if (q === 'ultra') {
-        // Połysk krawędziowy (rim-light) na zbroi
         ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
         ctx.fillRect(-5.0 * face, -19.0, 1.5, 8.0);
       }
@@ -1739,7 +1783,7 @@
     const waterSurfY = u.y * ts + 4;
     const baseY = isSwimming ? (waterSurfY + 17) : ((u.y + 1) * ts);
     const isMoving = Math.abs(u.vx || 0) > 0.15;
-    const bob = q === 'low'
+    const bob = (q === 'low' || u.isJumping)
       ? 0
       : (isSwimming
           ? Math.sin(time * 4.8 + u.id) * 1.8
@@ -1764,12 +1808,12 @@
       ctx.beginPath(); ctx.ellipse(0, -14, 14.5, 19, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (q !== 'low' && !isSwimming && !u.falling && u.formationRole === 'front') {
+    if (q !== 'low' && !isSwimming && !u.falling && !u.isJumping && u.formationRole === 'front') {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)'; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.ellipse(0, bob - 1, 9.5, 3.6, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (q !== 'low' && !isSwimming && !u.falling) {
+    if (q !== 'low' && !isSwimming && !u.falling && !u.isJumping) {
       if (q === 'ultra') {
         const sg = ctx.createRadialGradient(0, bob, 1, 0, bob, 10);
         sg.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
@@ -1790,6 +1834,7 @@
     drawUnitSpriteCore(ctx, u.role, face, isMoving && !u.falling, isSwimming, time, u.id, u.level || 1, u.skinId || 'default', {
       shieldUp: u.formationRole === 'front',
       working: Boolean(u.isBuildingNow),
+      isJumping: Boolean(u.isJumping),
       quality: q
     });
 
@@ -1847,7 +1892,6 @@
       ctx.strokeStyle = 'rgba(254, 240, 138, 0.32)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(-rx, -24); ctx.lineTo(rx, -24); ctx.stroke();
       if (q === 'ultra') {
-        // Refleks słoneczny na czaszy balonu
         ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
         ctx.beginPath(); ctx.ellipse(-rx * 0.25, -24 - ry * 0.45, rx * 0.42, ry * 0.22, -0.15, 0, Math.PI * 2); ctx.fill();
       }
@@ -2141,7 +2185,7 @@
     const isSwimming = Boolean(e.inWater && !isVehicle && !isFlying);
     const waterSurfY = e.y * ts + 4;
     const baseY = isSwimming ? (waterSurfY + 17) : ((e.y + 1) * ts);
-    const bob = q === 'low'
+    const bob = (q === 'low' || e.isJumping)
       ? 0
       : (isFlying
           ? Math.sin(time * 3.0 + e.id) * 3.2
@@ -2156,7 +2200,6 @@
       ctx.beginPath(); ctx.ellipse(cx, groundPy + 2, isVehicle ? 22 : 13, 3.8, 0, 0, Math.PI * 2); ctx.fill();
     }
 
-    // KOPUŁA ANTY-STRZELECKA (LOW: prosty krąg | MED: gradient | ULTRA: siatka energetyczna + poświata!)
     if ((e.domeHp || 0) > 0 && (e.domeRadius || 0) > 0) {
       const rPx = e.domeRadius * ts;
       const domeY = baseY - 14;
@@ -2182,20 +2225,13 @@
           const step = 16;
           const drift = (time * 14) % step;
           for (let gx = -rPx; gx <= rPx; gx += step) {
-            ctx.beginPath();
-            ctx.moveTo(cx + gx, domeY - rPx);
-            ctx.lineTo(cx + gx + 12, domeY + rPx);
-            ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cx + gx, domeY - rPx); ctx.lineTo(cx + gx + 12, domeY + rPx); ctx.stroke();
           }
           for (let gy = -rPx + drift; gy <= rPx; gy += step) {
-            ctx.beginPath();
-            ctx.moveTo(cx - rPx, domeY + gy);
-            ctx.lineTo(cx + rPx, domeY + gy);
-            ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cx - rPx, domeY + gy); ctx.lineTo(cx + rPx, domeY + gy); ctx.stroke();
           }
           ctx.restore();
 
-          // Zewnętrzny bloom kopuły
           ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = `rgba(56, 189, 248, ${(0.35 * pulse).toFixed(2)})`;
           ctx.lineWidth = 5.5;
@@ -2233,7 +2269,7 @@
       ctx.beginPath(); ctx.ellipse(0, cyOff, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (q !== 'low' && !isSwimming && !e.falling && !isFlying) {
+    if (q !== 'low' && !isSwimming && !e.falling && !isFlying && !e.isJumping) {
       ctx.fillStyle = q === 'ultra' ? 'rgba(0,0,0,0.48)' : 'rgba(0,0,0,0.36)';
       ctx.beginPath(); ctx.ellipse(0, bob, isVehicle ? 21 : (isMounted ? 16 : 8.5), 3.3, 0, 0, Math.PI * 2); ctx.fill();
     }
@@ -2290,7 +2326,7 @@
     if (thumbCache.has(key)) return thumbCache.get(key);
     const size = 48;
     const off = makeOffscreen(size, size, (g) => {
-      if (defId === 'bridge_wood' || defId === 'enemy_bridge') {
+      if (defId === 'bridge_wood' || defId === 'enemy_bridge' || defId === 'trap_pitfall') {
         drawStructure(g, defId, 5, 20, 38, 22, { dir, level, time: 0.4, quality: 'medium' });
         return;
       }
@@ -2348,7 +2384,7 @@
   }
 
   // =========================================================================
-  // 7. ZAMEK KRÓLA I OBÓZ WROGA
+  // 7. ZAMEK KRÓLA, OBÓZ WROGA I RADAR SEJSMICZNY PODKOPÓW
   // =========================================================================
   function drawThroneKeep(ctx, world, defense, time, quality) {
     const q = normalizeQuality(quality || currentQuality);
@@ -2371,7 +2407,6 @@
     ctx.fillRect(left, top, keepW, keepH);
 
     if (q === 'ultra') {
-      // Ciosane kamienne cegły na elewacji Warowni Króla
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)'; ctx.lineWidth = 1;
       for (let ry = top + 12; ry < groundY; ry += 12) {
         ctx.beginPath(); ctx.moveTo(left, ry); ctx.lineTo(left + keepW, ry); ctx.stroke();
@@ -2477,6 +2512,48 @@
     }
   }
 
+  function drawSeismicRadar(ctx, world, defense, time) {
+    if (!defense || !Array.isArray(defense.enemies)) return;
+    const ts = TILE_SIZE;
+
+    for (let i = 0; i < defense.enemies.length; i++) {
+      const e = defense.enemies[i];
+      if (!e || e.hp <= 0 || !e.isBurrower) continue;
+      if (e.burrowState !== 'digging_down' && e.burrowState !== 'underground' && e.burrowState !== 'surfacing') continue;
+
+      const gx = clamp(Math.round(e.x), 0, world.width - 1);
+      const surfPy = world.surfaceY[gx] * ts;
+      const cx = e.x * ts + ts * 0.5;
+      const pulse = (time * 2.6 + e.id * 0.7) % 1;
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(251, 146, 60, ${(1 - pulse) * 0.85})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(cx, surfPy + 1, 8 + pulse * 24, 3 + pulse * 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Drobne podskakujące kamyczki nad tunelem
+      const hop = Math.abs(Math.sin(time * 14 + e.id)) * 7;
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(cx - 5, surfPy - 3 - hop, 3, 3);
+      ctx.fillRect(cx + 3, surfPy - 2 - hop * 0.7, 2.5, 2.5);
+
+      // Trójkąt ostrzegawczy nad punktem wyjścia
+      const wy = surfPy - 24 - Math.sin(time * 7 + e.id) * 3;
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.90)';
+      ctx.beginPath();
+      ctx.moveTo(cx, wy - 9); ctx.lineTo(cx + 9, wy + 6); ctx.lineTo(cx - 9, wy + 6);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.3; ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 1.1, wy - 4, 2.2, 5.5);
+      ctx.fillRect(cx - 1.1, wy + 2.8, 2.2, 2.0);
+      ctx.restore();
+    }
+  }
+
   // =========================================================================
   // 8. WARSTWY TŁA, DETALI TERENU, KAUSTYKI WODY I ATMOSFERY ULTRA
   // =========================================================================
@@ -2503,7 +2580,6 @@
     const orbY = viewH * 0.18;
 
     if (quality === 'ultra') {
-      // 1. Migoczące gwiazdy wysoko na niebie
       for (let i = 0; i < 42; i++) {
         const sx = ((hash2D(i, 7) * (viewW + 120) - camX * 0.015) % (viewW + 120) + (viewW + 120)) % (viewW + 120) - 60;
         const sy = hash2D(i, 19) * viewH * 0.42;
@@ -2512,11 +2588,9 @@
         ctx.fillRect(sx, sy, i % 3 === 0 ? 1.8 : 1.2, i % 3 === 0 ? 1.8 : 1.2);
       }
 
-      // 2. Wolumetryczne promienie słońca (God Rays) w pokoju / krwawa łuna podczas fali
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const rayCount = 5;
-      for (let r = 0; r < rayCount; r++) {
+      for (let r = 0; r < 5; r++) {
         const ang = 2.08 + r * 0.14 + Math.sin(time * 0.35 + r) * 0.025;
         const len = Math.max(viewW, viewH) * 0.95;
         const spread = 0.045 + (r % 2) * 0.018;
@@ -2535,13 +2609,11 @@
         ctx.moveTo(orbX, orbY);
         ctx.lineTo(orbX + Math.cos(ang - spread) * len, orbY + Math.sin(ang - spread) * len);
         ctx.lineTo(orbX + Math.cos(ang + spread) * len, orbY + Math.sin(ang + spread) * len);
-        ctx.closePath();
-        ctx.fill();
+        ctx.closePath(); ctx.fill();
       }
       ctx.restore();
     }
 
-    // Słońce / Krwawy Księżyc
     const orbRad = quality === 'ultra' ? 76 : 54;
     const orbGrad = ctx.createRadialGradient(orbX, orbY, 4, orbX, orbY, orbRad);
     orbGrad.addColorStop(0, isWave ? '#fecaca' : '#fffbeb');
@@ -2551,7 +2623,6 @@
     ctx.beginPath(); ctx.arc(orbX, orbY, orbRad, 0, Math.PI * 2); ctx.fill();
 
     if (quality === 'ultra') {
-      // Warstwa wolno płynących chmur
       for (let c = 0; c < 6; c++) {
         const cw = 120 + (c % 3) * 65;
         const ch = 22 + (c % 2) * 10;
@@ -2566,7 +2637,6 @@
         ctx.fill();
       }
 
-      // 3-warstwowa paralaksa gór Ultra (dalekie ośnieżone szczyty -> średnie pasmo -> bliższe lasy)
       const layers = [
         { mult: 0.06, step: 140, baseH: 155, amp: 95, col: isWave ? '#1d0a17' : '#162c4d', snow: !isWave },
         { mult: 0.12, step: 110, baseH: 115, amp: 70, col: isWave ? '#260d1b' : '#12243f', snow: false },
@@ -2598,14 +2668,12 @@
         }
       }
 
-      // Mgiełka horyzontu oddzielająca tło od pierwszego planu
       const mist = ctx.createLinearGradient(0, viewH * 0.52, 0, viewH);
       mist.addColorStop(0, 'rgba(0,0,0,0)');
       mist.addColorStop(1, isWave ? 'rgba(153, 27, 27, 0.16)' : 'rgba(148, 197, 255, 0.14)');
       ctx.fillStyle = mist;
       ctx.fillRect(0, viewH * 0.52, viewW, viewH * 0.48);
     } else {
-      // Średnia: 1 warstwa gór (klasyczna v9.0)
       const pxFar = -camX * 0.12;
       ctx.fillStyle = isWave ? '#230e1c' : '#162844';
       ctx.beginPath();
@@ -2631,7 +2699,6 @@
     ctx.fillStyle = wg;
     ctx.fillRect(px, py + (isTopWater ? 2.5 : 0), ts + 0.6, ts + 0.6 - (isTopWater ? 2.5 : 0));
 
-    // Animowane pasy kaustyki (załamania światła w wodzie)
     const caust = Math.sin(time * 2.8 + x * 1.3 + y * 0.9) * 3.5;
     ctx.fillStyle = 'rgba(186, 230, 253, 0.18)';
     ctx.beginPath();
@@ -2668,7 +2735,6 @@
         const py = y * ts;
 
         if (tid === TILES.AIR) {
-          // 1. Falujące źdźbła trawy i kwiatki na powierzchni (nad blokiem GRASS)
           const below = world.getTile(x, y + 1);
           if (below === TILES.GRASS) {
             const sway = Math.sin(time * 2.4 + x * 0.65) * 2.2;
@@ -2686,7 +2752,6 @@
             }
           }
 
-          // 2. Ambient Occlusion (cieniowanie krawędzi jaskiń i wykopanych tuneli) + stalaktyty
           if (y >= world.surfaceY[x]) {
             const topTid = world.getTile(x, y - 1);
             const leftSolid = isSolid(world.getTile(x - 1, y));
@@ -2700,7 +2765,6 @@
             if (leftSolid) ctx.fillRect(px, py, 3.5, ts);
             if (rightSolid) ctx.fillRect(px + ts - 3.5, py, 3.5, ts);
 
-            // Wiszące stalaktyty w podziemnych jaskiniach
             if (topSolid && !botSolid && ((x * 29 + y * 13) % 7) === 0) {
               const stH = 5 + ((x + y) % 5);
               ctx.fillStyle = topTid === TILES.GRANITE ? '#3b364d' : '#475569';
@@ -2710,7 +2774,6 @@
             }
           }
         } else if (fog === FOG.VISIBLE && (tid === TILES.ORE_GOLD || tid === TILES.ORE_CRYSTAL)) {
-          // 3. Animowane iskrzenie na widocznych żyłach złota i kryształów!
           const gl = Math.sin(time * 4.5 + x * 2.1 + y * 3.7);
           if (gl > 0.72) {
             const a = (gl - 0.72) / 0.28;
@@ -2728,7 +2791,6 @@
   }
 
   function drawUltraAtmosphere(ctx, viewW, viewH, isWave, isVictory, time) {
-    // Unoszące się drobinki atmosferyczne (świetliki/pyłki w pokoju, żarzące iskry w czasie fali)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const count = isWave ? 34 : 24;
@@ -2751,7 +2813,110 @@
   }
 
   // =========================================================================
-  // 9. GŁÓWNY RENDER SCENY (OBSŁUGUJE SŁABĄ / ŚREDNIĄ / MAKSYMALNĄ ULTRA)
+  // 9. INTERAKTYWNA MINIMAPA 2D (CAŁY PRZEKRÓJ ŚWIATA + RAMKA KAMERY)
+  // =========================================================================
+  function renderMinimap(canvasEl, session, camera, time = 0) {
+    if (!canvasEl || !session || !session.world) return;
+    const g = canvasEl.getContext('2d');
+    if (!g) return;
+
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    const world = session.world;
+    const sx = w / world.width;
+    const sy = h / world.height;
+
+    // 1. Tło nieba
+    g.fillStyle = session.defense.phase === 'active' ? '#1c0c18' : '#0d1a2e';
+    g.fillRect(0, 0, w, h);
+
+    // 2. Uproszczony przekrój terenu (co 1 kafelek poziomo, co 1-2 pionowo)
+    const stepY = world.height > 72 ? 2 : 1;
+    for (let x = 0; x < world.width; x++) {
+      const px = Math.floor(x * sx);
+      const pw = Math.max(1, Math.ceil(sx));
+      for (let y = 0; y < world.height; y += stepY) {
+        const fog = world.getFog(x, y);
+        if (fog === FOG.HIDDEN) {
+          g.fillStyle = '#05070d';
+          g.fillRect(px, Math.floor(y * sy), pw, Math.max(1, Math.ceil(sy * stepY)));
+          continue;
+        }
+        const tid = world.getTile(x, y);
+        if (tid === TILES.AIR) {
+          if (y >= world.surfaceY[x]) {
+            g.fillStyle = '#1d161b';
+            g.fillRect(px, Math.floor(y * sy), pw, Math.max(1, Math.ceil(sy * stepY)));
+          }
+          continue;
+        }
+        if (tid === TILES.GRASS) g.fillStyle = '#22c55e';
+        else if (tid === TILES.WATER) g.fillStyle = '#0284c7';
+        else if (tid === TILES.DIRT || tid === TILES.CLAY) g.fillStyle = '#5c3c24';
+        else if (tid === TILES.ORE_GOLD || tid === TILES.ORE_CRYSTAL) g.fillStyle = '#facc15';
+        else if (tid === TILES.ORE_IRON) g.fillStyle = '#38bdf8';
+        else if (tid === TILES.BEDROCK) g.fillStyle = '#090d16';
+        else g.fillStyle = '#3f4b5e';
+        g.fillRect(px, Math.floor(y * sy), pw, Math.max(1, Math.ceil(sy * stepY)));
+      }
+    }
+
+    // 3. Zamek Króla (złoty) i Obóz Wroga (czerwony / niebieski po zdobyciu)
+    g.fillStyle = '#fbbf24';
+    g.fillRect(Math.max(0, (world.kingX - 2) * sx), Math.max(0, (world.kingGroundY - 5) * sy), Math.max(4, 5 * sx), Math.max(5, 5 * sy));
+
+    g.fillStyle = session.defense.campCaptured ? '#38bdf8' : '#ef4444';
+    g.fillRect((world.spawnX - 1) * sx, Math.max(0, (world.spawnGroundY - 4) * sy), Math.max(4, 4 * sx), Math.max(4, 4 * sy));
+
+    // 4. Budowle gracza
+    world.structures.forEach((st) => {
+      if (st.defId === 'mine_shaft' || st.defId === 'torch_post') return;
+      g.fillStyle = st.defId === 'enemy_bridge' ? '#f87171' : (st.underConstruction ? '#d97706' : '#cbd5e1');
+      g.fillRect(st.x * sx, (st.y - st.h + 1) * sy, Math.max(1.8, st.w * sx), Math.max(1.8, st.h * sy));
+    });
+
+    // 5. Jednostki gracza (błękitne)
+    g.fillStyle = '#38bdf8';
+    for (let i = 0; i < session.units.length; i++) {
+      const u = session.units[i];
+      if (!u || u.hp <= 0) continue;
+      g.fillRect(u.x * sx - 1, u.y * sy - 1, 2.4, 2.4);
+    }
+
+    // 6. Wrogowie (czerwone / fioletowe dla lotnictwa / pulsujące pomarańczowe dla podkopów)
+    const enemies = session.defense.enemies || [];
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.hp <= 0) continue;
+      if (e.isBurrower && (e.burrowState === 'underground' || e.burrowState === 'digging_down')) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 10 + e.id);
+        g.fillStyle = `rgba(251, 146, 60, ${pulse.toFixed(2)})`;
+        g.fillRect(e.x * sx - 2, e.y * sy - 2, 4.2, 4.2);
+      } else if (e.isFlying) {
+        g.fillStyle = '#e879f9';
+        g.fillRect(e.x * sx - 1.5, e.y * sy - 1.5, 3.2, 3.2);
+      } else {
+        g.fillStyle = e.kind.indexOf('boss') === 0 ? '#fde047' : '#ef4444';
+        const sz = e.kind.indexOf('boss') === 0 ? 3.8 : 2.6;
+        g.fillRect(e.x * sx - sz * 0.5, e.y * sy - sz * 0.5, sz, sz);
+      }
+    }
+
+    // 7. Ramka aktualnego widoku kamery
+    if (camera) {
+      const vb = camera.getViewBounds(0);
+      const rx = clamp((vb.minX / TILE_SIZE) * sx, 0, w - 4);
+      const ry = clamp((vb.minY / TILE_SIZE) * sy, 0, h - 4);
+      const rw = clamp(((vb.maxX - vb.minX) / TILE_SIZE) * sx, 8, w - rx);
+      const rh = clamp(((vb.maxY - vb.minY) / TILE_SIZE) * sy, 6, h - ry);
+      g.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+      g.lineWidth = 1.4;
+      g.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+    }
+  }
+
+  // =========================================================================
+  // 10. GŁÓWNY RENDER SCENY (OBSŁUGUJE SŁABĄ / ŚREDNIĄ / MAKSYMALNĄ ULTRA)
   // =========================================================================
   function renderScene(canvasApi, session, helpers = {}) {
     const ctx = canvasApi.ctx;
@@ -2771,7 +2936,6 @@
     const isVictory = defense.phase === 'victory_march' || defense.phase === 'victory_epilogue';
     const ts = TILE_SIZE;
 
-    // 1. Niebo, gwiazdy, chmury, god rays i paralaksa gór
     drawSkyAndParallax(ctx, viewW, viewH, camera, isWave, isVictory, time, q);
 
     if (camera) camera.apply(ctx);
@@ -2808,7 +2972,6 @@
       }
     }
 
-    // 2. Teren 2D (DPR 1 / DPR 3 / DPR 4) + woda (prosta / fale / kaustyka Ultra)
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const px = x * ts;
@@ -2866,7 +3029,6 @@
       }
     }
 
-    // 3. Warstwa detali Ultra (trawa/kwiaty na powierzchni, AO jaskiń, stalaktyty, iskrzenie rud)
     if (q === 'ultra') {
       drawUltraTerrainDetailPass(ctx, world, minX, maxX, minY, maxY, time);
     }
@@ -2888,7 +3050,6 @@
     drawThroneKeep(ctx, world, defense, time, q);
     drawEnemyCamp(ctx, world, defense, time, q);
 
-    // 4. Budowle i Place Budowy
     world.structures.forEach((st) => {
       const bw = st.w * ts;
       const bh = st.h * ts;
@@ -2900,7 +3061,13 @@
         drawConstructionSite(ctx, st, bx, by, bw, bh, time, q);
       } else {
         drawStructure(ctx, st.defId, bx, by, bw, bh, {
-          dir: st.dir, isOpen: st.isOpen, level: st.level || 1, time, quality: q
+          dir: st.dir,
+          isOpen: st.isOpen,
+          pitfallOpen: (st.pitfallOpenTimer || 0) > 0,
+          pitfallCooldown: st.pitfallCooldown || 0,
+          level: st.level || 1,
+          time,
+          quality: q
         });
       }
 
@@ -2910,7 +3077,9 @@
         ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
       }
 
-      if (!st.underConstruction && st.hp < st.maxHp) {
+      if (!st.underConstruction && st.defId === 'trap_pitfall' && (st.pitfallCooldown || 0) > 0) {
+        drawHpBar(ctx, bx + 2, by - 6, bw - 4, 3.5, 1 - Math.min(1, st.pitfallCooldown / 8.5), '#fb923c');
+      } else if (!st.underConstruction && st.hp < st.maxHp) {
         const r = st.hp / Math.max(1, st.maxHp);
         drawHpBar(ctx, bx + 2, by - 7, bw - 4, 4.5, r, st.defId === 'enemy_bridge' ? '#f87171' : (r > 0.5 ? '#22c55e' : (r > 0.25 ? '#eab308' : '#ef4444')));
       }
@@ -2937,6 +3106,9 @@
       }
     });
 
+    // Radar Sejsmiczny nad drążącymi podkopywaczami
+    if (isWave) drawSeismicRadar(ctx, world, defense, time);
+
     if (session.selectedUnitId) {
       const selU = session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0);
       if (selU && selU.orderTarget) {
@@ -2954,7 +3126,6 @@
       }
     }
 
-    // 5. Postacie gracza i wrogowie
     for (let i = 0; i < session.units.length; i++) {
       const u = session.units[i];
       if (!u || u.hp <= 0) continue;
@@ -2972,7 +3143,6 @@
       }
     }
 
-    // 6. Pociski gracza (w trybie Ultra ze smugami ruchu!)
     for (let i = 0; i < defense.projectiles.length; i++) {
       const p = defense.projectiles[i];
       const px = p.x * ts;
@@ -3026,7 +3196,6 @@
       }
     }
 
-    // 7. Pociski wrogów
     const eProjs = defense.enemyProjectiles || [];
     for (let i = 0; i < eProjs.length; i++) {
       const p = eProjs[i];
@@ -3102,14 +3271,15 @@
         ctx.lineWidth = 1.8;
         ctx.fillRect(bx, by, bw, bh);
         ctx.strokeRect(bx, by, bw, bh);
-      } else if (session.tool === 'dig' && (pointer.digDragging || pointer.undigDragging)) {
+      } else if ((session.tool === 'dig' || session.tool === 'terrain') && (pointer.digDragging || pointer.undigDragging || pointer.fillDragging)) {
         const x1 = Math.min(pointer.digStartX, Math.floor(pointer.worldX));
         const x2 = Math.max(pointer.digStartX, Math.floor(pointer.worldX));
         const y1 = Math.min(pointer.digStartY, Math.floor(pointer.worldY));
         const y2 = Math.max(pointer.digStartY, Math.floor(pointer.worldY));
         const isUndig = Boolean(pointer.undigDragging);
-        ctx.fillStyle = isUndig ? 'rgba(239, 68, 68, 0.26)' : 'rgba(251, 191, 36, 0.24)';
-        ctx.strokeStyle = isUndig ? '#f87171' : '#fbbf24';
+        const isFill = Boolean(pointer.fillDragging);
+        ctx.fillStyle = isFill ? 'rgba(52, 211, 153, 0.26)' : (isUndig ? 'rgba(239, 68, 68, 0.26)' : 'rgba(251, 191, 36, 0.24)');
+        ctx.strokeStyle = isFill ? '#34d399' : (isUndig ? '#f87171' : '#fbbf24');
         ctx.lineWidth = 1.8;
         ctx.fillRect(x1 * ts, y1 * ts, (x2 - x1 + 1) * ts, (y2 - y1 + 1) * ts);
         ctx.strokeRect(x1 * ts, y1 * ts, (x2 - x1 + 1) * ts, (y2 - y1 + 1) * ts);
@@ -3119,7 +3289,6 @@
     if (particles && typeof particles.render === 'function') particles.render(ctx);
     if (camera) camera.reset(ctx);
 
-    // 8. Oświetlenie 2D (wyłączone na Słabej, pełne na Średniej, wzmocnione na Ultra)
     if (q !== 'low' && lighting && typeof lighting.render === 'function') {
       lighting.clear();
       const ambAlpha = isWave ? (q === 'ultra' ? 0.50 : 0.44) : (isVictory ? 0.08 : (q === 'ultra' ? 0.18 : 0.13));
@@ -3128,7 +3297,6 @@
       lighting.render(ctx, { dt, camera });
     }
 
-    // 9. Atmosfera Ultra (świetliki / iskry + kinowe wykończenie kolorów)
     if (q === 'ultra') {
       drawUltraAtmosphere(ctx, viewW, viewH, isWave, isVictory, time);
     }
@@ -3148,6 +3316,7 @@
     getStructureThumbnail,
     getUnitPortrait,
     getEnemyPortrait,
+    renderMinimap,
     renderScene
   });
 })();
