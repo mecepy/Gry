@@ -1,9 +1,11 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (v10.1 — Kompletny 1:1: Nowe GUI 3-wyspowe, przełącznik
-   Pokój ↔ Bitwa, 3 Zdolności Króla Q/E/F z żywym cooldownem, Zbiórka Armii G,
-   Podgląd zasięgu wież i aury, Naprawa pojedynczej budowli, Inteligentny LPM,
-   Kurz przy skokach, Interaktywna Minimapa 2D, 3-zakładkowy Inspektor)
+   Plik: gra-kolonia.js (v10.2 — Etap 8/9 + 9/9: Kute GUI + Karta Kroniki w
+   Menu Głównym, Autonomia Kolonii [Autopilot], Przyrosty /min na pasku,
+   Pełne statystyki HD w 3-zakładkowym Inspektorze + Odznaka Weterana +
+   Ulepsz sąsiednie mury, Fix Esc [Pauza/Opcje], Fix LPM w Build, Fix
+   pointerup na window, Brak migania tagów + podpowiedzi kontr, Błysk ekranu
+   dla Zdolności Króla, Skróty Tab / H / B / G / M / N / - / =)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -18,8 +20,8 @@
   'use strict';
 
   const GAME_ID = 'kolonia';
-  const STYLE_ID = 'kol-v10-tactical-styles';
-  const CACHE_VER = '18';
+  const STYLE_ID = 'kol-v10-2-tactical-styles';
+  const CACHE_VER = '20';
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kolonia-grafika.js', globalName: 'KoloniaGrafika' },
     { file: 'gra-kolonia-silnik.js',  globalName: 'KoloniaSilnik' },
@@ -635,16 +637,16 @@
   // =========================================================================
   function renderTitleCrestSvg() {
     return `
-      <svg width="46" height="46" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <svg width="52" height="52" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="kolCrestGold" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#fef08a"/>
-            <stop offset="48%" stop-color="#eab308"/>
+            <stop offset="0%" stop-color="#fffbeb"/>
+            <stop offset="45%" stop-color="#eab308"/>
             <stop offset="100%" stop-color="#92400e"/>
           </linearGradient>
         </defs>
-        <path d="M32 5L54 14V31C54 45.2 44.3 54.6 32 59C19.7 54.6 10 45.2 10 31V14L32 5Z" fill="#0d121d" stroke="url(#kolCrestGold)" stroke-width="2.4"/>
-        <path d="M32 10.5L49 17.5V30.8C49 41.8 41.4 49.3 32 53C22.6 49.3 15 41.8 15 30.8V17.5L32 10.5Z" fill="rgba(234,179,8,0.08)" stroke="rgba(254,240,138,0.28)" stroke-width="1"/>
+        <path d="M32 5L54 14V31C54 45.2 44.3 54.6 32 59C19.7 54.6 10 45.2 10 31V14L32 5Z" fill="#0d121d" stroke="url(#kolCrestGold)" stroke-width="2.6"/>
+        <path d="M32 10.5L49 17.5V30.8C49 41.8 41.4 49.3 32 53C22.6 49.3 15 41.8 15 30.8V17.5L32 10.5Z" fill="rgba(234,179,8,0.10)" stroke="rgba(254,240,138,0.34)" stroke-width="1"/>
         <path d="M20 39L18 24L26 30L32 20L38 30L46 24L44 39H20Z" fill="url(#kolCrestGold)"/>
         <rect x="20" y="41.5" width="24" height="3.2" rx="1" fill="#fde047"/>
       </svg>
@@ -652,7 +654,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS v10.1 — SPÓJNE GUI STRATEGII 2D (3 WYSPY, ZAKŁADKI, MINIMAPA)
+  // 3. KUTE STYLE CSS v10.2 (POWRÓT BOGATEGO KLIMATU + KRONIKA + AUTOPILOT)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -662,24 +664,25 @@
       .kol-shell {
         --kol-gold: #e6b85c;
         --kol-gold-hi: #fde68a;
+        --kol-gold-dim: rgba(230, 184, 92, 0.30);
         --kol-text: #efe9dc;
         --kol-muted: #98a2b3;
-        --kol-panel: rgba(10, 14, 23, 0.90);
-        --kol-border: rgba(230, 184, 92, 0.28);
+        --kol-panel: linear-gradient(180deg, rgba(13, 18, 29, 0.94) 0%, rgba(8, 11, 18, 0.96) 100%);
+        --kol-border: rgba(230, 184, 92, 0.34);
 
         position: relative;
         width: 100%;
-        height: min(80vh, 710px);
-        min-height: 550px;
-        border-radius: 6px;
+        height: min(82vh, 720px);
+        min-height: 560px;
+        border-radius: 7px;
         overflow: hidden;
         background: #060910;
         color: var(--kol-text);
         font-family: 'Inter', system-ui, -apple-system, sans-serif;
         user-select: none;
         box-sizing: border-box;
-        border: 1px solid var(--kol-border);
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+        border: 1.5px solid var(--kol-border);
+        box-shadow: 0 22px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(254, 240, 138, 0.14);
       }
       .kol-shell * { box-sizing: border-box; }
       :fullscreen .kol-shell, :-webkit-full-screen .kol-shell {
@@ -691,9 +694,17 @@
       .kol-menu-vignette {
         position: absolute; inset: 0; z-index: 2; pointer-events: none;
         background:
-          linear-gradient(90deg, rgba(6, 8, 14, 0.94) 0%, rgba(7, 10, 17, 0.76) 34%, rgba(7, 10, 17, 0.22) 64%, rgba(6, 8, 14, 0.40) 100%),
-          linear-gradient(180deg, rgba(6, 8, 14, 0.50) 0%, rgba(6, 8, 14, 0) 18%, rgba(6, 8, 14, 0) 80%, rgba(6, 8, 14, 0.78) 100%);
+          linear-gradient(90deg, rgba(5, 8, 14, 0.95) 0%, rgba(7, 10, 17, 0.78) 36%, rgba(7, 10, 17, 0.24) 68%, rgba(5, 8, 14, 0.44) 100%),
+          linear-gradient(180deg, rgba(5, 8, 14, 0.52) 0%, rgba(5, 8, 14, 0) 20%, rgba(5, 8, 14, 0) 78%, rgba(5, 8, 14, 0.84) 100%);
       }
+
+      /* Błysk ekranu przy użyciu Zdolności Króla (Q / E / F) */
+      .kol-power-flash {
+        position: absolute; inset: 0; z-index: 24; pointer-events: none;
+        opacity: 0; transition: opacity 0.45s ease-out;
+        box-shadow: inset 0 0 120px 28px var(--kol-flash-col, rgba(253, 224, 71, 0.45));
+      }
+      .kol-power-flash.is-on { opacity: 1; transition: opacity 0.06s ease-in; }
 
       .kol-title-stage {
         position: absolute; inset: 0; z-index: 10;
@@ -701,30 +712,31 @@
         padding: 28px 34px 22px; gap: 24px;
       }
       .kol-title-left {
-        width: 340px; max-width: 100%;
+        width: 356px; max-width: 100%;
         display: flex; flex-direction: column; justify-content: space-between; z-index: 12;
       }
       .kol-brand-block { display: flex; flex-direction: column; gap: 10px; }
       .kol-brand-kicker {
         display: inline-flex; align-items: center; gap: 8px;
         font-size: 0.67rem; font-weight: 700; letter-spacing: 0.24em;
-        text-transform: uppercase; color: var(--kol-gold); opacity: 0.9;
+        text-transform: uppercase; color: var(--kol-gold);
       }
-      .kol-brand-kicker::before { content: ''; width: 18px; height: 1px; background: var(--kol-gold); }
-      .kol-brand-row { display: flex; align-items: center; gap: 13px; }
+      .kol-brand-kicker::before { content: ''; width: 20px; height: 1px; background: var(--kol-gold); }
+      .kol-brand-row { display: flex; align-items: center; gap: 14px; }
       .kol-logo-main {
         margin: 0; font-family: 'Space Grotesk', Georgia, serif;
-        font-size: 1.78rem; font-weight: 700; line-height: 1.04;
+        font-size: 1.9rem; font-weight: 700; line-height: 1.03;
         letter-spacing: 0.04em; text-transform: uppercase;
         background: linear-gradient(180deg, #fffbeb 0%, #f5cf74 52%, #b57a28 100%);
         -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 2px 10px rgba(234, 179, 8, 0.22));
       }
       .kol-logo-pre {
         display: block; font-size: 0.74rem; font-weight: 700;
-        letter-spacing: 0.28em; text-transform: uppercase; color: #cbd5e1; margin-bottom: 3px;
+        letter-spacing: 0.30em; text-transform: uppercase; color: #cbd5e1; margin-bottom: 3px;
       }
       .kol-ornament-line {
-        height: 1px; width: 220px;
+        height: 1px; width: 240px;
         background: linear-gradient(90deg, var(--kol-gold) 0%, rgba(230, 184, 92, 0.25) 65%, transparent 100%);
         position: relative; margin-top: 2px;
       }
@@ -733,68 +745,115 @@
         width: 6px; height: 6px; background: var(--kol-gold-hi); transform: rotate(45deg);
       }
 
-      .kol-vmenu { display: flex; flex-direction: column; gap: 4px; margin: 14px 0; }
+      .kol-vmenu { display: flex; flex-direction: column; gap: 5px; margin: 14px 0; }
       .kol-vitem {
         position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
-        padding: 11px 14px 11px 16px;
-        background: linear-gradient(90deg, rgba(20, 26, 40, 0.55) 0%, rgba(20, 26, 40, 0) 100%);
-        border: 0; border-left: 2px solid transparent; color: #d6d0c4;
+        padding: 11px 15px 11px 17px;
+        background: linear-gradient(90deg, rgba(19, 25, 39, 0.72) 0%, rgba(19, 25, 39, 0.14) 80%, transparent 100%);
+        border: 0; border-left: 2.5px solid rgba(230, 184, 92, 0.18); color: #dfd8cb;
         text-align: left; cursor: pointer; transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .kol-vitem::before {
-        content: ''; width: 6px; height: 6px; border: 1.5px solid rgba(230, 184, 92, 0.45);
+        content: ''; width: 6px; height: 6px; border: 1.5px solid rgba(230, 184, 92, 0.55);
         transform: rotate(45deg); flex-shrink: 0; transition: all 0.16s ease;
       }
       .kol-vitem:hover, .kol-vitem.is-active {
         color: #fffbeb; border-left-color: var(--kol-gold-hi);
-        background: linear-gradient(90deg, rgba(230, 184, 92, 0.22) 0%, rgba(230, 184, 92, 0.04) 68%, transparent 100%);
-        padding-left: 22px;
+        background: linear-gradient(90deg, rgba(230, 184, 92, 0.28) 0%, rgba(230, 184, 92, 0.06) 72%, transparent 100%);
+        padding-left: 23px;
+      }
+      .kol-vitem:hover::before, .kol-vitem.is-active::before {
+        background: var(--kol-gold-hi); box-shadow: 0 0 8px rgba(253, 230, 138, 0.65);
       }
       .kol-vitem.is-primary {
         color: #fef3c7;
-        background: linear-gradient(90deg, rgba(217, 119, 6, 0.26) 0%, rgba(217, 119, 6, 0.04) 75%, transparent 100%);
-        border-left-color: var(--kol-gold);
+        background: linear-gradient(90deg, rgba(217, 119, 6, 0.34) 0%, rgba(217, 119, 6, 0.08) 78%, transparent 100%);
+        border-left-color: var(--kol-gold-hi);
       }
-      .kol-vitem-label { font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; display: block; }
-      .kol-vitem-sub { display: block; font-size: 0.71rem; color: #98a2b3; margin-top: 2px; }
-      .kol-title-foot { display: flex; flex-direction: column; gap: 3px; font-size: 0.71rem; color: rgba(203, 213, 225, 0.58); }
+      .kol-vitem-label { font-family: 'Space Grotesk', sans-serif; font-size: 0.98rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; display: block; }
+      .kol-vitem-sub { display: block; font-size: 0.72rem; color: #9ea8b8; margin-top: 2px; }
+      .kol-title-foot { display: flex; flex-direction: column; gap: 3px; font-size: 0.71rem; color: rgba(203, 213, 225, 0.62); }
       .kol-title-foot strong { color: var(--kol-gold); }
 
+      /* --- KARTA KRONIKI KRÓLESTWA W MENU GŁÓWNYM --- */
+      .kol-chronicle-card {
+        align-self: flex-end;
+        width: 300px; max-width: 100%;
+        padding: 14px 16px;
+        background: linear-gradient(180deg, rgba(13, 18, 29, 0.92) 0%, rgba(8, 11, 18, 0.95) 100%);
+        border: 1.5px solid rgba(230, 184, 92, 0.38);
+        border-radius: 6px;
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.70), inset 0 1px 0 rgba(254, 240, 138, 0.14);
+        backdrop-filter: blur(10px);
+        display: flex; flex-direction: column; gap: 10px;
+      }
+      .kol-chron-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding-bottom: 7px; border-bottom: 1px solid rgba(230, 184, 92, 0.22);
+      }
+      .kol-chron-title {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-family: 'Space Grotesk', sans-serif; font-size: 0.78rem; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase; color: var(--kol-gold-hi);
+      }
+      .kol-chron-rank {
+        padding: 7px 10px; border-radius: 4px;
+        background: rgba(19, 25, 39, 0.85); border: 1px solid rgba(230, 184, 92, 0.26);
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .kol-chron-rank-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; font-weight: 700; }
+      .kol-chron-bar { height: 5px; border-radius: 2px; background: #1e293b; overflow: hidden; }
+      .kol-chron-bar > div { height: 100%; background: linear-gradient(90deg, #d97706, #fde047); }
+      .kol-chron-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+      }
+      .kol-chron-stat {
+        padding: 7px 9px; border-radius: 4px;
+        background: rgba(19, 25, 39, 0.72); border: 1px solid rgba(148, 163, 184, 0.16);
+        display: flex; flex-direction: column; gap: 2px;
+      }
+      .kol-chron-stat span { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; font-weight: 700; }
+      .kol-chron-stat strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; color: #fef3c7; font-variant-numeric: tabular-nums; }
+
       .kol-drawer {
-        flex: 1; max-width: 575px; align-self: stretch;
+        flex: 1; max-width: 590px; align-self: stretch;
         display: flex; flex-direction: column;
-        background: linear-gradient(180deg, rgba(11, 15, 24, 0.95) 0%, rgba(8, 11, 18, 0.98) 100%);
-        border: 1px solid rgba(230, 184, 92, 0.34); border-radius: 5px;
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78); backdrop-filter: blur(10px); overflow: hidden;
+        background: linear-gradient(180deg, rgba(13, 18, 29, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
+        border: 1.5px solid rgba(230, 184, 92, 0.40); border-radius: 6px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.80), inset 0 1px 0 rgba(254, 240, 138, 0.14);
+        backdrop-filter: blur(12px); overflow: hidden;
       }
       .kol-drawer-head {
         display: flex; align-items: center; justify-content: space-between;
-        padding: 13px 18px; border-bottom: 1px solid rgba(230, 184, 92, 0.22);
-        background: linear-gradient(90deg, rgba(230, 184, 92, 0.10), transparent);
+        padding: 13px 18px; border-bottom: 1px solid rgba(230, 184, 92, 0.24);
+        background: linear-gradient(90deg, rgba(230, 184, 92, 0.14), transparent);
       }
-      .kol-drawer-title { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.95rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kol-gold-hi); }
-      .kol-drawer-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+      .kol-drawer-title { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kol-gold-hi); }
+      .kol-drawer-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 11px; }
       .kol-drawer-foot {
-        padding: 11px 18px; border-top: 1px solid rgba(230, 184, 92, 0.2);
-        background: rgba(6, 9, 15, 0.78); display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 11px 18px; border-top: 1px solid rgba(230, 184, 92, 0.22);
+        background: rgba(6, 9, 15, 0.82); display: flex; align-items: center; justify-content: space-between; gap: 10px;
       }
       .kol-sec-label {
         font-size: 0.67rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
         color: var(--kol-gold); display: flex; align-items: center; gap: 8px;
       }
-      .kol-sec-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.32), transparent); }
+      .kol-sec-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.34), transparent); }
 
       .kol-btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 5px;
         padding: 7px 12px; border-radius: 4px;
-        border: 1px solid rgba(214, 180, 114, 0.28);
-        background: rgba(20, 27, 42, 0.88); color: #efe9dc;
-        font-size: 0.77rem; font-weight: 700; cursor: pointer; transition: all 0.13s ease;
+        border: 1px solid rgba(214, 180, 114, 0.30);
+        background: linear-gradient(180deg, rgba(28, 37, 56, 0.92) 0%, rgba(18, 24, 38, 0.94) 100%);
+        color: #efe9dc; font-size: 0.77rem; font-weight: 700; cursor: pointer;
+        transition: all 0.13s ease;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       }
-      .kol-btn:hover:not(:disabled) { border-color: var(--kol-gold-hi); background: rgba(34, 44, 66, 0.96); color: #fff; }
+      .kol-btn:hover:not(:disabled) { border-color: var(--kol-gold-hi); background: rgba(38, 49, 74, 0.98); color: #fff; }
       .kol-btn:disabled { opacity: 0.36; cursor: not-allowed; }
       .kol-btn.is-muted { opacity: 0.48; }
-      .kol-btn.is-active { border-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.24); color: #fffbeb; }
+      .kol-btn.is-active { border-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.26); color: #fffbeb; }
+      .kol-btn.is-auto-on { border-color: #34d399; background: rgba(16, 185, 129, 0.22); color: #a7f3d0; }
       .kol-btn-gold { background: linear-gradient(180deg, #eab308 0%, #b45309 100%); border-color: #fef08a; color: #090d16; text-transform: uppercase; letter-spacing: 0.05em; }
       .kol-btn-red { background: linear-gradient(180deg, #dc2626 0%, #881337 100%); border-color: rgba(254, 202, 202, 0.55); color: #fff1f2; text-transform: uppercase; letter-spacing: 0.04em; }
       .kol-btn-green { background: linear-gradient(180deg, #10b981 0%, #047857 100%); border-color: rgba(167, 243, 208, 0.6); color: #ecfdf5; }
@@ -805,15 +864,15 @@
       .kol-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .kol-diff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       .kol-opt-card {
-        padding: 9px 10px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.2);
-        background: rgba(19, 25, 39, 0.72); color: #e2e8f0; text-align: left; cursor: pointer;
+        padding: 9px 10px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.22);
+        background: rgba(19, 25, 39, 0.78); color: #e2e8f0; text-align: left; cursor: pointer;
         display: flex; flex-direction: column; gap: 3px;
       }
-      .kol-opt-card.is-selected { background: rgba(230, 184, 92, 0.16); border-color: var(--kol-gold-hi); }
+      .kol-opt-card.is-selected { background: rgba(230, 184, 92, 0.18); border-color: var(--kol-gold-hi); box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.25); }
       .kol-opt-card strong { font-size: 0.78rem; color: #fffbeb; }
       .kol-opt-card span { font-size: 0.68rem; color: #94a3b8; line-height: 1.3; }
 
-      .kol-qual-box { display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; border-radius: 4px; background: rgba(19, 25, 39, 0.72); border: 1px solid rgba(230, 184, 92, 0.26); }
+      .kol-qual-box { display: flex; flex-direction: column; gap: 7px; padding: 10px 11px; border-radius: 4px; background: rgba(19, 25, 39, 0.76); border: 1px solid rgba(230, 184, 92, 0.28); }
       .kol-qual-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; font-weight: 700; }
       .kol-qual-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
       .kol-qual-btn { padding: 7px 6px; border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(11, 15, 24, 0.82); color: #cbd5e1; font-size: 0.74rem; font-weight: 700; cursor: pointer; }
@@ -821,7 +880,8 @@
       .kol-qual-btn[data-set-quality="ultra"].is-active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.24); color: #e0f2fe; }
       .kol-qual-desc { font-size: 0.71rem; color: #94a3b8; line-height: 1.35; }
 
-      .kol-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 11px; border-radius: 4px; background: rgba(19, 25, 39, 0.62); border: 1px solid rgba(148, 163, 184, 0.14); font-size: 0.8rem; }
+      .kol-auto-sub { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid rgba(52, 211, 153, 0.45); }
+      .kol-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 11px; border-radius: 4px; background: rgba(19, 25, 39, 0.68); border: 1px solid rgba(148, 163, 184, 0.16); font-size: 0.79rem; }
       .kol-input, .kol-select { padding: 6px 10px; border-radius: 3px; border: 1px solid rgba(230, 184, 92, 0.34); background: #070a12; color: #fef3c7; font-size: 0.78rem; }
       .kol-input { width: 155px; font-family: 'Space Grotesk', monospace; }
       .kol-select { max-width: 170px; cursor: pointer; }
@@ -829,20 +889,20 @@
       .kol-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
       .kol-switch-track { position: absolute; inset: 0; border-radius: 2px; background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.35); cursor: pointer; }
       .kol-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 1px; background: #94a3b8; transition: transform 0.15s ease; }
-      .kol-switch input:checked + .kol-switch-track { background: rgba(230, 184, 92, 0.25); border-color: var(--kol-gold-hi); }
+      .kol-switch input:checked + .kol-switch-track { background: rgba(230, 184, 92, 0.28); border-color: var(--kol-gold-hi); }
       .kol-switch input:checked + .kol-switch-track::after { transform: translateX(18px); background: var(--kol-gold-hi); }
       .kol-range { -webkit-appearance: none; appearance: none; width: 140px; height: 5px; background: #1e293b; border: 1px solid rgba(230, 184, 92, 0.3); border-radius: 2px; }
       .kol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 15px; background: #fde68a; border-radius: 2px; cursor: pointer; }
 
       .kol-dlc-list { display: flex; flex-direction: column; gap: 8px; }
-      .kol-dlc-row { padding: 10px 12px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.18); background: rgba(19, 25, 39, 0.68); display: flex; gap: 11px; align-items: flex-start; }
-      .kol-dlc-row.is-unlocked { border-color: rgba(52, 211, 153, 0.48); background: rgba(16, 185, 129, 0.08); }
+      .kol-dlc-row { padding: 10px 12px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.18); background: rgba(19, 25, 39, 0.72); display: flex; gap: 11px; align-items: flex-start; }
+      .kol-dlc-row.is-unlocked { border-color: rgba(52, 211, 153, 0.50); background: rgba(16, 185, 129, 0.09); }
 
       .kol-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
       .kol-canvas-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; cursor: crosshair; }
       .kol-play-vignette { position: absolute; inset: 0; z-index: 15; pointer-events: none; box-shadow: inset 0 42px 54px -26px rgba(4, 7, 13, 0.65), inset 0 -64px 72px -28px rgba(4, 7, 13, 0.78); }
 
-      /* --- NOWY HUD V10.1: 3 LEKKIE WYSPY U GÓRY --- */
+      /* --- KUTE 3 WYSPY HUD U GÓRY (Z PRZYROSTAMI /min) --- */
       .kol-hud-islands {
         position: absolute; top: 10px; left: 12px; right: 12px; z-index: 25;
         display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
@@ -851,40 +911,45 @@
       .kol-island {
         pointer-events: auto;
         background: var(--kol-panel);
-        border: 1px solid var(--kol-border);
-        border-radius: 5px;
+        border: 1.5px solid var(--kol-border);
+        border-radius: 6px;
         backdrop-filter: blur(10px);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(254, 240, 138, 0.12);
       }
       .kol-res-strip { display: inline-flex; align-items: center; overflow: hidden; border-radius: 5px; }
       .kol-res-cell {
-        position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 6px 9px;
-        font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums;
-        color: #f8fafc; border-right: 1px solid rgba(148, 163, 184, 0.12);
+        position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px;
+        font-size: 0.77rem; font-weight: 700; font-variant-numeric: tabular-nums;
+        color: #f8fafc; border-right: 1px solid rgba(148, 163, 184, 0.14);
       }
       .kol-res-cell:last-child { border-right: 0; }
       .kol-res-cell.is-low { background: rgba(185, 28, 28, 0.36); color: #fecaca; }
+      .kol-res-cell.is-prosper { background: rgba(16, 185, 129, 0.18); color: #a7f3d0; }
+      .kol-res-stack { display: flex; flex-direction: column; line-height: 1.05; }
+      .kol-res-rate { font-size: 0.59rem; font-weight: 600; color: #86efac; }
+      .kol-res-rate.is-neg { color: #fca5a5; }
+      .kol-res-rate.is-zero { color: #94a3b8; }
 
       .kol-wave-island { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 10px; }
       .kol-wave-main { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
       .kol-wave-crest {
         display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 3px;
-        background: rgba(230, 184, 92, 0.14); border: 1px solid rgba(230, 184, 92, 0.4);
+        background: rgba(230, 184, 92, 0.16); border: 1px solid rgba(230, 184, 92, 0.45);
         color: var(--kol-gold-hi); font-family: 'Space Grotesk', sans-serif; font-size: 0.76rem; font-weight: 700;
         font-variant-numeric: tabular-nums;
       }
-      .kol-wave-crest.is-active { background: rgba(220, 38, 38, 0.85); border-color: #fca5a5; color: #fff; }
-      .kol-wave-crest.is-breather { background: rgba(16, 185, 129, 0.78); border-color: #a7f3d0; color: #ecfdf5; }
+      .kol-wave-crest.is-active { background: rgba(220, 38, 38, 0.88); border-color: #fca5a5; color: #fff; }
+      .kol-wave-crest.is-breather { background: rgba(16, 185, 129, 0.82); border-color: #a7f3d0; color: #ecfdf5; }
       .kol-wave-crest.is-victory { background: #eab308; border-color: #fef08a; color: #090d16; }
 
-      .kol-speed-seg { display: inline-flex; border-radius: 3px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.25); }
-      .kol-speed-btn { border: 0; background: rgba(15, 23, 42, 0.82); color: #cbd5e1; padding: 3px 7px; font-size: 0.69rem; font-weight: 700; cursor: pointer; }
+      .kol-speed-seg { display: inline-flex; border-radius: 3px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.28); }
+      .kol-speed-btn { border: 0; background: rgba(15, 23, 42, 0.86); color: #cbd5e1; padding: 3px 7px; font-size: 0.69rem; font-weight: 700; cursor: pointer; }
       .kol-speed-btn.is-active { background: var(--kol-gold); color: #090d16; }
 
       .kol-threat-row { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
       .kol-threat-chip {
         font-size: 0.63rem; font-weight: 700; padding: 1px 6px; border-radius: 2px;
-        background: rgba(15, 23, 42, 0.78); border: 1px solid currentColor; letter-spacing: 0.03em;
+        background: rgba(15, 23, 42, 0.84); border: 1px solid currentColor; letter-spacing: 0.03em; cursor: help;
       }
 
       .kol-sys-island { display: inline-flex; align-items: center; gap: 4px; padding: 4px; }
@@ -892,11 +957,11 @@
 
       .kol-pause-overlay {
         position: absolute; inset: 0; z-index: 32;
-        background: rgba(5, 8, 15, 0.55); backdrop-filter: blur(3px);
+        background: rgba(5, 8, 15, 0.56); backdrop-filter: blur(3px);
         display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
       }
       .kol-pause-badge {
-        padding: 10px 24px; border-radius: 4px;
+        padding: 10px 24px; border-radius: 5px;
         background: rgba(10, 14, 23, 0.96); border: 1.5px solid var(--kol-gold-hi);
         font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; font-weight: 700;
         letter-spacing: 0.14em; text-transform: uppercase; color: var(--kol-gold-hi);
@@ -913,9 +978,11 @@
       .kol-epilogue-msg { font-size: 0.85rem; font-weight: 700; color: #f8fafc; }
 
       .kol-quest-box {
-        position: absolute; top: 76px; left: 12px; z-index: 22; width: 242px;
-        padding: 8px 11px; border-radius: 4px;
-        background: rgba(9, 13, 22, 0.84); border-left: 2px solid var(--kol-gold); backdrop-filter: blur(5px);
+        position: absolute; top: 82px; left: 12px; z-index: 22; width: 246px;
+        padding: 9px 11px; border-radius: 5px;
+        background: linear-gradient(180deg, rgba(12, 17, 28, 0.90) 0%, rgba(8, 11, 18, 0.92) 100%);
+        border: 1px solid rgba(230, 184, 92, 0.28); border-left: 2.5px solid var(--kol-gold);
+        backdrop-filter: blur(6px);
       }
       .kol-quest-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kol-gold-hi); margin-bottom: 5px; }
       .kol-x-btn { background: transparent; border: 0; color: #94a3b8; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 3px; }
@@ -924,139 +991,156 @@
       .kol-quest-list li.is-done { color: #6ee7b7; text-decoration: line-through; opacity: 0.65; }
 
       .kol-cmd-banner {
-        position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 28;
+        position: absolute; top: 82px; left: 50%; transform: translateX(-50%); z-index: 28;
         padding: 6px 14px; border-radius: 4px; background: rgba(217, 119, 6, 0.96);
         border: 1px solid #fef08a; color: #090d16; font-size: 0.77rem; font-weight: 800;
         pointer-events: none; display: none; white-space: nowrap;
       }
 
-      /* --- 3-ZAKŁADKOWY INSPEKTOR --- */
+      /* --- 3-ZAKŁADKOWY KUTY INSPEKTOR HD (PEŁNE STATYSTYKI + WETERAN) --- */
       .kol-inspector {
-        position: absolute; top: 76px; right: 12px; z-index: 27;
-        width: 318px; max-width: calc(100% - 24px); max-height: calc(100% - 245px);
-        overflow-y: auto; padding: 11px 12px; border-radius: 5px;
-        background: rgba(10, 14, 23, 0.96); border: 1px solid rgba(230, 184, 92, 0.45);
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.76); backdrop-filter: blur(10px);
+        position: absolute; top: 82px; right: 12px; z-index: 27;
+        width: 336px; max-width: calc(100% - 24px); max-height: calc(100% - 248px);
+        overflow-y: auto; padding: 12px 13px; border-radius: 6px;
+        background: var(--kol-panel); border: 1.5px solid rgba(230, 184, 92, 0.48);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(254, 240, 138, 0.14);
+        backdrop-filter: blur(12px);
         display: none; flex-direction: column; gap: 8px;
       }
-      .kol-inspector.is-enemy { border-color: rgba(248, 113, 113, 0.65); }
-      .kol-insp-head { display: flex; align-items: center; gap: 9px; padding-bottom: 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.16); }
-      .kol-insp-portrait { width: 48px; height: 48px; flex-shrink: 0; border-radius: 4px; background: radial-gradient(circle, #1e293b 0%, #090c14 100%); border: 1px solid rgba(230, 184, 92, 0.34); display: flex; align-items: center; justify-content: center; }
-      .kol-insp-portrait img { width: 44px; height: 44px; display: block; }
+      .kol-inspector.is-enemy { border-color: rgba(248, 113, 113, 0.68); }
+      .kol-insp-head { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(230, 184, 92, 0.18); }
+      .kol-insp-portrait {
+        width: 56px; height: 56px; flex-shrink: 0; border-radius: 5px;
+        background: radial-gradient(circle, #243248 0%, #090c14 100%);
+        border: 1.5px solid rgba(230, 184, 92, 0.42);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .kol-insp-portrait img { width: 50px; height: 50px; display: block; }
       .kol-insp-title-box { flex: 1; min-width: 0; }
-      .kol-insp-badge { display: inline-block; font-size: 0.62rem; font-weight: 800; text-transform: uppercase; padding: 1px 6px; border-radius: 2px; background: rgba(230, 184, 92, 0.16); color: var(--kol-gold-hi); }
-      .kol-inspector.is-enemy .kol-insp-badge { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+      .kol-insp-badge { display: inline-block; font-size: 0.61rem; font-weight: 800; text-transform: uppercase; padding: 1px 6px; border-radius: 2px; background: rgba(230, 184, 92, 0.18); color: var(--kol-gold-hi); }
+      .kol-inspector.is-enemy .kol-insp-badge { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
       .kol-tier-badge { display: inline-block; margin-left: 4px; font-size: 0.60rem; font-weight: 800; padding: 1px 5px; border-radius: 2px; background: rgba(232, 121, 249, 0.22); color: #f5d0fe; }
-      .kol-insp-name { margin: 2px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.92rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .kol-insp-sub { font-size: 0.70rem; color: #7dd3fc; font-weight: 600; }
+      .kol-vet-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: 0.60rem; font-weight: 800; padding: 1px 5px; border-radius: 2px; background: rgba(234, 179, 8, 0.24); color: #fde047; border: 1px solid rgba(253, 224, 71, 0.45); }
+      .kol-insp-name { margin: 2px 0 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .kol-insp-sub { font-size: 0.71rem; color: #7dd3fc; font-weight: 600; }
 
-      .kol-insp-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 2px; border-radius: 4px; background: rgba(6, 9, 15, 0.85); border: 1px solid rgba(148, 163, 184, 0.18); }
+      .kol-insp-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 2px; border-radius: 4px; background: rgba(6, 9, 15, 0.88); border: 1px solid rgba(148, 163, 184, 0.20); }
       .kol-insp-tab { border: 0; background: transparent; color: #94a3b8; font-size: 0.70rem; font-weight: 700; padding: 5px 4px; border-radius: 3px; cursor: pointer; }
-      .kol-insp-tab.is-active { background: rgba(230, 184, 92, 0.22); color: var(--kol-gold-hi); }
+      .kol-insp-tab.is-active { background: rgba(230, 184, 92, 0.24); color: var(--kol-gold-hi); }
 
-      .kol-stat-bars { display: flex; flex-direction: column; gap: 5px; }
-      .kol-sbar-top { display: flex; justify-content: space-between; font-size: 0.69rem; color: #cbd5e1; font-variant-numeric: tabular-nums; }
-      .kol-sbar-track { height: 5px; border-radius: 2px; overflow: hidden; background: rgba(30, 41, 59, 0.9); }
+      .kol-stat-bars { display: flex; flex-direction: column; gap: 4.5px; }
+      .kol-sbar-top { display: flex; justify-content: space-between; font-size: 0.68rem; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+      .kol-sbar-track { height: 5px; border-radius: 2px; overflow: hidden; background: rgba(30, 41, 59, 0.92); }
       .kol-sbar-fill { height: 100%; transition: width 0.2s ease; }
 
-      .kol-task-list { list-style: none; margin: 0; padding: 6px 8px; border-radius: 4px; background: rgba(7, 10, 18, 0.78); border: 1px solid rgba(148, 163, 184, 0.16); display: flex; flex-direction: column; gap: 4px; }
+      .kol-task-list { list-style: none; margin: 0; padding: 6px 8px; border-radius: 4px; background: rgba(7, 10, 18, 0.80); border: 1px solid rgba(148, 163, 184, 0.16); display: flex; flex-direction: column; gap: 4px; }
       .kol-task-item { display: flex; align-items: center; gap: 6px; font-size: 0.70rem; color: #cbd5e1; }
       .kol-task-dot { width: 5px; height: 5px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
       .kol-task-item.is-active { color: #fef08a; font-weight: 700; }
       .kol-task-item.is-active .kol-task-dot { background: #38bdf8; }
 
       .kol-skin-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-      .kol-skin-btn { position: relative; padding: 3px 2px; border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.22); background: #0b101b; color: #cbd5e1; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+      .kol-skin-btn { position: relative; padding: 3px 2px; border-radius: 3px; border: 1px solid rgba(148, 163, 184, 0.24); background: #0b101b; color: #cbd5e1; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
       .kol-skin-btn.is-active { border-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.22); }
       .kol-skin-btn.is-locked { opacity: 0.45; cursor: not-allowed; }
       .kol-skin-btn img { width: 38px; height: 38px; display: block; }
-      .kol-skin-lbl { font-size: 0.57rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .kol-skin-lock { position: absolute; inset: 0; background: rgba(6, 9, 16, 0.72); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fbbf24; font-size: 0.56rem; font-weight: 800; }
+      .kol-skin-lbl { font-size: 0.56rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .kol-skin-lock { position: absolute; inset: 0; background: rgba(6, 9, 16, 0.74); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fbbf24; font-size: 0.54rem; font-weight: 800; text-align: center; }
 
-      .kol-perk-box { font-size: 0.69rem; color: #a7f3d0; padding: 5px 8px; border-radius: 3px; background: rgba(16, 185, 129, 0.12); border-left: 2px solid #34d399; }
-      .kol-insp-desc { font-size: 0.72rem; line-height: 1.4; color: #d6d0c4; padding: 7px 9px; border-radius: 3px; background: rgba(15, 23, 42, 0.72); }
-      .kol-insp-tip { font-size: 0.70rem; line-height: 1.38; color: #fde68a; padding: 6px 8px; border-radius: 3px; background: rgba(217, 119, 6, 0.12); border-left: 2px solid var(--kol-gold); }
+      .kol-perk-box { font-size: 0.70rem; color: #a7f3d0; padding: 6px 8px; border-radius: 3px; background: rgba(16, 185, 129, 0.12); border-left: 2.5px solid #34d399; }
+      .kol-insp-desc { font-size: 0.72rem; line-height: 1.4; color: #d6d0c4; padding: 7px 9px; border-radius: 3px; background: rgba(15, 23, 42, 0.76); }
+      .kol-insp-tip { font-size: 0.70rem; line-height: 1.38; color: #fde68a; padding: 6px 8px; border-radius: 3px; background: rgba(217, 119, 6, 0.13); border-left: 2.5px solid var(--kol-gold); }
       .kol-insp-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-      .kol-insp-actions { display: flex; flex-direction: column; gap: 5px; padding-top: 4px; border-top: 1px solid rgba(230, 184, 92, 0.16); }
+      .kol-insp-actions { display: flex; flex-direction: column; gap: 5px; padding-top: 5px; border-top: 1px solid rgba(230, 184, 92, 0.18); }
 
       /* --- PŁYWAJĄCA MINIMAPA 2D --- */
       .kol-minimap-box {
         position: absolute; right: 12px; bottom: 12px; z-index: 26;
-        width: 212px; padding: 4px; border-radius: 5px;
-        background: var(--kol-panel); border: 1px solid var(--kol-border);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68); backdrop-filter: blur(8px);
+        width: 216px; padding: 5px; border-radius: 6px;
+        background: var(--kol-panel); border: 1.5px solid var(--kol-border);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+        backdrop-filter: blur(8px);
         display: flex; flex-direction: column; gap: 3px;
       }
       .kol-minimap-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.61rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kol-gold-hi); padding: 0 3px; }
-      .kol-minimap-canvas { width: 100%; height: 64px; border-radius: 3px; display: block; cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.22); }
+      .kol-minimap-canvas { width: 100%; height: 64px; border-radius: 3px; display: block; cursor: pointer; border: 1px solid rgba(148, 163, 184, 0.24); }
 
       /* --- KONTEKSTOWY DOLNY PASEK (POKÓJ ↔ BITWA) --- */
       .kol-dock {
         position: absolute; left: 12px; bottom: 12px;
-        width: calc(100% - 246px); max-width: 820px; z-index: 26;
-        padding: 7px 10px; border-radius: 5px;
-        background: var(--kol-panel); border: 1px solid var(--kol-border);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72); backdrop-filter: blur(10px);
+        width: calc(100% - 250px); max-width: 840px; z-index: 26;
+        padding: 8px 10px; border-radius: 6px;
+        background: var(--kol-panel); border: 1.5px solid var(--kol-border);
+        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+        backdrop-filter: blur(10px);
         display: flex; flex-direction: column; gap: 6px;
       }
       .kol-dock-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .kol-tool-bar, .kol-cat-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .kol-queue-pill {
+        font-size: 0.66rem; font-weight: 700; padding: 2px 7px; border-radius: 3px;
+        background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.45); color: #fde68a;
+      }
       .kol-tool-btn {
         display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 3px;
-        border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(19, 25, 39, 0.85); color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(19, 25, 39, 0.88); color: #cbd5e1;
         font-size: 0.75rem; font-weight: 700; cursor: pointer;
       }
-      .kol-tool-btn kbd { font-size: 0.63rem; padding: 1px 4px; border-radius: 2px; background: rgba(0,0,0,0.45); color: #94a3b8; }
-      .kol-tool-btn.is-active { background: rgba(230, 184, 92, 0.24); border-color: var(--kol-gold-hi); color: #fffbeb; }
+      .kol-tool-btn kbd { font-size: 0.63rem; padding: 1px 4px; border-radius: 2px; background: rgba(0,0,0,0.48); color: #94a3b8; }
+      .kol-tool-btn.is-active { background: rgba(230, 184, 92, 0.26); border-color: var(--kol-gold-hi); color: #fffbeb; }
       .kol-tool-btn.is-active kbd { color: var(--kol-gold-hi); }
       .kol-cat-chip { padding: 4px 8px; border-radius: 3px; border: 1px solid transparent; background: transparent; color: #94a3b8; font-size: 0.70rem; font-weight: 700; text-transform: uppercase; cursor: pointer; }
-      .kol-cat-chip.is-active { color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.14); border-color: rgba(230, 184, 92, 0.35); }
+      .kol-cat-chip.is-active { color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.16); border-color: rgba(230, 184, 92, 0.38); }
 
       .kol-powers-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
       .kol-power-btn {
         position: relative; overflow: hidden; padding: 6px 9px; border-radius: 4px;
-        border: 1px solid rgba(251, 191, 36, 0.42); background: rgba(18, 24, 38, 0.92); color: #fef3c7;
-        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        background: linear-gradient(180deg, rgba(28, 34, 52, 0.94) 0%, rgba(16, 21, 34, 0.96) 100%);
+        color: #fef3c7; display: flex; align-items: center; justify-content: space-between; gap: 6px;
         font-size: 0.74rem; font-weight: 700; cursor: pointer;
       }
-      .kol-power-btn:hover:not(:disabled) { border-color: var(--kol-gold-hi); background: rgba(217, 119, 6, 0.24); }
+      .kol-power-btn:hover:not(:disabled) { border-color: var(--kol-gold-hi); background: rgba(217, 119, 6, 0.26); }
       .kol-power-btn:disabled { opacity: 0.65; cursor: not-allowed; }
       .kol-power-cd {
         position: absolute; left: 0; top: 0; bottom: 0;
-        background: rgba(239, 68, 68, 0.28); pointer-events: none; transition: width 0.2s linear;
+        background: rgba(239, 68, 68, 0.30); pointer-events: none; transition: width 0.2s linear;
       }
 
       .kol-cards-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
       .kol-slot {
-        position: relative; flex: 0 0 auto; min-width: 136px; padding: 5px 8px; border-radius: 4px;
-        border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(18, 23, 36, 0.90); color: #f8fafc;
-        display: flex; align-items: center; gap: 7px; text-align: left; cursor: pointer;
+        position: relative; flex: 0 0 auto; min-width: 140px; padding: 5px 8px; border-radius: 4px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: linear-gradient(180deg, rgba(25, 32, 48, 0.94) 0%, rgba(15, 20, 32, 0.95) 100%);
+        color: #f8fafc; display: flex; align-items: center; gap: 7px; text-align: left; cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
       }
       .kol-slot:hover:not(:disabled) { border-color: var(--kol-gold); }
-      .kol-slot.is-selected { border-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.20); }
+      .kol-slot.is-selected { border-color: var(--kol-gold-hi); background: rgba(230, 184, 92, 0.22); }
       .kol-slot.is-locked { opacity: 0.45; cursor: not-allowed; }
-      .kol-slot.is-poor:not(.is-locked) { border-color: rgba(248, 113, 113, 0.34); }
-      .kol-slot-thumb { position: relative; width: 34px; height: 34px; border-radius: 3px; background: #090c14; border: 1px solid rgba(230, 184, 92, 0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .kol-slot.is-poor:not(.is-locked) { border-color: rgba(248, 113, 113, 0.38); }
+      .kol-slot-thumb { position: relative; width: 34px; height: 34px; border-radius: 3px; background: #090c14; border: 1px solid rgba(230, 184, 92, 0.26); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
       .kol-slot-thumb img { width: 30px; height: 30px; display: block; }
-      .kol-slot-lock { position: absolute; inset: 0; background: rgba(6, 9, 16, 0.7); display: flex; align-items: center; justify-content: center; color: #fbbf24; }
+      .kol-slot-lock { position: absolute; inset: 0; background: rgba(6, 9, 16, 0.72); display: flex; align-items: center; justify-content: center; color: #fbbf24; }
       .kol-slot-name { font-size: 0.74rem; font-weight: 700; white-space: nowrap; }
       .kol-slot-cost { display: inline-flex; align-items: center; gap: 5px; font-size: 0.67rem; color: #cbd5e1; }
       .kol-slot-cost span { display: inline-flex; align-items: center; gap: 2px; }
 
       .kol-hover-tip {
-        position: absolute; left: 12px; bottom: 138px; z-index: 30;
-        max-width: 440px; padding: 6px 10px; border-radius: 4px;
+        position: absolute; left: 12px; bottom: 130px; z-index: 30;
+        max-width: 460px; padding: 6px 11px; border-radius: 4px;
         background: rgba(8, 11, 18, 0.96); border: 1px solid var(--kol-gold-hi);
         color: #fef3c7; font-size: 0.72rem; line-height: 1.35;
-        pointer-events: none; display: none; box-shadow: 0 10px 26px rgba(0,0,0,0.65);
+        pointer-events: none; display: none; box-shadow: 0 10px 26px rgba(0,0,0,0.70);
       }
 
       .kol-modal-bg { position: absolute; inset: 0; z-index: 50; background: rgba(4, 6, 12, 0.80); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 18px; }
-      .kol-modal-card { width: 100%; max-width: 480px; background: linear-gradient(180deg, #101522 0%, #090c14 100%); border: 1px solid rgba(230, 184, 92, 0.42); border-radius: 5px; overflow: hidden; display: flex; flex-direction: column; }
+      .kol-modal-card { width: 100%; max-width: 500px; max-height: 92%; background: linear-gradient(180deg, #121826 0%, #090c14 100%); border: 1.5px solid rgba(230, 184, 92, 0.44); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
 
       @media (max-width: 900px) {
         .kol-title-stage { flex-direction: column; padding: 16px; overflow-y: auto; }
         .kol-title-left { width: 100%; }
+        .kol-chronicle-card { width: 100%; align-self: stretch; }
         .kol-drawer { max-width: 100%; }
         .kol-minimap-box { display: none !important; }
         .kol-mob-cam-btn { display: inline-flex; }
@@ -1235,8 +1319,8 @@
 
       const pxNear = -curPx * 22;
       const ridgeY = Math.round(h * 0.76 - curPy * 8);
-      const castleLeft = Math.round(w * 0.45 + pxNear);
-      const s = Math.max(24, Math.min(36, Math.round(w * 0.036)));
+      const castleLeft = Math.round(w * 0.44 + pxNear);
+      const s = Math.max(24, Math.min(36, Math.round(w * 0.035)));
 
       const cliffGrad = g.createLinearGradient(0, ridgeY, 0, h);
       cliffGrad.addColorStop(0, '#1e293b');
@@ -1252,12 +1336,12 @@
       g.fillRect(castleLeft - 14, ridgeY, w - castleLeft + 54, 6);
 
       gfx.drawStructure(g, 'tower_arcane',   castleLeft + s * 0.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time, quality: q });
-      gfx.drawStructure(g, 'wall_stone',     castleLeft + s * 2.0, ridgeY - s * 2, s, s * 2, { level: 6, time, quality: q });
-      gfx.drawStructure(g, 'tower_ballista', castleLeft + s * 3.0, ridgeY - s * 3, s * 2, s * 3, { level: 6, time, quality: q });
-      gfx.drawStructure(g, 'trap_pitfall',   castleLeft + s * 5.0, ridgeY - s * 2, s, s, { level: 3, time, quality: q });
-      gfx.drawStructure(g, 'barracks',       castleLeft + s * 6.0, ridgeY - s * 3, s * 3, s * 3, { level: 6, time, quality: q });
-      gfx.drawStructure(g, 'sawmill',        castleLeft + s * 9.1, ridgeY - s * 2, s * 3, s * 2, { level: 5, time, quality: q });
-      gfx.drawStructure(g, 'gate_wood',      castleLeft + s * 12.1, ridgeY - s * 2, s, s * 2, { level: 6, time, isOpen: false, quality: q });
+      gfx.drawStructure(g, 'decor_card_arch',castleLeft + s * 2.1, ridgeY - s * 2, s * 2, s * 2, { level: 1, time, quality: q });
+      gfx.drawStructure(g, 'wall_stone',     castleLeft + s * 4.2, ridgeY - s * 2, s, s * 2, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'tower_ballista', castleLeft + s * 5.2, ridgeY - s * 3, s * 2, s * 3, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'barracks',       castleLeft + s * 7.3, ridgeY - s * 3, s * 3, s * 3, { level: 6, time, quality: q });
+      gfx.drawStructure(g, 'sawmill',        castleLeft + s * 10.4, ridgeY - s * 2, s * 3, s * 2, { level: 5, time, quality: q });
+      gfx.drawStructure(g, 'gate_wood',      castleLeft + s * 13.5, ridgeY - s * 2, s, s * 2, { level: 6, time, isOpen: false, quality: q });
 
       if (q !== 'low') emberSys.render(g);
     }
@@ -1277,7 +1361,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v10.1 — NOWE GUI + ZASIĘGI + RALLY)
+  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v10.2 — KRONIKA + AUTOPILOT + GUI)
   // =========================================================================
   function createController(ctx, initialSavedData) {
     const gfx = window.KoloniaGrafika;
@@ -1308,13 +1392,15 @@
     let modalOpen = false;
     let inspectorTab = 'actions'; // 'actions' | 'skins' | 'info'
 
-    // Tryb zbiórki całej armii (Rally Point — klawisz G / Shift+G) + przełącznik mobilny kamery
     let rallyMode = false;
     let rallyPoint = null;
     let mobCamAtFront = false;
+    let lastThreatsKey = '';
 
     let menuBackdrop = null;
     let menuStageEl = null;
+    let powerFlashEl = null;
+    let powerFlashTimer = null;
     let canvasApi = null;
     let camera = null;
     let particles = null;
@@ -1362,6 +1448,18 @@
     const music = createMusicEngine(() => (ctx.sound ? ctx.sound.isEnabled() : true));
     music.setVolume(settings.masterVolume);
     music.setEnabled(settings.musicEnabled);
+
+    function triggerPowerFlash(colorCss) {
+      if (!powerFlashEl) return;
+      powerFlashEl.style.setProperty('--kol-flash-col', colorCss || 'rgba(253, 224, 71, 0.45)');
+      powerFlashEl.classList.remove('is-on');
+      void powerFlashEl.offsetWidth;
+      powerFlashEl.classList.add('is-on');
+      if (powerFlashTimer) window.clearTimeout(powerFlashTimer);
+      powerFlashTimer = window.setTimeout(() => {
+        if (powerFlashEl) powerFlashEl.classList.remove('is-on');
+      }, 140);
+    }
 
     function getQualitySpec(q) {
       const list = (gfx && Array.isArray(gfx.QUALITY_LEVELS)) ? gfx.QUALITY_LEVELS : [
@@ -1471,6 +1569,8 @@
       if (!text) { hoverTipEl.style.display = 'none'; return; }
       hoverTipEl.textContent = text;
       hoverTipEl.style.display = 'block';
+      const dockH = dockEl && dockEl.style.display !== 'none' ? dockEl.offsetHeight : 0;
+      hoverTipEl.style.bottom = `${Math.max(18, dockH + 22)}px`;
     }
 
     function getSingleStructureRepairCost(st) {
@@ -1578,7 +1678,7 @@
     });
 
     // =======================================================================
-    // 6. EKRAN STARTOWY I SZUFLADY OPCJI
+    // 6. EKRAN STARTOWY (Z KARTĄ KRONIKI), SZUFLADY OPCJI I AUTOPILOT
     // =======================================================================
     function teardownMenu() {
       if (menuBackdrop) { menuBackdrop.destroy(); menuBackdrop = null; }
@@ -1594,8 +1694,9 @@
       minimapBoxEl = null; minimapCanvasEl = null;
       guideEl = null; inspectorEl = null; cmdBannerEl = null;
       pauseOverlayEl = null; epilogueBarEl = null; modalEl = null;
+      powerFlashEl = null;
       modalOpen = false; rallyMode = false; rallyPoint = null;
-      inspRenderKey = ''; lastTasksFingerprint = '';
+      inspRenderKey = ''; lastTasksFingerprint = ''; lastThreatsKey = '';
       keysDown.clear();
     }
 
@@ -1623,6 +1724,18 @@
           <div class="kol-qual-grid">${qualBtns}</div>
           <div class="kol-qual-desc" data-qual-desc>${esc(curSpec.desc)}</div>
         </div>
+        <div class="kol-sec-label">Autonomia Kolonii (Autopilot)</div>
+        <div class="kol-row">
+          <div><strong>Tryb Automatyczny</strong><div style="font-size:0.69rem;color:#94a3b8;">Kolonia sama zarządza rozwojem (z buforem skarbca).</div></div>
+          ${mkSwitch('autoPlay', settings.autoPlay)}
+        </div>
+        <div class="kol-auto-sub" data-auto-sub="1" style="display:${settings.autoPlay ? 'flex' : 'none'};">
+          <div class="kol-row"><span>Auto-ulepszanie budynków i domów</span>${mkSwitch('autoUpgradeStructs', settings.autoUpgradeStructs)}</div>
+          <div class="kol-row"><span>Auto-rekrutacja cywilów i kontry na falę</span>${mkSwitch('autoRecruit', settings.autoRecruit)}</div>
+          <div class="kol-row"><span>Auto-awansowanie Weteranów i wojska</span>${mkSwitch('autoUpgradeUnits', settings.autoUpgradeUnits)}</div>
+          <div class="kol-row"><span>Auto-naprawa murów po fali</span>${mkSwitch('autoRepair', settings.autoRepair)}</div>
+        </div>
+        <div class="kol-sec-label">Audio, Kamera i Interfejs</div>
         <div class="kol-row">
           <span>Głośność <strong data-set-vol-lbl style="color:var(--kol-gold-hi);">${volPct}%</strong></span>
           <input type="range" class="kol-range" data-set-input="masterVolume" min="0" max="100" step="5" value="${volPct}" />
@@ -1694,13 +1807,53 @@
           const key = chk.dataset.setChk;
           settings = sil.saveSettings({ [key]: chk.checked });
           if (key === 'musicEnabled') applyMasterAudio(undefined, chk.checked);
+          if (key === 'autoPlay') {
+            const sub = rootEl.querySelector('[data-auto-sub]');
+            if (sub) sub.style.display = chk.checked ? 'flex' : 'none';
+          }
+          if (session && typeof sil.syncSessionSettings === 'function') sil.syncSessionSettings(session, settings);
           playSfx('playToggle', chk.checked);
           if (screen === 'play') {
             updateGuideVisibility();
             if (minimapBoxEl) minimapBoxEl.style.display = settings.showMinimap ? 'flex' : 'none';
+            updateTopBarValues();
           }
         });
       });
+    }
+
+    function buildChronicleCardHtml() {
+      const ch = (dlc && typeof dlc.getMenuChronicleSummary === 'function')
+        ? dlc.getMenuChronicleSummary()
+        : {
+            rankName: 'Brąz I', rankIndex: 0, totalRanks: 28, rankColor: '#d98a4e',
+            totalPr: 0, progressPct: 0, neededPR: 0, nextRankName: null,
+            bestWave: 0, finalWave: sil.FINAL_WAVE, bestScore: 0, totalKills: 0,
+            victoriesCount: 0, unlockedDlcCount: 0, totalDlcCount: 5
+          };
+
+      return `
+        <aside class="kol-chronicle-card" aria-label="Kronika Królestwa">
+          <div class="kol-chron-head">
+            <span class="kol-chron-title">${gfx.renderIconSvg('trophy', 14)} Kronika Królestwa</span>
+            <span style="font-size:0.65rem;color:#94a3b8;font-weight:700;">DLC ${ch.unlockedDlcCount}/${ch.totalDlcCount}</span>
+          </div>
+          <div class="kol-chron-rank">
+            <div class="kol-chron-rank-top">
+              <span style="color:${esc(ch.rankColor)};">${esc(ch.rankName)} <small style="color:#94a3b8;">#${ch.rankIndex + 1}/${ch.totalRanks}</small></span>
+              <span style="color:#fde68a;font-variant-numeric:tabular-nums;">${ch.totalPr.toLocaleString('pl-PL')} PR</span>
+            </div>
+            <div class="kol-chron-bar"><div style="width:${ch.progressPct}%;"></div></div>
+            <span style="font-size:0.63rem;color:#94a3b8;">${ch.nextRankName ? `Do ${esc(ch.nextRankName)}: ${ch.neededPR} PR` : 'Maksymalna ranga konsoli'}</span>
+          </div>
+          <div class="kol-chron-grid">
+            <div class="kol-chron-stat"><span>Najlepsza fala</span><strong>${ch.bestWave}/${ch.finalWave}</strong></div>
+            <div class="kol-chron-stat"><span>Rekord pkt</span><strong>${ch.bestScore.toLocaleString('pl-PL')}</strong></div>
+            <div class="kol-chron-stat"><span>Pokonani</span><strong>${ch.totalKills.toLocaleString('pl-PL')}</strong></div>
+            <div class="kol-chron-stat"><span>Triufmy</span><strong>${ch.victoriesCount}</strong></div>
+          </div>
+        </aside>
+      `;
     }
 
     function buildDrawerHtml() {
@@ -1730,14 +1883,14 @@
       if (activeDrawer === 'settings') {
         return `
           <section class="kol-drawer">
-            <div class="kol-drawer-head"><h3 class="kol-drawer-title">Ustawienia</h3><button type="button" class="kol-x-btn" data-menu-act="close-drawer">×</button></div>
+            <div class="kol-drawer-head"><h3 class="kol-drawer-title">Ustawienia i Autonomia</h3><button type="button" class="kol-x-btn" data-menu-act="close-drawer">×</button></div>
             <div class="kol-drawer-body">
               ${buildSettingsRowsHtml()}
-              <div class="kol-sec-label">Skróty klawiszowe v10.1</div>
+              <div class="kol-sec-label">Skróty klawiszowe v10.2</div>
               <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.74rem;color:#cbd5e1;">
                 <span><strong>1–4:</strong> tryby (Buduj, Teren, Armia, Rozbierz) · <strong>R:</strong> obrót budowli</span>
-                <span><strong>Q / E / F:</strong> 3 Zdolności Króla podczas fali · <strong>G / Shift+G:</strong> zbiórka całej armii / powrót do Auto AI</span>
-                <span><strong>Spacja:</strong> pauza taktyczna · <strong>WASD / PPM / Minimapa:</strong> kamera · <strong>Esc:</strong> anuluj</span>
+                <span><strong>Q / E / F:</strong> 3 Zdolności Króla podczas fali · <strong>G / Shift+G:</strong> zbiórka armii / Auto AI</span>
+                <span><strong>H:</strong> Zamek · <strong>B:</strong> Front · <strong>Tab:</strong> zagrożenie · <strong>M / N:</strong> muzyka · <strong>- / =:</strong> 1×–3× · <strong>Esc:</strong> anuluj/pauza</span>
               </div>
             </div>
             <div class="kol-drawer-foot"><span style="font-size:0.72rem;color:#94a3b8;">Zapisuje się automatycznie.</span><button type="button" class="kol-btn" data-menu-act="close-drawer">Gotowe</button></div>
@@ -1763,10 +1916,12 @@
       const auto = sil.getAutosaveSummary();
       const continueBtn = auto ? `<button type="button" class="kol-vitem is-primary" data-menu-act="continue"><div><span class="kol-vitem-label">Kontynuuj</span><span class="kol-vitem-sub">Fala ${auto.wave}/${sil.FINAL_WAVE} · Seed: ${esc(auto.seed)}</span></div></button>` : '';
       const qSpec = getQualitySpec(settings.graphicsQuality);
+      const rightPanel = activeDrawer ? buildDrawerHtml() : buildChronicleCardHtml();
+
       menuStageEl.innerHTML = `
         <div class="kol-title-left">
           <div class="kol-brand-block">
-            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D v10.1</span>
+            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D v10.2</span>
             <div class="kol-brand-row">${renderTitleCrestSvg()}<div><span class="kol-logo-pre">Średniowieczna</span><h1 class="kol-logo-main">Kolonia Króla</h1></div></div>
             <div class="kol-ornament-line"></div>
           </div>
@@ -1774,12 +1929,12 @@
             ${continueBtn}
             <button type="button" class="kol-vitem ${!auto && !activeDrawer ? 'is-primary' : ''} ${activeDrawer === 'generator' ? 'is-active' : ''}" data-open-drawer="generator"><div><span class="kol-vitem-label">Nowa kampania</span><span class="kol-vitem-sub">Zapadnie, skoki, Zdolności Króla, Fala 30</span></div></button>
             <button type="button" class="kol-vitem" data-menu-act="import"><div><span class="kol-vitem-label">Wczytaj zapis</span><span class="kol-vitem-sub">Importuj plik .json</span></div></button>
-            <button type="button" class="kol-vitem ${activeDrawer === 'dlc' ? 'is-active' : ''}" data-open-drawer="dlc"><div><span class="kol-vitem-label">Dodatki i Ranga</span><span class="kol-vitem-sub">Postęp PR i odblokowania</span></div></button>
-            <button type="button" class="kol-vitem ${activeDrawer === 'settings' ? 'is-active' : ''}" data-open-drawer="settings"><div><span class="kol-vitem-label">Ustawienia</span><span class="kol-vitem-sub">Grafika (${esc(qSpec.label)}), audio, minimapa</span></div></button>
+            <button type="button" class="kol-vitem ${activeDrawer === 'dlc' ? 'is-active' : ''}" data-open-drawer="dlc"><div><span class="kol-vitem-label">Dodatki i Ranga</span><span class="kol-vitem-sub">Postęp PR i 5 pakietów DLC</span></div></button>
+            <button type="button" class="kol-vitem ${activeDrawer === 'settings' ? 'is-active' : ''}" data-open-drawer="settings"><div><span class="kol-vitem-label">Ustawienia i Autopilot</span><span class="kol-vitem-sub">Grafika (${esc(qSpec.label)}) · Auto: ${settings.autoPlay ? 'WŁ' : 'WYŁ'}</span></div></button>
           </nav>
-          <div class="kol-title-foot"><span>Silnik <strong>GameEngine v2.0</strong> · 20 budowli · 17 klas · 47 wrogów</span><span>Wersja 10.1 Tactical GUI · Q/E/F · Zbiórka G · 1×/2×/3×</span></div>
+          <div class="kol-title-foot"><span>Silnik <strong>GameEngine v2.0</strong> · 21 budowli · 19 klas · 47 wrogów</span><span>Wersja 10.2 Forged GUI · Kronika · Autopilot · 50 utworów</span></div>
         </div>
-        ${buildDrawerHtml()}
+        ${rightPanel}
       `;
       const seedInput = menuStageEl.querySelector('#kolGenSeed');
       if (seedInput) seedInput.addEventListener('input', (e) => { genConfig.seed = e.target.value; });
@@ -1850,7 +2005,6 @@
         c.restore();
       };
 
-      // 1. Podgląd zasięgu przy stawianiu wieży / koszar / pochodni
       if (isPrep && !isVic && pointer.inside && session.tool === 'build' && session.selectedBlockDef && !rallyMode && !session.commandingMoveUnitId) {
         const bDef = session.selectedBlockDef;
         const gx = Math.floor(pointer.worldX);
@@ -1868,7 +2022,6 @@
         }
       }
 
-      // 2. Podgląd zasięgu zaznaczonej budowli (wieże, koszary)
       if (session.selectedStructId) {
         const st = world.structures.get(session.selectedStructId);
         const bDef = st ? sil.BLOCK_MAP.get(st.defId) : null;
@@ -1887,7 +2040,6 @@
         }
       }
 
-      // 3. Podgląd zasięgu zaznaczonego strzelca lub aury Paladyna/Czempiona
       if (session.selectedUnitId) {
         const u = session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0);
         if (u) {
@@ -1906,7 +2058,6 @@
         }
       }
 
-      // 4. Flaga Zbiórki całej armii (Rally Point)
       if (rallyPoint && !isVic) {
         const rx = (rallyPoint.x + 0.5) * ts;
         const ry = (rallyPoint.y + 1) * ts;
@@ -1929,7 +2080,6 @@
         c.fill();
       }
 
-      // 5. Kursor wyboru punktu Zbiórki
       if (rallyMode && pointer.inside) {
         const gx = Math.floor(pointer.worldX);
         const gy = Math.floor(pointer.worldY);
@@ -1945,7 +2095,7 @@
     }
 
     // =======================================================================
-    // 8. 3-ZAKŁADKOWY INSPEKTOR, 3 WYSPY HUD I KONTEKSTOWY DOCK
+    // 8. 3-ZAKŁADKOWY INSPEKTOR HD, 3 WYSPY HUD I KONTEKSTOWY DOCK
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       return `<div class="kol-sbar"><div class="kol-sbar-top"><span>${esc(label)}</span><strong${liveKey ? ` data-insp-v="${liveKey}"` : ''}>${esc(valText)}</strong></div><div class="kol-sbar-track"><div class="kol-sbar-fill"${liveKey ? ` data-insp-f="${liveKey}"` : ''} style="width:${pct}%;background:${color};"></div></div></div>`;
@@ -2000,7 +2150,7 @@
         <div class="kol-insp-tabs">
           <button type="button" class="kol-insp-tab ${inspectorTab === 'actions' ? 'is-active' : ''}" data-insp-tab="actions">Akcje</button>
           <button type="button" class="kol-insp-tab ${inspectorTab === 'skins' ? 'is-active' : ''}" data-insp-tab="skins">${u ? 'Wygląd' : 'Ulepszenia'}</button>
-          <button type="button" class="kol-insp-tab ${inspectorTab === 'info' ? 'is-active' : ''}" data-insp-tab="info">Info / AI</button>
+          <button type="button" class="kol-insp-tab ${inspectorTab === 'info' ? 'is-active' : ''}" data-insp-tab="info">AI / Info</button>
         </div>
       ` : '';
 
@@ -2017,15 +2167,15 @@
               <div class="kol-insp-title-box">
                 <span class="kol-insp-badge">${esc(def.categoryLabel)}</span>${tier >= 2 ? `<span class="kol-tier-badge">T${tier} ${esc(tierName)}</span>` : ''}
                 <h4 class="kol-insp-name">${esc(def.name)}</h4>
-                <div class="kol-insp-sub" style="color:#fca5a5;">Nagroda: +${e.reward} Zł.</div>
+                <div class="kol-insp-sub" style="color:#fca5a5;">Nagroda: +${e.reward} Zł. · Zasięg ${e.range} · Ruch ${e.speed}</div>
               </div>
               <button type="button" class="kol-x-btn" data-insp-act="close">×</button>
             </div>
             <div class="kol-stat-bars">
               ${statBarHtml('HP', `${Math.ceil(e.hp)}/${e.maxHp}`, clampPct(e.hp, e.maxHp), '#ef4444', 'hp')}
               ${(e.domeMaxHp || 0) > 0 ? statBarHtml('Kopuła', `${Math.ceil(e.domeHp || 0)}/${e.domeMaxHp}`, clampPct(e.domeHp || 0, e.domeMaxHp), '#38bdf8', 'dome') : ''}
-              ${statBarHtml('Atak', `${e.dmg}`, clampPct(e.dmg, 110), '#f97316')}
-              ${statBarHtml('Pancerz', `${e.armor}`, clampPct(e.armor, 20), '#94a3b8')}
+              ${statBarHtml('Atak', `${e.dmg}${e.armorPierce ? ' [Przebicie]' : ''}`, clampPct(e.dmg, 110), '#f97316')}
+              ${statBarHtml('Pancerz', `${e.armor} · Strzały -${Math.round((e.arrowResist || 0) * 100)}%`, clampPct(e.armor, 20), '#94a3b8')}
             </div>
             <div class="kol-insp-desc">${esc(def.desc)}</div>
             <div class="kol-insp-tip"><strong>Kontra:</strong> ${esc(def.counterTip)}</div>
@@ -2048,18 +2198,28 @@
         const upgCost = sil.getUnitUpgradeCost(u);
         const curSkin = u.skinId || 'default';
         const isCmdMove = session.commandingMoveUnitId === u.id;
+        const isVet = (u.kills || 0) >= (sil.VETERAN_KILL_THRESHOLD || 10);
         const tasks = (u.tasks && u.tasks.length > 0) ? u.tasks : sil.buildUnitTaskQueue(session, u);
         const tasksFp = tasks.map((t) => `${t.status}:${t.label}`).join('|');
-        const key = `u_${u.id}_${u.role}_${u.level || 1}_${curSkin}_${u.orderMode}_${inspectorTab}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}`;
+        const key = `u_${u.id}_${u.role}_${u.level || 1}_${curSkin}_${u.orderMode}_${inspectorTab}_${isCmdMove ? 1 : 0}_${isWave ? 1 : 0}_${isVet ? 1 : 0}`;
 
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key; lastTasksFingerprint = tasksFp;
+          const tags = [];
+          if (def.armorPierce) tags.push('Przebicie');
+          if (def.splashRadius) tags.push('AOE');
+          if (def.antiAirMult > 1) tags.push('P-Lot');
+          if (def.domeBreakerMult > 1.5) tags.push('Kopuły');
+          const atkTag = tags.length > 0 ? ` [${tags.join('/')}]` : '';
+
           let tabBody = '';
           if (inspectorTab === 'skins') {
-            const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc').map((x) => `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''} ${!sil.isUnitUnlocked(session, x.id) ? 'disabled' : ''}>${esc(x.name)}</option>`).join('');
+            const roleOptions = sil.UNITS.filter((x) => x.group !== 'merc' && sil.isUnitUnlocked(session, x.id))
+              .map((x) => `<option value="${x.id}" ${x.id === u.role ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
             const skinCards = sil.getAvailableSkins().map((sk) => {
               const unl = sil.isSkinUnlocked(session, sk.id);
-              return `<button type="button" class="kol-skin-btn ${curSkin === sk.id ? 'is-active' : ''} ${!unl ? 'is-locked' : ''}" data-pick-skin="${esc(sk.id)}" ${!unl ? 'disabled' : ''}><img src="${gfx.getUnitPortrait(u.role, u.level || 1, sk.id)}" alt="" /><span class="kol-skin-lbl">${esc(sk.name.split(' ')[0])}</span>${!unl ? `<span class="kol-skin-lock">${gfx.renderIconSvg('lock', 11)}F${sk.unlockWave}</span>` : ''}</button>`;
+              const dlcLock = sk.dlcKey && !sil.isDlcUnlocked(session, sk.dlcKey);
+              return `<button type="button" class="kol-skin-btn ${curSkin === sk.id ? 'is-active' : ''} ${!unl ? 'is-locked' : ''}" data-pick-skin="${esc(sk.id)}" title="${esc(`${sk.name}: ${sk.desc}`)}" ${!unl ? 'disabled' : ''}><img src="${gfx.getUnitPortrait(u.role, u.level || 1, sk.id)}" alt="" /><span class="kol-skin-lbl">${esc(sk.name.split(' ')[0])}</span>${!unl ? `<span class="kol-skin-lock">${gfx.renderIconSvg('lock', 11)}${dlcLock ? 'DLC' : `F${sk.unlockWave}`}</span>` : ''}</button>`;
             }).join('');
             tabBody = `<div class="kol-skin-grid">${skinCards}</div>${u.contractSec <= 0 ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><span style="font-size:0.71rem;color:#94a3b8;">Profesja:</span><select class="kol-select" data-insp-role="1" ${isWave ? 'disabled' : ''}>${roleOptions}</select></div>` : ''}`;
           } else if (inspectorTab === 'info') {
@@ -2068,8 +2228,10 @@
             tabBody = `
               <div class="kol-stat-bars">
                 ${statBarHtml('HP', `${Math.ceil(u.hp)}/${u.maxHp}`, clampPct(u.hp, u.maxHp), '#22c55e', 'hp')}
-                ${statBarHtml('Atak', `${uStats.dmg}`, clampPct(uStats.dmg, 130), '#f97316')}
+                ${statBarHtml('Atak', `${uStats.dmg}${atkTag}`, clampPct(uStats.dmg, 130), '#f97316')}
                 ${statBarHtml('Pancerz', `${uStats.armor}`, clampPct(uStats.armor, 26), '#94a3b8')}
+                ${statBarHtml('Ruch / Zasięg', `${uStats.speed} · ${uStats.range}`, clampPct(uStats.range, 20), '#38bdf8')}
+                ${statBarHtml('Kryt / Wydajność', `${Math.round(uStats.critChance * 100)}% · ${Math.round(uStats.workMult * 100)}%`, clampPct(uStats.workMult * 100, 260), '#fde047')}
               </div>
               <div class="kol-insp-orders">
                 <button type="button" class="kol-btn kol-btn-xs ${isCmdMove ? 'kol-btn-gold' : ''}" data-insp-act="cmd-move">${gfx.renderIconSvg('flag', 12)} ${isCmdMove ? 'Kliknij...' : 'Idź tu'}</button>
@@ -2088,9 +2250,9 @@
             <div class="kol-insp-head">
               <div class="kol-insp-portrait"><img src="${gfx.getUnitPortrait(u.role, u.level || 1, curSkin)}" alt="" /></div>
               <div class="kol-insp-title-box">
-                <span class="kol-insp-badge">${esc(def.name)} · P${u.level || 1}</span>
+                <span class="kol-insp-badge">${esc(def.name)} · P${u.level || 1}</span>${isVet ? `<span class="kol-vet-badge">${gfx.renderIconSvg('star', 10)} Weteran</span>` : ''}
                 <h4 class="kol-insp-name">${esc(u.name)}</h4>
-                <div class="kol-insp-sub" data-insp-state="1">${esc(u.isJumping ? 'Skacze' : (u.falling ? 'Spada' : (u.stateLabel || 'Gotowy')))}</div>
+                <div class="kol-insp-sub" data-insp-state="1">${esc(u.isJumping ? 'Skacze' : (u.falling ? 'Spada' : (u.stateLabel || 'Gotowy')))} · Zabójstwa: <span data-insp-kills="1">${u.kills || 0}</span></div>
               </div>
               <button type="button" class="kol-x-btn" data-insp-act="close">×</button>
             </div>
@@ -2101,8 +2263,10 @@
           const hpV = inspectorEl.querySelector('[data-insp-v="hp"]'); const hpF = inspectorEl.querySelector('[data-insp-f="hp"]');
           const stEl = inspectorEl.querySelector('[data-insp-state]'); const upgBtn = inspectorEl.querySelector('[data-insp-upg-btn]');
           const tasksUl = inspectorEl.querySelector('[data-insp-tasks]');
+          const killsEl = inspectorEl.querySelector('[data-insp-kills]');
           if (hpV) hpV.textContent = `${Math.ceil(u.hp)}/${u.maxHp}`; if (hpF) hpF.style.width = `${clampPct(u.hp, u.maxHp)}%`;
-          if (stEl) stEl.textContent = u.isJumping ? 'Skacze' : (u.falling ? 'Spada' : (u.stateLabel || 'Gotowy'));
+          if (stEl) stEl.firstChild && (stEl.firstChild.textContent = `${u.isJumping ? 'Skacze' : (u.falling ? 'Spada' : (u.stateLabel || 'Gotowy'))} · Zabójstwa: `);
+          if (killsEl) killsEl.textContent = String(u.kills || 0);
           if (upgBtn && upgCost) upgBtn.disabled = !canAffordQuick(session.resources, upgCost);
           if (tasksUl && tasksFp !== lastTasksFingerprint) { lastTasksFingerprint = tasksFp; tasksUl.innerHTML = renderTasksListInner(tasks); }
         }
@@ -2116,7 +2280,9 @@
         const upgCost = sil.getStructureUpgradeCost(st);
         const repCost = getSingleStructureRepairCost(st);
         const nextPerk = sil.getStructureNextPerk(st);
-        const key = `s_${st.uid}_${isSite ? 'site' : 'done'}_${lvl}_${st.isOpen ? 1 : 0}_${repCost ? 1 : 0}_${inspectorTab}_${isWave ? 1 : 0}`;
+        const chainInfo = (!isSite && !isWave && typeof sil.getWallChainUpgradeInfo === 'function')
+          ? sil.getWallChainUpgradeInfo(session, st.uid) : null;
+        const key = `s_${st.uid}_${isSite ? 'site' : 'done'}_${lvl}_${st.isOpen ? 1 : 0}_${repCost ? 1 : 0}_${chainInfo ? `${chainInfo.affordable}/${chainInfo.totalInChain}` : '0'}_${inspectorTab}_${isWave ? 1 : 0}`;
 
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
@@ -2128,16 +2294,35 @@
           } else if (inspectorTab === 'info') {
             tabBody = `<div class="kol-insp-desc">${esc(bDef.desc)}</div>${bDef.tip ? `<div class="kol-insp-tip">${esc(bDef.tip)}</div>` : ''}`;
           } else {
+            const extraBars = [];
+            if (bDef.isTower) {
+              const effDmg = Math.round(bDef.damage * (1 + (lvl - 1) * (bDef.isBallista ? 0.30 : 0.28)));
+              const effR = (bDef.range + (lvl - 1) * (bDef.isBallista ? 1.8 : 1.5)).toFixed(1);
+              extraBars.push(statBarHtml('Obrażenia / Zasięg', `${effDmg} · ${effR}p`, clampPct(effDmg, 180), '#f97316'));
+            } else if (bDef.woodPerMin) {
+              extraBars.push(statBarHtml('Produkcja drewna', `+${Math.round(bDef.woodPerMin * (1 + (lvl - 1) * 0.56))}/min`, clampPct(lvl, 7), '#d97706'));
+            } else if (bDef.foodPerMin) {
+              extraBars.push(statBarHtml('Baza żywności', `+${Math.round(bDef.foodPerMin * (1 + (lvl - 1) * 0.48))}/min`, clampPct(lvl, 7), '#4ade80'));
+            } else if (bDef.beds) {
+              extraBars.push(statBarHtml('Łóżka w chacie', `${bDef.beds + (lvl - 1) * 2}`, clampPct(bDef.beds + (lvl - 1) * 2, 16), '#38bdf8'));
+            }
+            const effArm = (bDef.armor || 0) + (lvl - 1) * 2;
+            extraBars.push(statBarHtml('Pancerz', `${effArm}`, clampPct(effArm, 24), '#94a3b8'));
+
             tabBody = `
-              <div class="kol-stat-bars">${statBarHtml('HP', `${Math.ceil(st.hp)}/${st.maxHp}`, clampPct(st.hp, st.maxHp), '#22c55e', 'hp')}</div>
+              <div class="kol-stat-bars">
+                ${statBarHtml('HP', `${Math.ceil(st.hp)}/${st.maxHp}`, clampPct(st.hp, st.maxHp), '#22c55e', 'hp')}
+                ${extraBars.join('')}
+              </div>
               ${!bDef.isEnemyStruct && !isWave ? `
                 <div class="kol-insp-orders">
-                  ${upgCost ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">Ulepsz P${lvl + 1}</button>` : ''}
+                  ${upgCost ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">Ulepsz P${lvl + 1} (${esc(costInlineText(upgCost))})</button>` : ''}
                   ${repCost ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-green" data-insp-act="repair-one">${gfx.renderIconSvg('wrench', 12)} Napraw (${esc(costInlineText(repCost))})</button>` : ''}
                   ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij' : 'Otwórz'}</button>` : ''}
                   ${bDef.rotatable ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">Obróć</button>` : ''}
                   <button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">Rozbierz</button>
                 </div>
+                ${chainInfo && chainInfo.affordable > 0 ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="upgrade-chain">${gfx.renderIconSvg('layers', 12)} Ulepsz sąsiednie mury (${chainInfo.affordable}/${chainInfo.totalInChain} · ${esc(costInlineText(chainInfo.totalCost))})</button>` : ''}
               ` : ''}
             `;
           }
@@ -2166,20 +2351,33 @@
       const ph = def.phase;
       const isWave = ph === 'active'; const isVic = isVictoryPhase(ph);
       const maxW = def.finalWave || sil.FINAL_WAVE;
+      const prosp = typeof sil.getProsperityState === 'function' ? sil.getProsperityState(session) : { state: 'normal', label: '' };
 
       const setV = (k, val) => { const el = hudIslandsEl.querySelector(`[data-v="${k}"]`); if (el) el.textContent = String(val); };
       setV('gold', Math.floor(res.gold)); setV('wood', Math.floor(res.wood)); setV('stone', Math.floor(res.stone)); setV('iron', Math.floor(res.iron)); setV('food', Math.floor(res.food));
 
-      const setTip = (k, base, rate) => {
+      const setRate = (k, base, rate) => {
         const el = hudIslandsEl.querySelector(`[data-wrap="${k}"]`);
-        if (!el) return;
+        const rEl = hudIslandsEl.querySelector(`[data-r="${k}"]`);
         const r = Math.round(rate || 0);
-        el.title = `${base} (${r >= 0 ? '+' : ''}${r}/min)`;
+        if (el) el.title = `${base} (${r >= 0 ? '+' : ''}${r}/min)${k === 'food' && prosp.label ? ` · ${prosp.label}` : ''}`;
+        if (rEl) {
+          rEl.textContent = `${r >= 0 ? '+' : ''}${r}/m`;
+          rEl.classList.toggle('is-neg', r < 0);
+          rEl.classList.toggle('is-zero', r === 0);
+        }
       };
-      setTip('gold', 'Złoto', rates.gold); setTip('wood', 'Drewno', rates.wood); setTip('stone', 'Kamień', rates.stone); setTip('iron', 'Żelazo', rates.iron); setTip('food', 'Żywność', rates.food);
+      setRate('gold', 'Złoto', rates.gold);
+      setRate('wood', 'Drewno', rates.wood);
+      setRate('stone', 'Kamień', rates.stone);
+      setRate('iron', 'Żelazo', rates.iron);
+      setRate('food', 'Żywność', rates.food);
 
       const foodWrap = hudIslandsEl.querySelector('[data-wrap="food"]');
-      if (foodWrap) foodWrap.classList.toggle('is-low', res.food < 20);
+      if (foodWrap) {
+        foodWrap.classList.toggle('is-low', res.food < 20);
+        foodWrap.classList.toggle('is-prosper', res.food >= 120);
+      }
 
       const pop = session.units.filter((u) => u.hp > 0 && u.contractSec <= 0).length;
       setV('pop', `${pop}/${sil.getBedsCapacity(session)}`);
@@ -2207,19 +2405,32 @@
         setV('wave', `Fala ${def.waveNumber}/${maxW} · ${formatTimer(def.prepRemainingSec)}`);
         if (delayBtn) {
           const cost = 30 + def.waveNumber * 10;
-          delayBtn.style.display = ''; delayBtn.textContent = `+${cost}z`;
+          delayBtn.style.display = '';
+          delayBtn.textContent = `+35s · ${cost}z`;
+          delayBtn.title = `Opóźnia następną falę o 30–45s za ${cost} złota.`;
           delayBtn.disabled = def.delaysUsed >= def.maxDelaysPerWave || res.gold < cost;
         }
         if (callBtn) callBtn.style.display = '';
         const rep = sil.getRepairAllInfo(session);
-        if (repairBtn) { repairBtn.style.display = rep.available ? '' : 'none'; if (rep.available) repairBtn.title = `Napraw wszystkie uszkodzone budowle (${rep.count})`; }
+        if (repairBtn) {
+          repairBtn.style.display = rep.available ? '' : 'none';
+          if (rep.available) repairBtn.title = `Napraw wszystkie uszkodzone budowle (${rep.count}) · ${costInlineText(rep.cost)}`;
+        }
       }
 
-      if (threatsEl && !isWave && !isVic && ai && typeof ai.getNextWavePreview === 'function') {
-        const prev = ai.getNextWavePreview(session);
-        threatsEl.innerHTML = (prev.tags || []).map((t) => `<span class="kol-threat-chip" style="color:${t.color};">${esc(t.label)}</span>`).join('');
-      } else if (threatsEl) {
-        threatsEl.innerHTML = '';
+      if (threatsEl) {
+        if (!isWave && !isVic && ai && typeof ai.getNextWavePreview === 'function') {
+          const prev = ai.getNextWavePreview(session);
+          const tags = prev.tags || [];
+          const nextKey = `${def.waveNumber}_${tags.map((t) => t.id).join(',')}`;
+          if (nextKey !== lastThreatsKey) {
+            lastThreatsKey = nextKey;
+            threatsEl.innerHTML = tags.map((t) => `<span class="kol-threat-chip" style="color:${t.color};" data-tip="${esc(t.tip || t.label)}">${esc(t.label)}</span>`).join('');
+          }
+        } else if (lastThreatsKey !== '') {
+          lastThreatsKey = '';
+          threatsEl.innerHTML = '';
+        }
       }
 
       hudIslandsEl.querySelectorAll('[data-speed]').forEach((b) => {
@@ -2228,6 +2439,9 @@
       const pauseBtn = hudIslandsEl.querySelector('[data-top-act="pause"]');
       if (pauseBtn) pauseBtn.classList.toggle('is-active', Boolean(session.tacticalPaused));
       if (pauseOverlayEl) pauseOverlayEl.style.display = session.tacticalPaused ? 'flex' : 'none';
+
+      const autoBtn = hudIslandsEl.querySelector('[data-top-act="toggle-auto"]');
+      if (autoBtn) autoBtn.classList.toggle('is-auto-on', Boolean(settings.autoPlay));
 
       const rallyBtn = hudIslandsEl.querySelector('[data-top-act="rally"]');
       if (rallyBtn) rallyBtn.classList.toggle('is-active', rallyMode || Boolean(rallyPoint));
@@ -2271,12 +2485,16 @@
         return;
       }
 
+      const queueUsed = sil.getActiveBuildSiteCount(session);
+      const queueBadge = queueUsed > 0 ? `<span class="kol-queue-pill">Budowy: ${queueUsed}/${sil.MAX_BUILD_QUEUE}</span>` : '';
+
       const toolsHtml = `
         <div class="kol-tool-bar">
           <button type="button" class="kol-tool-btn ${tool === 'build' ? 'is-active' : ''}" data-set-tool="build">${gfx.renderIconSvg('build', 13)} Buduj <kbd>1</kbd></button>
           <button type="button" class="kol-tool-btn ${tool === 'dig' || tool === 'terrain' ? 'is-active' : ''}" data-set-tool="terrain">${gfx.renderIconSvg('shovel', 13)} Teren <kbd>2</kbd></button>
           <button type="button" class="kol-tool-btn ${tool === 'units' ? 'is-active' : ''}" data-set-tool="units">${gfx.renderIconSvg('people', 13)} Armia <kbd>3</kbd></button>
           <button type="button" class="kol-tool-btn ${tool === 'salvage' ? 'is-active' : ''}" data-set-tool="salvage">${gfx.renderIconSvg('trash', 13)} Rozbierz <kbd>4</kbd></button>
+          ${queueBadge}
         </div>
       `;
 
@@ -2301,10 +2519,12 @@
       } else if (tool === 'units') {
         contentHtml = `<div class="kol-cards-row">${sil.UNITS.map((u) => {
           const unlocked = sil.isUnitUnlocked(session, u.id);
-          return `<button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getUnitPortrait(u.id, 1, 'default')}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(u.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(u.cost) : `<span style="color:#fbbf24;">Fala ${u.unlockWave}</span>`}</div></div></button>`;
+          const dlcLock = u.dlcKey && !sil.isDlcUnlocked(session, u.dlcKey);
+          const lockTxt = dlcLock ? 'Wymaga DLC' : `Fala ${u.unlockWave}`;
+          return `<button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getUnitPortrait(u.id, 1, 'default')}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(u.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(u.cost) : `<span style="color:#fbbf24;">${lockTxt}</span>`}</div></div></button>`;
         }).join('')}</div>`;
       } else {
-        contentHtml = `<div class="kol-cards-row"><div class="kol-slot" style="min-width:260px;cursor:default;"><div class="kol-slot-thumb">${gfx.renderIconSvg('trash', 18)}</div><div class="kol-slot-info"><div class="kol-slot-name">Rozbiórka konstrukcji</div><div class="kol-slot-cost">Plac 100% · Gotowe 65%</div></div></div></div>`;
+        contentHtml = `<div class="kol-cards-row"><div class="kol-slot" style="min-width:280px;cursor:default;"><div class="kol-slot-thumb">${gfx.renderIconSvg('trash', 18)}</div><div class="kol-slot-info"><div class="kol-slot-name">Rozbiórka konstrukcji</div><div class="kol-slot-cost">Plac 100% · Gotowe 65% (z ulepszeniami)</div></div></div></div>`;
       }
 
       dockEl.innerHTML = `<div class="kol-dock-top">${toolsHtml}${rightTopHtml}</div>${contentHtml}`;
@@ -2342,7 +2562,7 @@
       modalEl.className = 'kol-modal-bg';
       modalEl.innerHTML = `
         <div class="kol-modal-card">
-          <div class="kol-drawer-head"><h3 class="kol-drawer-title">Opcje i Pauza</h3><button type="button" class="kol-x-btn" data-mod-act="close">×</button></div>
+          <div class="kol-drawer-head"><h3 class="kol-drawer-title">Opcje, Autonomia i Pauza</h3><button type="button" class="kol-x-btn" data-mod-act="close">×</button></div>
           <div class="kol-drawer-body">${buildSettingsRowsHtml()}<div class="kol-row"><span>Utwór: <strong data-mod-track-name="1" style="color:var(--kol-gold-hi);">${esc(music.getCurrentTrackName())}</strong></span><button type="button" class="kol-btn kol-btn-xs" data-mod-act="next-track">${gfx.renderIconSvg('skip', 12)} Następny</button></div></div>
           <div class="kol-drawer-foot" style="flex-wrap:wrap;"><div style="display:flex;gap:6px;"><button type="button" class="kol-btn kol-btn-sm" data-mod-act="export">${gfx.renderIconSvg('save', 13)} Zapisz</button><button type="button" class="kol-btn kol-btn-sm" data-mod-act="import">${gfx.renderIconSvg('upload', 13)} Wczytaj</button><button type="button" class="kol-btn kol-btn-sm kol-btn-red" data-mod-act="main-menu">Menu</button></div><button type="button" class="kol-btn kol-btn-sm kol-btn-gold" data-mod-act="close">Wznów</button></div>
         </div>
@@ -2372,10 +2592,12 @@
       teardownGameplay();
       screen = 'play';
       session = newSession;
+      if (typeof sil.syncSessionSettings === 'function') sil.syncSessionSettings(session, settings);
       inspectorTab = 'actions';
       rallyMode = false;
       rallyPoint = null;
       mobCamAtFront = false;
+      lastThreatsKey = '';
       prevWavePhase = session.defense.phase;
       elapsedTime = 0;
       hudAcc = 0;
@@ -2401,6 +2623,10 @@
       const playVig = document.createElement('div');
       playVig.className = 'kol-play-vignette';
       shell.appendChild(playVig);
+
+      powerFlashEl = document.createElement('div');
+      powerFlashEl.className = 'kol-power-flash';
+      shell.appendChild(powerFlashEl);
 
       const rect = shell.getBoundingClientRect();
       const initW = Math.max(480, Math.round(rect.width || 920));
@@ -2446,11 +2672,11 @@
       hudIslandsEl.className = 'kol-hud-islands';
       hudIslandsEl.innerHTML = `
         <div class="kol-island kol-res-strip" aria-label="Zasoby">
-          <span class="kol-res-cell" data-wrap="gold">${gfx.renderIconSvg('gold', 14)}<span data-v="gold">0</span></span>
-          <span class="kol-res-cell" data-wrap="wood">${gfx.renderIconSvg('wood', 14)}<span data-v="wood">0</span></span>
-          <span class="kol-res-cell" data-wrap="stone">${gfx.renderIconSvg('stone', 14)}<span data-v="stone">0</span></span>
-          <span class="kol-res-cell" data-wrap="iron">${gfx.renderIconSvg('iron', 14)}<span data-v="iron">0</span></span>
-          <span class="kol-res-cell" data-wrap="food">${gfx.renderIconSvg('food', 14)}<span data-v="food">0</span></span>
+          <span class="kol-res-cell" data-wrap="gold">${gfx.renderIconSvg('gold', 14)}<span class="kol-res-stack"><span data-v="gold">0</span><span class="kol-res-rate" data-r="gold">+0/m</span></span></span>
+          <span class="kol-res-cell" data-wrap="wood">${gfx.renderIconSvg('wood', 14)}<span class="kol-res-stack"><span data-v="wood">0</span><span class="kol-res-rate" data-r="wood">+0/m</span></span></span>
+          <span class="kol-res-cell" data-wrap="stone">${gfx.renderIconSvg('stone', 14)}<span class="kol-res-stack"><span data-v="stone">0</span><span class="kol-res-rate" data-r="stone">+0/m</span></span></span>
+          <span class="kol-res-cell" data-wrap="iron">${gfx.renderIconSvg('iron', 14)}<span class="kol-res-stack"><span data-v="iron">0</span><span class="kol-res-rate" data-r="iron">+0/m</span></span></span>
+          <span class="kol-res-cell" data-wrap="food">${gfx.renderIconSvg('food', 14)}<span class="kol-res-stack"><span data-v="food">0</span><span class="kol-res-rate" data-r="food">+0/m</span></span></span>
           <span class="kol-res-cell" title="Mieszkańcy / Łóżka">${gfx.renderIconSvg('people', 14)}<span data-v="pop">0/0</span></span>
           <span class="kol-res-cell" title="Tron Króla">${gfx.renderIconSvg('shield', 14)}<span data-v="throne">1500</span></span>
         </div>
@@ -2458,13 +2684,13 @@
         <div class="kol-island kol-wave-island">
           <div class="kol-wave-main">
             <span class="kol-wave-crest" data-el="wave-pill">${gfx.renderIconSvg('sword', 13)}<span data-v="wave">Fala 1/${sil.FINAL_WAVE}</span></span>
-            <div class="kol-speed-seg" title="Prędkość gry (Spacja = Pauza)">
+            <div class="kol-speed-seg" title="Prędkość gry (Spacja = Pauza, - / =)">
               <button type="button" class="kol-speed-btn" data-top-act="pause" title="Pauza (Spacja)">${gfx.renderIconSvg('pause', 11)}</button>
               <button type="button" class="kol-speed-btn is-active" data-speed="1">1×</button>
               <button type="button" class="kol-speed-btn" data-speed="2">2×</button>
               <button type="button" class="kol-speed-btn" data-speed="3">3×</button>
             </div>
-            <button type="button" class="kol-btn kol-btn-xs" data-top-act="delay" title="Przesuń następną falę o +30-45s">+0z</button>
+            <button type="button" class="kol-btn kol-btn-xs" data-top-act="delay" title="Przesuń następną falę">+35s</button>
             <button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-top-act="call-wave">Szturm</button>
             <button type="button" class="kol-btn kol-btn-xs kol-btn-green" data-top-act="repair-all" style="display:none;">${gfx.renderIconSvg('wrench', 12)}</button>
           </div>
@@ -2472,13 +2698,20 @@
         </div>
 
         <div class="kol-island kol-sys-island">
+          <button type="button" class="kol-btn kol-btn-xs ${settings.autoPlay ? 'is-auto-on' : ''}" data-top-act="toggle-auto" title="Autonomia Kolonii (Autopilot)">${gfx.renderIconSvg('bot', 13)}</button>
           <button type="button" class="kol-btn kol-btn-xs" data-top-act="rally" title="Zbiórka całej armii [G] · Shift+G = Auto AI">${gfx.renderIconSvg('flag', 13)}</button>
           <button type="button" class="kol-btn kol-btn-xs kol-mob-cam-btn" data-top-act="mob-cam-toggle" title="Przeskocz Zamek ↔ Front">${gfx.renderIconSvg('eye', 13)}</button>
-          <button type="button" class="kol-btn kol-btn-xs ${settings.musicEnabled ? '' : 'is-muted'}" data-top-act="toggle-music" title="Audio">${gfx.renderIconSvg('music', 14)}</button>
-          <button type="button" class="kol-btn kol-btn-xs" data-top-act="open-modal" title="Opcje i zapis (Esc)">${gfx.renderIconSvg('gear', 14)}</button>
+          <button type="button" class="kol-btn kol-btn-xs ${settings.musicEnabled ? '' : 'is-muted'}" data-top-act="toggle-music" title="Audio [M] · Następny [N]">${gfx.renderIconSvg('music', 14)}</button>
+          <button type="button" class="kol-btn kol-btn-xs" data-top-act="open-modal" title="Opcje, Autonomia i zapis (Esc)">${gfx.renderIconSvg('gear', 14)}</button>
         </div>
       `;
       shell.appendChild(hudIslandsEl);
+
+      hudIslandsEl.addEventListener('pointerover', (e) => {
+        const chip = e.target.closest('[data-tip]');
+        setHoverTip(chip ? chip.dataset.tip : '');
+      });
+      hudIslandsEl.addEventListener('pointerleave', () => setHoverTip(''));
 
       cmdBannerEl = document.createElement('div');
       cmdBannerEl.className = 'kol-cmd-banner';
@@ -2559,7 +2792,7 @@
       updateGuideVisibility();
       updateEpilogueBar();
       syncInspector(true);
-      if (minimapCanvasEl && settings.showMinimap) gfx.renderMinimap(minimapCanvasEl, session, camera, 0);
+      if (minimapCanvasEl && settings.showMinimap) gfx.renderMinimap(minimapCanvasEl, session, camera, 0, { rallyPoint });
 
       loop = ctx.loop.create((dt) => {
         if (destroyed || screen !== 'play' || !session) return;
@@ -2574,7 +2807,7 @@
           if (!simPaused) {
             const steps = Math.max(1, Math.min(3, Number(session.gameSpeed) || 1));
             for (let s = 0; s < steps; s++) {
-              sil.tickSimulation(session, dt, simCallbacks);
+              sil.tickSimulation(session, dt, simCallbacks, { realDt: s === 0 ? dt : 0 });
               if (session.defense.phase === 'defeat' || session.defense.phase === 'victory_done' || session.tacticalPaused) break;
             }
           }
@@ -2627,7 +2860,7 @@
             updateGuideVisibility();
             syncInspector(false);
             if (minimapCanvasEl && settings.showMinimap) {
-              gfx.renderMinimap(minimapCanvasEl, session, camera, elapsedTime);
+              gfx.renderMinimap(minimapCanvasEl, session, camera, elapsedTime, { rallyPoint });
             }
           }
 
@@ -2643,6 +2876,7 @@
           particles,
           lighting: (settings.showLighting && renderQ !== 'low') ? lighting : null,
           pointer,
+          rallyMode,
           time: elapsedTime,
           dt,
           quality: renderQ,
@@ -2670,6 +2904,17 @@
     const simCallbacks = {
       onToast(msg) { ctx.toast(msg, 'info'); },
       onShoot(isHeavy) { playSfx('playTile', isHeavy ? 2 : 5); },
+      onAutonomyAction(_kind, info) {
+        if (!particles || !info) return;
+        const wx = (info.x + 0.5) * ts;
+        const wy = (info.y + 0.1) * ts;
+        particles.burst(wx, wy, { count: pCnt(8), speedMin: 25, speedMax: 95, colors: ['#34d399', '#fde047'], gravity: -20 });
+        if (settings.showDamageNumbers && info.label) {
+          particles.floatingText(wx, wy - 14, info.label, { color: '#6ee7b7', size: 11, life: 1.05 });
+        }
+        updateTopBarValues();
+        renderDock();
+      },
       onJumpStart(x, y) {
         if (particles && settings.graphicsQuality !== 'low') {
           particles.burst((x + 0.5) * ts, (y + 1) * ts, {
@@ -2695,7 +2940,7 @@
           if (settings.showDamageNumbers) particles.floatingText(wx, wy - 12, 'GOTOWE!', { color: '#6ee7b7', size: 12, life: 0.9 });
         }
         if (session && session.defense.phase === 'prep') ctx.toast(`Ukończono: ${def ? def.name : 'budowlę'}!`, 'ok');
-        updateTopBarValues(); updateDockAffordability(); updateGuideVisibility(); syncInspector(true);
+        updateTopBarValues(); renderDock(); updateGuideVisibility(); syncInspector(true);
       },
       onPitfallTrigger(st, enemy) {
         const wx = (st.x + 0.5) * ts;
@@ -2711,6 +2956,9 @@
         const wx = (info.x || 10) * ts;
         const wy = (info.y || 10) * ts;
         playSfx('playFlag', true);
+        if (powerId === 'arrow_volley') triggerPowerFlash('rgba(251, 146, 60, 0.45)');
+        else if (powerId === 'war_horn') triggerPowerFlash('rgba(253, 224, 71, 0.44)');
+        else triggerPowerFlash('rgba(52, 211, 153, 0.42)');
         if (camera) camera.addTrauma(powerId === 'arrow_volley' ? 0.35 : 0.22);
         if (particles) {
           particles.ring(wx, wy, {
@@ -2800,11 +3048,12 @@
           ctx.toast('Budowniczowie Wroga mostują przeszkodę!', 'warn');
         }
       },
-      onEnemyKilled(e) {
+      onEnemyKilled(e, rewardGold) {
         const wx = e.x * ts + ts * 0.5; const wy = e.y * ts + ts * 0.5;
+        const goldTxt = rewardGold !== undefined ? rewardGold : e.reward;
         if (particles) {
           particles.burst(wx, wy, { count: pCnt(16), colors: ['#ef4444', '#fbbf24'], gravity: 180 });
-          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 14, `+${e.reward} Złota`, { color: '#fde047', size: 13 });
+          if (settings.showDamageNumbers) particles.floatingText(wx, wy - 14, `+${goldTxt} Złota`, { color: '#fde047', size: 13 });
         }
       },
       onStructHit(st, _rawDmg, isVehicle) {
@@ -2881,18 +3130,19 @@
         ctx.toast(isBreather ? `Fala ${num}/${sil.FINAL_WAVE}: ${profileName}` : `Fala ${num}/${sil.FINAL_WAVE}: ${profileName}!`, isBreather ? 'info' : 'warn');
         updateTopBarValues(); renderDock();
       },
-      onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked, newlyUnlockedSkins) {
+      onWaveWon(clearedNum, bonusGold, adaptationNote, newlyUnlocked, newlyUnlockedSkins, isPerfect) {
         music.setMode('peace'); music.setIntensity(0); playSfx('playWin');
         ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 25 : 55 });
         let extraMsg = '';
         if (dlc) {
-          const prRes = dlc.reportKoloniaProgress(session, session.sessionStats.xpDeltaPlaySec || 0, { waveJustCleared: true });
+          const prRes = dlc.reportKoloniaProgress(session, session.sessionStats.xpDeltaPlaySec || 0, { waveJustCleared: true, isPerfectWave: Boolean(isPerfect) });
           session.sessionStats.xpDeltaPlaySec = 0;
           session.dlcKeys = dlc.resolveUnlockedDlcKeys();
           if (prRes.prGranted > 0) extraMsg = ` · +${prRes.prGranted} PR`;
         }
         sil.saveAutosave(session);
-        ctx.toast(`Fala ${clearedNum}/${sil.FINAL_WAVE} odparta! +${bonusGold} Zł.${extraMsg}`, 'ok');
+        const perfTag = isPerfect ? ' · PERFEKCYJNA OBRONA (+25%)' : '';
+        ctx.toast(`Fala ${clearedNum}/${sil.FINAL_WAVE} odparta! +${bonusGold} Zł.${perfTag}${extraMsg}`, 'ok');
         if (Array.isArray(newlyUnlocked) && newlyUnlocked.length > 0) ctx.toast(`Nowości: ${newlyUnlocked.join(', ')}`, 'ok');
         if (Array.isArray(newlyUnlockedSkins) && newlyUnlockedSkins.length > 0) ctx.toast(`Nowa skórka: ${newlyUnlockedSkins.join(', ')}`, 'ok');
         if (adaptationNote) ctx.toast(`Wywiad: ${adaptationNote}`, 'info');
@@ -2922,7 +3172,7 @@
         ctx.fx.confetti({ count: settings.graphicsQuality === 'low' ? 60 : 160 });
         const metrics = dlc ? dlc.computeKoloniaSessionMetrics(sess) : { rawScore: Math.round(sess.resources.gold) + 5000 };
         const finalScore = metrics.rawScore + 2500;
-        if (dlc) { dlc.reportKoloniaProgress(sess, sess.sessionStats.xpDeltaPlaySec || 0, { waveJustCleared: true, sessionEnded: true }); sess.sessionStats.xpDeltaPlaySec = 0; }
+        if (dlc) { dlc.reportKoloniaProgress(sess, sess.sessionStats.xpDeltaPlaySec || 0, { waveJustCleared: true, isPerfectWave: true, sessionEnded: true, campaignVictory: true }); sess.sessionStats.xpDeltaPlaySec = 0; }
         try { localStorage.removeItem('mecepy_kolonia_autosave_v2'); } catch (_e) {}
         ctx.clearSession(); updateEpilogueBar();
         const winPayload = { score: finalScore, title: `ZWYCIĘSTWO! Obóz Wroga przejęty po ${sil.FINAL_WAVE} falach!`, subtitle: `Nowa wioska gotowa · Pokonani: ${sess.economy.progress.totalKills}` };
@@ -2938,6 +3188,29 @@
       }
     };
 
+    function focusCameraPreset(modeKey) {
+      if (!session || !camera) return;
+      if (modeKey === 'king') {
+        camera.setPosition(Math.max(camera.width * 0.5, (session.world.kingX + 10) * ts), (session.world.kingGroundY - 2) * ts);
+      } else if (modeKey === 'front') {
+        let fx = 30;
+        if (session.defense.enemies.length > 0) fx = session.defense.enemies[0].x - 4;
+        else session.world.structures.forEach((st) => {
+          const b = sil.BLOCK_MAP.get(st.defId);
+          if (b && !b.isEnemyStruct && st.x > fx) fx = st.x;
+        });
+        camera.setPosition(fx * ts, (session.world.kingGroundY - 2) * ts);
+      } else if (modeKey === 'threat') {
+        const burrower = (session.defense.enemies || []).find((e) => e && e.hp > 0 && e.isBurrower && e.burrowState !== 'surface');
+        if (burrower) {
+          camera.setPosition(burrower.x * ts, (session.world.surfaceY[sil.clamp(Math.round(burrower.x), 0, session.world.width - 1)] - 2) * ts);
+          ctx.toast('Kamera na aktywnym podkopie!', 'warn');
+        } else {
+          focusCameraPreset('front');
+        }
+      }
+    }
+
     function bindTopBarEvents(el) {
       el.addEventListener('click', (e) => {
         if (!session) return;
@@ -2952,7 +3225,14 @@
         if (!btn) return;
         const act = btn.dataset.topAct;
         if (act === 'pause') { sil.toggleTacticalPause(session); playSfx('playClick'); updateTopBarValues(); }
-        else if (act === 'rally') {
+        else if (act === 'toggle-auto') {
+          const nextAuto = !settings.autoPlay;
+          settings = sil.saveSettings({ autoPlay: nextAuto });
+          if (typeof sil.syncSessionSettings === 'function') sil.syncSessionSettings(session, settings);
+          playSfx('playToggle', nextAuto);
+          ctx.toast(nextAuto ? 'Autopilot Kolonii WŁĄCZONY.' : 'Autopilot Kolonii WYŁĄCZONY.', 'info');
+          updateTopBarValues();
+        } else if (act === 'rally') {
           if (e.shiftKey || (rallyPoint && !rallyMode)) {
             const cnt = resetArmyToAuto();
             playSfx('playClick');
@@ -2964,22 +3244,12 @@
           }
           syncCmdBanner();
           updateTopBarValues();
-        } else if (act === 'mob-cam-toggle' && camera) {
+        } else if (act === 'mob-cam-toggle') {
           mobCamAtFront = !mobCamAtFront;
           playSfx('playClick');
-          if (!mobCamAtFront) {
-            camera.setPosition(Math.max(camera.width * 0.5, 18 * ts), (session.world.kingGroundY - 2) * ts);
-          } else {
-            let fx = 30;
-            if (session.defense.enemies.length > 0) fx = session.defense.enemies[0].x - 4;
-            else session.world.structures.forEach((st) => {
-              const b = sil.BLOCK_MAP.get(st.defId);
-              if (b && !b.isEnemyStruct && st.x > fx) fx = st.x;
-            });
-            camera.setPosition(fx * ts, (session.world.kingGroundY - 2) * ts);
-          }
+          focusCameraPreset(mobCamAtFront ? 'front' : 'king');
         } else if (act === 'call-wave') { const r = sil.startWaveNow(session, simCallbacks); if (!r.ok) ctx.toast(r.reason, 'warn'); else { updateTopBarValues(); renderDock(); } }
-        else if (act === 'delay') { const r = sil.delayWave(session); if (r.ok) { playSfx('playClick'); ctx.toast(`+${r.addedSec}s`, 'info'); updateTopBarValues(); } else ctx.toast(r.reason, 'warn'); }
+        else if (act === 'delay') { const r = sil.delayWave(session); if (r.ok) { playSfx('playClick'); ctx.toast(`+${r.addedSec}s (koszt ${r.cost} zł.)`, 'info'); updateTopBarValues(); } else ctx.toast(r.reason, 'warn'); }
         else if (act === 'repair-all') { const r = sil.repairAllStructures(session); if (r.ok) { playSfx('playTile', 4); ctx.toast(`Naprawiono ${r.repaired} budowli.`, 'ok'); updateTopBarValues(); syncInspector(true); } else ctx.toast(r.reason, 'warn'); }
         else if (act === 'toggle-music') { const nextOn = !settings.musicEnabled; settings = sil.saveSettings({ musicEnabled: nextOn }); applyMasterAudio(undefined, nextOn); playSfx('playToggle', nextOn); }
         else if (act === 'open-modal') { playSfx('playClick'); openInGameModal(); }
@@ -3087,9 +3357,22 @@
         else if (act === 'cmd-move' && session.selectedUnitId) { rallyMode = false; session.commandingMoveUnitId = session.commandingMoveUnitId === session.selectedUnitId ? null : session.selectedUnitId; syncInspector(true); }
         else if (act === 'cmd-hold' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'hold'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
         else if (act === 'cmd-retreat' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'retreat'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
-        else if (act === 'cmd-auto' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'auto'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
+        else if (act === 'cmd-auto' && session.selectedUnitId) {
+          session.commandingMoveUnitId = null;
+          const r = sil.issueUnitOrder(session, session.selectedUnitId, 'auto');
+          if (r.ok) ctx.toast(r.msg, 'info');
+          const anyManual = session.units.some((x) => x && x.hp > 0 && x.orderMode !== 'auto');
+          if (!anyManual) rallyPoint = null;
+          updateTopBarValues();
+          syncInspector(true);
+        }
         else if (act === 'upgrade-unit' && session.selectedUnitId) { const r = sil.upgradeUnit(session, session.selectedUnitId); if (r.ok) { playSfx('playWin'); ctx.toast(`Awans: Poz. ${r.level}!`, 'ok'); updateTopBarValues(); syncInspector(true); } else { playSfx('playError'); ctx.toast(r.reason, 'warn'); } }
         else if (act === 'upgrade-struct' && session.selectedStructId) { const r = sil.upgradeStructure(session, session.selectedStructId); if (r.ok) { playSfx('playTile', 5); ctx.toast(r.perk || `Poz. ${r.level}!`, 'ok'); updateTopBarValues(); syncInspector(true); } else { playSfx('playError'); ctx.toast(r.reason, 'warn'); } }
+        else if (act === 'upgrade-chain' && session.selectedStructId && typeof sil.upgradeWallChain === 'function') {
+          const r = sil.upgradeWallChain(session, session.selectedStructId);
+          if (r.ok) { playSfx('playTile', 5); ctx.toast(`Ulepszono ${r.count} odcinków muru do Poz. ${r.level}!`, 'ok'); updateTopBarValues(); syncInspector(true); }
+          else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
+        }
         else if (act === 'repair-one' && session.selectedStructId) {
           const r = repairSingleStructure(session.selectedStructId);
           if (r.ok) { playSfx('playTile', 4); ctx.toast('Naprawiono budowlę.', 'ok'); updateTopBarValues(); syncInspector(true); }
@@ -3099,7 +3382,7 @@
         else if (act === 'rotate-struct') { const st = session.world.structures.get(session.selectedStructId); if (st) { sil.rotateStructureAt(session, st.x, st.y); playSfx('playClick'); syncInspector(true); } }
         else if (act === 'salvage-struct') {
           const st = session.world.structures.get(session.selectedStructId);
-          if (st) { const r = sil.salvageStructureAt(session, st.x, st.y); if (r.ok) { playSfx('playTile', 1); updateTopBarValues(); renderDock(); syncInspector(true); } else ctx.toast(r.reason, 'warn'); }
+          if (st) { const r = sil.salvageStructureAt(session, st.x, st.y, simCallbacks); if (r.ok) { playSfx('playTile', 1); updateTopBarValues(); renderDock(); syncInspector(true); } else ctx.toast(r.reason, 'warn'); }
         }
       });
     }
@@ -3199,8 +3482,10 @@
         if (directEnemy) { session.selectedEnemyId = directEnemy.id; session.selectedUnitId = null; session.selectedStructId = null; inspectorTab = 'actions'; playSfx('playClick'); syncInspector(true); return; }
 
         if (session.tool === 'build') {
-          // Inteligentny LPM: klik na istniejącą budowlę lub własną postać otwiera Inspektor zamiast błędu
-          if (sil.getStructureAt(session.world, gx, gy) || hitTestUnit(pointer.worldX, pointer.worldY)) {
+          // Najpierw próbujemy postawić budowlę — tylko gdy klikniesz w istniejącą budowlę (lub nic nie można postawić), otwieramy Inspektor
+          const canPlace = sil.canPlaceStructure(session, session.selectedBlockId, gx, gy).ok;
+          const hitSt = sil.getStructureAt(session.world, gx, gy);
+          if (hitSt && (!canPlace || hitSt.defId === 'enemy_bridge')) {
             inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy);
             return;
           }
@@ -3208,7 +3493,11 @@
             onBuild(st) { if (particles) particles.burst((st.x + st.w * 0.5) * ts, (st.y - st.h * 0.5 + 0.5) * ts, { count: pCnt(10), colors: ['#d99b52', '#fde047'], gravity: 180 }); }
           });
           if (r.ok) { playSfx('playTile', 3); updateTopBarValues(); renderDock(); updateGuideVisibility(); }
-          else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
+          else {
+            const hitU = hitTestUnit(pointer.worldX, pointer.worldY);
+            if (hitU) inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy);
+            else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
+          }
           return;
         }
 
@@ -3221,7 +3510,7 @@
         }
 
         if (session.tool === 'salvage') {
-          const r = sil.salvageStructureAt(session, gx, gy);
+          const r = sil.salvageStructureAt(session, gx, gy, simCallbacks);
           if (r.ok) { playSfx('playTile', 1); ctx.toast(r.wasSite ? 'Anulowano plac (100%).' : 'Rozebrano (+65%).', 'info'); updateTopBarValues(); renderDock(); syncInspector(true); }
           else { playSfx('playError'); if (r.reason) ctx.toast(r.reason, 'warn'); }
         }
@@ -3240,7 +3529,14 @@
         updatePointerTile(canvas, e);
       });
 
-      const finishPointer = (e) => {
+      const finishPointer = (e, fromWindow = false) => {
+        if (fromWindow) {
+          pointer.panning = false;
+          pointer.digDragging = false;
+          pointer.undigDragging = false;
+          pointer.fillDragging = false;
+          return;
+        }
         if (pointer.undigDragging && session) {
           pointer.undigDragging = false;
           const r = sil.removeDigRect(session, pointer.digStartX, pointer.digStartY, Math.floor(pointer.worldX), Math.floor(pointer.worldY));
@@ -3271,8 +3567,9 @@
         }
       };
 
-      canvas.addEventListener('pointerup', finishPointer);
-      canvas.addEventListener('pointerleave', () => { pointer.inside = false; pointer.panning = false; pointer.digDragging = false; pointer.undigDragging = false; pointer.fillDragging = false; });
+      canvas.addEventListener('pointerup', (e) => finishPointer(e, false));
+      ctx.on(window, 'pointerup', (e) => finishPointer(e, true));
+      canvas.addEventListener('pointerleave', () => { pointer.inside = false; });
       canvas.addEventListener('wheel', (e) => { if (!camera || modalOpen) return; e.preventDefault(); camera.setZoom(camera.zoom + (e.deltaY > 0 ? -0.12 : 0.12)); }, { passive: false });
     }
 
@@ -3299,6 +3596,8 @@
         if (rallyMode) { rallyMode = false; syncCmdBanner(); updateTopBarValues(); return; }
         if (session.commandingMoveUnitId) { session.commandingMoveUnitId = null; syncInspector(true); return; }
         if (session.selectedUnitId || session.selectedEnemyId || session.selectedStructId) { clearSelection(); return; }
+        openInGameModal();
+        return;
       }
       if (modalOpen) return;
 
@@ -3310,6 +3609,37 @@
           updateTopBarValues();
         }
         return;
+      }
+
+      if (k === 'tab') {
+        e.preventDefault();
+        focusCameraPreset('threat');
+        return;
+      }
+
+      if (k === 'h') { focusCameraPreset('king'); return; }
+      if (k === 'b') { focusCameraPreset('front'); return; }
+      if (k === 'm') {
+        const nextOn = !settings.musicEnabled;
+        settings = sil.saveSettings({ musicEnabled: nextOn });
+        applyMasterAudio(undefined, nextOn);
+        playSfx('playToggle', nextOn);
+        return;
+      }
+      if (k === 'n') {
+        const name = music.nextTrack();
+        ctx.toast(`Muzyka: ${name}`, 'info');
+        return;
+      }
+      if (k === '-' || k === '_') {
+        const cur = session.gameSpeed || 1;
+        sil.setGameSpeed(session, Math.max(1, cur - 1));
+        playSfx('playClick'); updateTopBarValues(); return;
+      }
+      if (k === '=' || k === '+') {
+        const cur = session.gameSpeed || 1;
+        sil.setGameSpeed(session, Math.min(3, cur + 1));
+        playSfx('playClick'); updateTopBarValues(); return;
       }
 
       if (k === 'g' && !isVictoryPhase(session.defense.phase)) {
@@ -3352,6 +3682,7 @@
 
     ctx.addCleanup(() => {
       destroyed = true;
+      if (powerFlashTimer) { window.clearTimeout(powerFlashTimer); powerFlashTimer = null; }
       if (session && session.defense.phase !== 'defeat') sil.saveAutosave(session);
       music.destroy(); teardownMenu(); teardownGameplay();
     });
@@ -3374,6 +3705,7 @@
       },
       unmount() {
         destroyed = true;
+        if (powerFlashTimer) { window.clearTimeout(powerFlashTimer); powerFlashTimer = null; }
         if (session && session.defense.phase !== 'defeat') sil.saveAutosave(session);
         music.destroy(); teardownMenu(); teardownGameplay();
       }
@@ -3393,7 +3725,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie modułów Średniowiecznej Kolonii Króla v10.1...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie modułów Średniowiecznej Kolonii Króla v10.2...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
