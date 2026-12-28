@@ -1,9 +1,9 @@
 /* ==========================================================================
    MECEPY GRY — Średniowieczna Kolonia Króla: Główny Kontroler Modułu
-   Plik: gra-kolonia.js (v10.0 — Etap 7/9 + 8/9 + 9/9: Nowe spójne GUI w
-   stylu strategii 2D, 3 wyspy HUD, przełącznik Pokój ↔ Bitwa, 3 Zdolności
-   Króla Q/E/F, Prędkość 1x-3x + Pauza, Narzędzie Teren Kop/Zasyp/PPM,
-   Interaktywna Minimapa 2D, 3-zakładkowy Inspektor, Podgląd fali)
+   Plik: gra-kolonia.js (v10.1 — Kompletny 1:1: Nowe GUI 3-wyspowe, przełącznik
+   Pokój ↔ Bitwa, 3 Zdolności Króla Q/E/F z żywym cooldownem, Zbiórka Armii G,
+   Podgląd zasięgu wież i aury, Naprawa pojedynczej budowli, Inteligentny LPM,
+   Kurz przy skokach, Interaktywna Minimapa 2D, 3-zakładkowy Inspektor)
    Rejestracja: GameEngine.register('kolonia', ...)
    Zależności ładowane automatycznie w ścisłej kolejności obok index.html:
      1. gra-kolonia-grafika.js (window.KoloniaGrafika)
@@ -652,7 +652,7 @@
   }
 
   // =========================================================================
-  // 3. STYLE CSS v10.0 — SPÓJNE GUI STRATEGII 2D (3 WYSPY, ZAKŁADKI, MINIMAPA)
+  // 3. STYLE CSS v10.1 — SPÓJNE GUI STRATEGII 2D (3 WYSPY, ZAKŁADKI, MINIMAPA)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -842,7 +842,7 @@
       .kol-canvas-host canvas { width: 100% !important; height: 100% !important; border-radius: 0 !important; display: block; cursor: crosshair; }
       .kol-play-vignette { position: absolute; inset: 0; z-index: 15; pointer-events: none; box-shadow: inset 0 42px 54px -26px rgba(4, 7, 13, 0.65), inset 0 -64px 72px -28px rgba(4, 7, 13, 0.78); }
 
-      /* --- NOWY HUD V10.0: 3 LEKKIE WYSPY U GÓRY --- */
+      /* --- NOWY HUD V10.1: 3 LEKKIE WYSPY U GÓRY --- */
       .kol-hud-islands {
         position: absolute; top: 10px; left: 12px; right: 12px; z-index: 25;
         display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
@@ -865,10 +865,7 @@
       .kol-res-cell:last-child { border-right: 0; }
       .kol-res-cell.is-low { background: rgba(185, 28, 28, 0.36); color: #fecaca; }
 
-      .kol-wave-island {
-        display: flex; flex-direction: column; align-items: center; gap: 4px;
-        padding: 5px 10px;
-      }
+      .kol-wave-island { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 10px; }
       .kol-wave-main { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
       .kol-wave-crest {
         display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 3px;
@@ -881,10 +878,7 @@
       .kol-wave-crest.is-victory { background: #eab308; border-color: #fef08a; color: #090d16; }
 
       .kol-speed-seg { display: inline-flex; border-radius: 3px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.25); }
-      .kol-speed-btn {
-        border: 0; background: rgba(15, 23, 42, 0.82); color: #cbd5e1;
-        padding: 3px 7px; font-size: 0.69rem; font-weight: 700; cursor: pointer;
-      }
+      .kol-speed-btn { border: 0; background: rgba(15, 23, 42, 0.82); color: #cbd5e1; padding: 3px 7px; font-size: 0.69rem; font-weight: 700; cursor: pointer; }
       .kol-speed-btn.is-active { background: var(--kol-gold); color: #090d16; }
 
       .kol-threat-row { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -894,6 +888,7 @@
       }
 
       .kol-sys-island { display: inline-flex; align-items: center; gap: 4px; padding: 4px; }
+      .kol-mob-cam-btn { display: none; }
 
       .kol-pause-overlay {
         position: absolute; inset: 0; z-index: 32;
@@ -932,7 +927,7 @@
         position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 28;
         padding: 6px 14px; border-radius: 4px; background: rgba(217, 119, 6, 0.96);
         border: 1px solid #fef08a; color: #090d16; font-size: 0.77rem; font-weight: 800;
-        pointer-events: none; display: none;
+        pointer-events: none; display: none; white-space: nowrap;
       }
 
       /* --- 3-ZAKŁADKOWY INSPEKTOR --- */
@@ -984,7 +979,7 @@
       .kol-insp-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
       .kol-insp-actions { display: flex; flex-direction: column; gap: 5px; padding-top: 4px; border-top: 1px solid rgba(230, 184, 92, 0.16); }
 
-      /* --- PŁYWAJĄCA MINIMAPA 2D (ZASTĘPUJE PAD KAMERY) --- */
+      /* --- PŁYWAJĄCA MINIMAPA 2D --- */
       .kol-minimap-box {
         position: absolute; right: 12px; bottom: 12px; z-index: 26;
         width: 212px; padding: 4px; border-radius: 5px;
@@ -1028,7 +1023,7 @@
       .kol-power-btn:disabled { opacity: 0.65; cursor: not-allowed; }
       .kol-power-cd {
         position: absolute; left: 0; top: 0; bottom: 0;
-        background: rgba(239, 68, 68, 0.28); pointer-events: none;
+        background: rgba(239, 68, 68, 0.28); pointer-events: none; transition: width 0.2s linear;
       }
 
       .kol-cards-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
@@ -1063,7 +1058,8 @@
         .kol-title-stage { flex-direction: column; padding: 16px; overflow-y: auto; }
         .kol-title-left { width: 100%; }
         .kol-drawer { max-width: 100%; }
-        .kol-minimap-box { display: none; }
+        .kol-minimap-box { display: none !important; }
+        .kol-mob-cam-btn { display: inline-flex; }
         .kol-dock { width: calc(100% - 24px); max-width: none; }
         .kol-quest-box { display: none; }
         .kol-powers-row { grid-template-columns: 1fr; }
@@ -1279,9 +1275,9 @@
       }
     };
   }
-  // === KONIEC CZĘŚCI 1/3 — WKLEJ CZĘŚĆ 2/3 BEZPOŚREDNIO PONIŻEJ ===
+  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v10.0 — NOWE GUI, SKOK, ZAPADNIE)
+  // 5. KONTROLER INSTANCJI KOLONII KRÓLA (v10.1 — NOWE GUI + ZASIĘGI + RALLY)
   // =========================================================================
   function createController(ctx, initialSavedData) {
     const gfx = window.KoloniaGrafika;
@@ -1310,7 +1306,12 @@
     let genConfig = Object.assign({}, sil.DEFAULT_WORLD_CONFIG, { seed: sil.randomSeedText() });
     let session = null;
     let modalOpen = false;
-    let inspectorTab = 'actions'; // 'actions' | '外观/skins' | 'info' -> 'actions' | 'skins' | 'info'
+    let inspectorTab = 'actions'; // 'actions' | 'skins' | 'info'
+
+    // Tryb zbiórki całej armii (Rally Point — klawisz G / Shift+G) + przełącznik mobilny kamery
+    let rallyMode = false;
+    let rallyPoint = null;
+    let mobCamAtFront = false;
 
     let menuBackdrop = null;
     let menuStageEl = null;
@@ -1472,6 +1473,81 @@
       hoverTipEl.style.display = 'block';
     }
 
+    function getSingleStructureRepairCost(st) {
+      if (!st || st.underConstruction || st.hp >= st.maxHp) return null;
+      const bDef = sil.BLOCK_MAP.get(st.defId);
+      if (!bDef || bDef.autoOnly || bDef.isEnemyStruct) return null;
+      const miss = (st.maxHp - st.hp) / Math.max(1, st.maxHp);
+      const cost = {};
+      if (bDef.cost) {
+        if (bDef.cost.wood) cost.wood = Math.ceil(bDef.cost.wood * miss * 0.4);
+        if (bDef.cost.stone) cost.stone = Math.ceil(bDef.cost.stone * miss * 0.4);
+        if (bDef.cost.gold) cost.gold = Math.ceil(bDef.cost.gold * miss * 0.4);
+      }
+      if (!cost.wood && !cost.stone && !cost.gold) cost.gold = 2;
+      return cost;
+    }
+
+    function repairSingleStructure(uid) {
+      if (!session || session.defense.phase !== 'prep') return { ok: false, reason: 'Naprawa pojedynczej budowli dostępna w czasie pokoju.' };
+      const st = session.world.structures.get(uid);
+      const cost = getSingleStructureRepairCost(st);
+      if (!cost) return { ok: false, reason: 'Ta budowla nie wymaga naprawy.' };
+      if (!sil.canAfford(session.resources, cost)) return { ok: false, reason: 'Za mało surowców na naprawę.' };
+      sil.spendResources(session.resources, cost);
+      st.hp = st.maxHp;
+      return { ok: true, structure: st };
+    }
+
+    function issueArmyRallyTo(gx, gy) {
+      if (!session) return { ok: false, count: 0 };
+      const world = session.world;
+      const tx = sil.clamp(Math.round(gx), 3, world.width - 4);
+      let ty = sil.clamp(Math.round(gy), 2, world.height - 3);
+      if (!sil.isStandable(world, tx, ty, 'ally')) {
+        const below = sil.findGroundBelow(world, tx, ty, 'ally', 8);
+        ty = below !== null ? below : (world.surfaceY[tx] - 1);
+      }
+
+      const combatUnits = session.units.filter((u) => {
+        if (!u || u.hp <= 0) return false;
+        const d = sil.UNIT_MAP.get(u.role);
+        return Boolean(d && (d.group === 'army' || d.group === 'merc'));
+      });
+      if (combatUnits.length === 0) return { ok: false, count: 0, reason: 'Brak jednostek bojowych do zbiórki.' };
+
+      combatUnits.forEach((u, idx) => {
+        const spread = (idx % 5) - 2;
+        const cx = sil.clamp(tx + spread, 3, world.width - 4);
+        const cy = sil.isStandable(world, cx, ty, 'ally') ? ty : (world.surfaceY[cx] - 1);
+        sil.issueUnitOrder(session, u.id, 'move', { x: cx, y: cy });
+      });
+
+      rallyPoint = { x: tx, y: ty };
+      rallyMode = false;
+      if (particles) {
+        particles.ring((tx + 0.5) * ts, (ty + 0.5) * ts, { startRadius: 8, endRadius: 56, color: '#fde047', life: 0.45 });
+        particles.burst((tx + 0.5) * ts, (ty + 0.5) * ts, { count: pCnt(16), colors: ['#fde047', '#38bdf8', '#ffffff'], gravity: -20 });
+      }
+      return { ok: true, count: combatUnits.length };
+    }
+
+    function resetArmyToAuto() {
+      if (!session) return 0;
+      let cnt = 0;
+      session.units.forEach((u) => {
+        if (!u || u.hp <= 0) return;
+        const d = sil.UNIT_MAP.get(u.role);
+        if (d && (d.group === 'army' || d.group === 'merc')) {
+          sil.issueUnitOrder(session, u.id, 'auto');
+          cnt++;
+        }
+      });
+      rallyPoint = null;
+      rallyMode = false;
+      return cnt;
+    }
+
     function importJsonFile(file) {
       if (!file) return;
       const reader = new FileReader();
@@ -1518,7 +1594,8 @@
       minimapBoxEl = null; minimapCanvasEl = null;
       guideEl = null; inspectorEl = null; cmdBannerEl = null;
       pauseOverlayEl = null; epilogueBarEl = null; modalEl = null;
-      modalOpen = false; inspRenderKey = ''; lastTasksFingerprint = '';
+      modalOpen = false; rallyMode = false; rallyPoint = null;
+      inspRenderKey = ''; lastTasksFingerprint = '';
       keysDown.clear();
     }
 
@@ -1654,7 +1731,15 @@
         return `
           <section class="kol-drawer">
             <div class="kol-drawer-head"><h3 class="kol-drawer-title">Ustawienia</h3><button type="button" class="kol-x-btn" data-menu-act="close-drawer">×</button></div>
-            <div class="kol-drawer-body">${buildSettingsRowsHtml()}</div>
+            <div class="kol-drawer-body">
+              ${buildSettingsRowsHtml()}
+              <div class="kol-sec-label">Skróty klawiszowe v10.1</div>
+              <div class="kol-row" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.74rem;color:#cbd5e1;">
+                <span><strong>1–4:</strong> tryby (Buduj, Teren, Armia, Rozbierz) · <strong>R:</strong> obrót budowli</span>
+                <span><strong>Q / E / F:</strong> 3 Zdolności Króla podczas fali · <strong>G / Shift+G:</strong> zbiórka całej armii / powrót do Auto AI</span>
+                <span><strong>Spacja:</strong> pauza taktyczna · <strong>WASD / PPM / Minimapa:</strong> kamera · <strong>Esc:</strong> anuluj</span>
+              </div>
+            </div>
             <div class="kol-drawer-foot"><span style="font-size:0.72rem;color:#94a3b8;">Zapisuje się automatycznie.</span><button type="button" class="kol-btn" data-menu-act="close-drawer">Gotowe</button></div>
           </section>
         `;
@@ -1681,7 +1766,7 @@
       menuStageEl.innerHTML = `
         <div class="kol-title-left">
           <div class="kol-brand-block">
-            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D v10.0</span>
+            <span class="kol-brand-kicker">MECEPY GRY · STRATEGIA 2D v10.1</span>
             <div class="kol-brand-row">${renderTitleCrestSvg()}<div><span class="kol-logo-pre">Średniowieczna</span><h1 class="kol-logo-main">Kolonia Króla</h1></div></div>
             <div class="kol-ornament-line"></div>
           </div>
@@ -1692,7 +1777,7 @@
             <button type="button" class="kol-vitem ${activeDrawer === 'dlc' ? 'is-active' : ''}" data-open-drawer="dlc"><div><span class="kol-vitem-label">Dodatki i Ranga</span><span class="kol-vitem-sub">Postęp PR i odblokowania</span></div></button>
             <button type="button" class="kol-vitem ${activeDrawer === 'settings' ? 'is-active' : ''}" data-open-drawer="settings"><div><span class="kol-vitem-label">Ustawienia</span><span class="kol-vitem-sub">Grafika (${esc(qSpec.label)}), audio, minimapa</span></div></button>
           </nav>
-          <div class="kol-title-foot"><span>Silnik <strong>GameEngine v2.0</strong> · 20 budowli · 17 klas · 47 wrogów</span><span>Wersja 10.0 Tactical GUI · Q/E/F · 1×/2×/3×</span></div>
+          <div class="kol-title-foot"><span>Silnik <strong>GameEngine v2.0</strong> · 20 budowli · 17 klas · 47 wrogów</span><span>Wersja 10.1 Tactical GUI · Q/E/F · Zbiórka G · 1×/2×/3×</span></div>
         </div>
         ${buildDrawerHtml()}
       `;
@@ -1738,7 +1823,129 @@
     }
 
     // =======================================================================
-    // 7. HUD V10.0 (3 WYSPY, PRĘDKOŚĆ 1X-3X, PAUZA, 3-ZAKŁADKOWY INSPEKTOR)
+    // 7. NAKŁADKI TAKTYCZNE NA CANVASIE (ZASIĘGI WIEŻ, AURY I FLAGA ZBIÓRKI)
+    // =======================================================================
+    function drawTacticalOverlays() {
+      if (!canvasApi || !session || !camera) return;
+      const c = canvasApi.ctx;
+      const world = session.world;
+      const isPrep = session.defense.phase === 'prep';
+      const isVic = isVictoryPhase(session.defense.phase);
+
+      c.save();
+      camera.apply(c);
+
+      const drawRangeCircle = (cx, cy, radiusTiles, strokeCol, fillCol) => {
+        if (!radiusTiles || radiusTiles <= 0) return;
+        const rPx = radiusTiles * ts;
+        c.save();
+        c.fillStyle = fillCol;
+        c.strokeStyle = strokeCol;
+        c.lineWidth = 1.6;
+        c.setLineDash([7, 5]);
+        c.beginPath();
+        c.arc(cx, cy, rPx, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.restore();
+      };
+
+      // 1. Podgląd zasięgu przy stawianiu wieży / koszar / pochodni
+      if (isPrep && !isVic && pointer.inside && session.tool === 'build' && session.selectedBlockDef && !rallyMode && !session.commandingMoveUnitId) {
+        const bDef = session.selectedBlockDef;
+        const gx = Math.floor(pointer.worldX);
+        const gy = Math.floor(pointer.worldY);
+        const cx = (gx + bDef.w * 0.5) * ts;
+        const cy = (gy - bDef.h * 0.5 + 0.5) * ts;
+        if (bDef.isTower && bDef.range) {
+          const col = bDef.isArcane ? 'rgba(232,121,249,0.75)' : (bDef.isBallista ? 'rgba(56,189,248,0.75)' : 'rgba(251,191,36,0.70)');
+          const fill = bDef.isArcane ? 'rgba(232,121,249,0.08)' : (bDef.isBallista ? 'rgba(56,189,248,0.08)' : 'rgba(251,191,36,0.07)');
+          drawRangeCircle(cx, cy, bDef.range, col, fill);
+        } else if (bDef.id === 'barracks') {
+          drawRangeCircle(cx, cy, 5.0, 'rgba(52,211,153,0.7)', 'rgba(52,211,153,0.08)');
+        } else if (bDef.lightRadius) {
+          drawRangeCircle(cx, cy, bDef.lightRadius, 'rgba(253,224,71,0.5)', 'rgba(253,224,71,0.05)');
+        }
+      }
+
+      // 2. Podgląd zasięgu zaznaczonej budowli (wieże, koszary)
+      if (session.selectedStructId) {
+        const st = world.structures.get(session.selectedStructId);
+        const bDef = st ? sil.BLOCK_MAP.get(st.defId) : null;
+        if (st && bDef && !st.underConstruction) {
+          const lvl = st.level || 1;
+          const cx = (st.x + st.w * 0.5) * ts;
+          const cy = (st.y - st.h * 0.5 + 0.5) * ts;
+          if (bDef.isTower && bDef.range) {
+            const effR = bDef.range + (lvl - 1) * (bDef.isBallista ? 1.8 : 1.5);
+            const col = bDef.isArcane ? 'rgba(232,121,249,0.75)' : (bDef.isBallista ? 'rgba(56,189,248,0.75)' : 'rgba(251,191,36,0.70)');
+            const fill = bDef.isArcane ? 'rgba(232,121,249,0.07)' : (bDef.isBallista ? 'rgba(56,189,248,0.07)' : 'rgba(251,191,36,0.06)');
+            drawRangeCircle(cx, cy, effR, col, fill);
+          } else if (st.defId === 'barracks') {
+            drawRangeCircle(cx, cy, lvl >= 4 ? 8.0 : 5.0, 'rgba(52,211,153,0.72)', 'rgba(52,211,153,0.07)');
+          }
+        }
+      }
+
+      // 3. Podgląd zasięgu zaznaczonego strzelca lub aury Paladyna/Czempiona
+      if (session.selectedUnitId) {
+        const u = session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0);
+        if (u) {
+          const uDef = sil.UNIT_MAP.get(u.role);
+          const uStats = sil.getUnitEffectiveStats(u);
+          const cx = (u.x + 0.5) * ts;
+          const cy = (u.y + 0.3) * ts;
+          if (uDef && uDef.range > 3) {
+            const gx = sil.clamp(Math.round(u.x), 0, world.width - 1);
+            const elevated = u.y < (world.surfaceY[gx] - 1.8);
+            const effR = uStats.range * (elevated ? 1.25 : 1.0);
+            drawRangeCircle(cx, cy, effR, 'rgba(56,189,248,0.68)', 'rgba(56,189,248,0.06)');
+          } else if (uDef && uDef.auraHeal) {
+            drawRangeCircle(cx, cy, 5.0, 'rgba(74,222,128,0.65)', 'rgba(74,222,128,0.06)');
+          }
+        }
+      }
+
+      // 4. Flaga Zbiórki całej armii (Rally Point)
+      if (rallyPoint && !isVic) {
+        const rx = (rallyPoint.x + 0.5) * ts;
+        const ry = (rallyPoint.y + 1) * ts;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5);
+        c.strokeStyle = `rgba(253, 224, 71, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.ellipse(rx, ry - 2, 16 + pulse * 6, 5 + pulse * 2, 0, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = '#fef08a';
+        c.lineWidth = 2.4;
+        c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx, ry - 30); c.stroke();
+        c.fillStyle = '#eab308';
+        c.beginPath();
+        c.moveTo(rx, ry - 30);
+        c.lineTo(rx + 18, ry - 24 + Math.sin(elapsedTime * 6) * 2);
+        c.lineTo(rx, ry - 18);
+        c.closePath();
+        c.fill();
+      }
+
+      // 5. Kursor wyboru punktu Zbiórki
+      if (rallyMode && pointer.inside) {
+        const gx = Math.floor(pointer.worldX);
+        const gy = Math.floor(pointer.worldY);
+        c.strokeStyle = '#fde047';
+        c.fillStyle = 'rgba(250, 204, 21, 0.24)';
+        c.lineWidth = 2;
+        c.fillRect(gx * ts + 2, gy * ts + 2, ts - 4, ts - 4);
+        c.strokeRect(gx * ts + 2, gy * ts + 2, ts - 4, ts - 4);
+      }
+
+      camera.reset(c);
+      c.restore();
+    }
+
+    // =======================================================================
+    // 8. 3-ZAKŁADKOWY INSPEKTOR, 3 WYSPY HUD I KONTEKSTOWY DOCK
     // =======================================================================
     function statBarHtml(label, valText, pct, color, liveKey = '') {
       return `<div class="kol-sbar"><div class="kol-sbar-top"><span>${esc(label)}</span><strong${liveKey ? ` data-insp-v="${liveKey}"` : ''}>${esc(valText)}</strong></div><div class="kol-sbar-track"><div class="kol-sbar-fill"${liveKey ? ` data-insp-f="${liveKey}"` : ''} style="width:${pct}%;background:${color};"></div></div></div>`;
@@ -1751,13 +1958,27 @@
 
     function clearSelection() {
       if (!session) return;
-      session.selectedUnitId = null; session.selectedEnemyId = null; session.selectedStructId = null; session.commandingMoveUnitId = null;
+      session.selectedUnitId = null; session.selectedEnemyId = null; session.selectedStructId = null;
+      session.commandingMoveUnitId = null; rallyMode = false;
       syncInspector(true);
+    }
+
+    function syncCmdBanner() {
+      if (!cmdBannerEl || !session) return;
+      if (rallyMode) {
+        cmdBannerEl.textContent = 'Zbiórka całej armii: kliknij cel na mapie (Shift+G = Auto AI, Esc/PPM anuluje)';
+        cmdBannerEl.style.display = 'block';
+      } else if (session.commandingMoveUnitId) {
+        cmdBannerEl.textContent = 'Kliknij miejsce na mapie, dokąd ma pójść postać (Esc lub PPM anuluje)';
+        cmdBannerEl.style.display = 'block';
+      } else {
+        cmdBannerEl.style.display = 'none';
+      }
     }
 
     function syncInspector(forceFull = false) {
       if (!inspectorEl || !session) return;
-      if (cmdBannerEl) cmdBannerEl.style.display = session.commandingMoveUnitId ? 'block' : 'none';
+      syncCmdBanner();
 
       const isWave = session.defense.phase === 'active';
       const u = session.selectedUnitId ? session.units.find((x) => x.id === session.selectedUnitId && x.hp > 0) : null;
@@ -1775,7 +1996,7 @@
       inspectorEl.style.display = 'flex';
       inspectorEl.classList.toggle('is-enemy', Boolean(e || (stDef && stDef.isEnemyStruct)));
 
-      const tabsHtml = (u || (st && !stDef.isEnemyStruct)) ? `
+      const tabsHtml = (u || (st && stDef && !stDef.isEnemyStruct)) ? `
         <div class="kol-insp-tabs">
           <button type="button" class="kol-insp-tab ${inspectorTab === 'actions' ? 'is-active' : ''}" data-insp-tab="actions">Akcje</button>
           <button type="button" class="kol-insp-tab ${inspectorTab === 'skins' ? 'is-active' : ''}" data-insp-tab="skins">${u ? 'Wygląd' : 'Ulepszenia'}</button>
@@ -1893,8 +2114,9 @@
         const isSite = Boolean(st.underConstruction);
         const lvl = st.level || 1;
         const upgCost = sil.getStructureUpgradeCost(st);
+        const repCost = getSingleStructureRepairCost(st);
         const nextPerk = sil.getStructureNextPerk(st);
-        const key = `s_${st.uid}_${isSite ? 'site' : 'done'}_${lvl}_${st.isOpen ? 1 : 0}_${inspectorTab}_${isWave ? 1 : 0}`;
+        const key = `s_${st.uid}_${isSite ? 'site' : 'done'}_${lvl}_${st.isOpen ? 1 : 0}_${repCost ? 1 : 0}_${inspectorTab}_${isWave ? 1 : 0}`;
 
         if (forceFull || key !== inspRenderKey) {
           inspRenderKey = key;
@@ -1911,6 +2133,7 @@
               ${!bDef.isEnemyStruct && !isWave ? `
                 <div class="kol-insp-orders">
                   ${upgCost ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-gold" data-insp-act="upgrade-struct" data-insp-upg-btn="1">Ulepsz P${lvl + 1}</button>` : ''}
+                  ${repCost ? `<button type="button" class="kol-btn kol-btn-xs kol-btn-green" data-insp-act="repair-one">${gfx.renderIconSvg('wrench', 12)} Napraw (${esc(costInlineText(repCost))})</button>` : ''}
                   ${bDef.isGate ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="toggle-gate">${st.isOpen ? 'Zamknij' : 'Otwórz'}</button>` : ''}
                   ${bDef.rotatable ? `<button type="button" class="kol-btn kol-btn-xs" data-insp-act="rotate-struct">Obróć</button>` : ''}
                   <button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-insp-act="salvage-struct">Rozbierz</button>
@@ -1940,7 +2163,8 @@
     function updateTopBarValues() {
       if (!hudIslandsEl || !session) return;
       const res = session.resources; const rates = session.ratesPerMin; const def = session.defense;
-      const isWave = def.phase === 'active'; const isVic = isVictoryPhase(ph = def.phase);
+      const ph = def.phase;
+      const isWave = ph === 'active'; const isVic = isVictoryPhase(ph);
       const maxW = def.finalWave || sil.FINAL_WAVE;
 
       const setV = (k, val) => { const el = hudIslandsEl.querySelector(`[data-v="${k}"]`); if (el) el.textContent = String(val); };
@@ -1988,7 +2212,7 @@
         }
         if (callBtn) callBtn.style.display = '';
         const rep = sil.getRepairAllInfo(session);
-        if (repairBtn) { repairBtn.style.display = rep.available ? '' : 'none'; if (rep.available) repairBtn.title = `Napraw budowle (${rep.count})`; }
+        if (repairBtn) { repairBtn.style.display = rep.available ? '' : 'none'; if (rep.available) repairBtn.title = `Napraw wszystkie uszkodzone budowle (${rep.count})`; }
       }
 
       if (threatsEl && !isWave && !isVic && ai && typeof ai.getNextWavePreview === 'function') {
@@ -2004,6 +2228,9 @@
       const pauseBtn = hudIslandsEl.querySelector('[data-top-act="pause"]');
       if (pauseBtn) pauseBtn.classList.toggle('is-active', Boolean(session.tacticalPaused));
       if (pauseOverlayEl) pauseOverlayEl.style.display = session.tacticalPaused ? 'flex' : 'none';
+
+      const rallyBtn = hudIslandsEl.querySelector('[data-top-act="rally"]');
+      if (rallyBtn) rallyBtn.classList.toggle('is-active', rallyMode || Boolean(rallyPoint));
 
       if (dlc) {
         const m = dlc.computeKoloniaSessionMetrics(session);
@@ -2030,21 +2257,20 @@
       const isWave = session.defense.phase === 'active';
       const tool = session.tool;
 
-      // W czasie bitwy: Panel Dowodzenia (3 Zdolności Króla Q/E/F) + Najemnicy
       if (isWave) {
         const cds = session.defense.kingPowers || {};
         const powersHtml = sil.KING_POWERS.map((p) => {
           const cd = cds[p.id] || 0;
           const pct = cd > 0 ? Math.min(100, Math.round((cd / p.cooldown) * 100)) : 0;
           const ok = cd <= 0 && canAffordQuick(session.resources, p.cost);
-          return `<button type="button" class="kol-power-btn" data-king-power="${p.id}" data-tip="${esc(`${p.name} [${p.key}]: ${p.desc}`)}" ${ok ? '' : 'disabled'}><span class="kol-power-cd" style="width:${pct}%;"></span><span style="position:relative;display:inline-flex;align-items:center;gap:5px;">${gfx.renderIconSvg(p.icon, 14)}<strong>[${p.key}]</strong> ${esc(p.name)}</span><span style="position:relative;font-size:0.67rem;color:#fde68a;">${cd > 0 ? `${Math.ceil(cd)}s` : costInlineText(p.cost)}</span></button>`;
+          return `<button type="button" class="kol-power-btn" data-king-power="${p.id}" data-tip="${esc(`${p.name} [${p.key}]: ${p.desc}`)}" ${ok ? '' : 'disabled'}><span class="kol-power-cd" style="width:${pct}%;"></span><span style="position:relative;display:inline-flex;align-items:center;gap:5px;">${gfx.renderIconSvg(p.icon, 14)}<strong>[${p.key}]</strong> ${esc(p.name)}</span><span data-kp-lbl style="position:relative;font-size:0.67rem;color:#fde68a;">${cd > 0 ? `${Math.ceil(cd)}s` : costInlineText(p.cost)}</span></button>`;
         }).join('');
         const mercs = sil.UNITS.filter((u) => u.group === 'merc').map((u) => `<button type="button" class="kol-slot" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}"><div class="kol-slot-thumb"><img src="${gfx.getUnitPortrait(u.id, 1, 'default')}" alt="" /></div><div class="kol-slot-info"><div class="kol-slot-name">${esc(u.name)}</div><div class="kol-slot-cost">${costHtml(u.cost)}</div></div></button>`).join('');
         dockEl.innerHTML = `<div class="kol-powers-row">${powersHtml}</div><div class="kol-cards-row">${mercs}</div>`;
+        updateDockAffordability();
         return;
       }
 
-      // W czasie pokoju: 4 czytelne tryby (Buduj, Teren [Kop/Zasyp], Armia, Rozbierz)
       const toolsHtml = `
         <div class="kol-tool-bar">
           <button type="button" class="kol-tool-btn ${tool === 'build' ? 'is-active' : ''}" data-set-tool="build">${gfx.renderIconSvg('build', 13)} Buduj <kbd>1</kbd></button>
@@ -2062,8 +2288,11 @@
         rightTopHtml = `<div class="kol-cat-bar">${cats.map((c) => `<button type="button" class="kol-cat-chip ${session.buildCat === c.id ? 'is-active' : ''}" data-set-cat="${c.id}">${c.label}</button>`).join('')}<button type="button" class="kol-btn kol-btn-xs" data-dock-act="rotate" title="Obrót (R)">${gfx.renderIconSvg('rotate', 12)} R</button></div>`;
         const list = sil.BLOCKS.filter((b) => b.cat === session.buildCat && !b.autoOnly);
         contentHtml = `<div class="kol-cards-row">${list.map((b) => {
-          const unlocked = sil.isBlockUnlocked(session, b.id);
-          return `<button type="button" class="kol-slot ${session.selectedBlockId === b.id ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}" data-pick-block="${b.id}" data-tip="${esc(`${b.name} (${sil.computeBuildTimeSec(b)}s): ${b.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir, 1)}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(b.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(b.cost) : `Fala ${b.unlockWave}`}</div></div></button>`;
+          const dlcOk = sil.isDlcUnlocked(session, b.dlcKey);
+          const waveOk = session.defense.waveNumber >= (b.unlockWave || 1);
+          const unlocked = dlcOk && waveOk;
+          const lockTxt = !dlcOk ? 'Wymaga DLC' : `Fala ${b.unlockWave}`;
+          return `<button type="button" class="kol-slot ${session.selectedBlockId === b.id ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}" data-pick-block="${b.id}" data-tip="${esc(`${b.name} (${sil.computeBuildTimeSec(b)}s): ${b.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getStructureThumbnail(b.id, b.w, b.h, session.buildDir, 1)}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(b.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(b.cost) : `<span style="color:#fbbf24;">${lockTxt}</span>`}</div></div></button>`;
         }).join('')}</div>`;
       } else if (tool === 'dig' || tool === 'terrain') {
         const sub = session.terrainSubTool || 'dig';
@@ -2072,7 +2301,7 @@
       } else if (tool === 'units') {
         contentHtml = `<div class="kol-cards-row">${sil.UNITS.map((u) => {
           const unlocked = sil.isUnitUnlocked(session, u.id);
-          return `<button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getUnitPortrait(u.id, 1, 'default')}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(u.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(u.cost) : `Fala ${u.unlockWave}`}</div></div></button>`;
+          return `<button type="button" class="kol-slot ${!unlocked ? 'is-locked' : ''}" data-recruit-unit="${u.id}" data-tip="${esc(`${u.name}: ${u.desc}`)}" ${!unlocked ? 'disabled' : ''}><div class="kol-slot-thumb"><img src="${gfx.getUnitPortrait(u.id, 1, 'default')}" alt="" />${!unlocked ? `<span class="kol-slot-lock">${gfx.renderIconSvg('lock', 13)}</span>` : ''}</div><div class="kol-slot-info"><div class="kol-slot-name">${esc(u.name)}</div><div class="kol-slot-cost">${unlocked ? costHtml(u.cost) : `<span style="color:#fbbf24;">Fala ${u.unlockWave}</span>`}</div></div></button>`;
         }).join('')}</div>`;
       } else {
         contentHtml = `<div class="kol-cards-row"><div class="kol-slot" style="min-width:260px;cursor:default;"><div class="kol-slot-thumb">${gfx.renderIconSvg('trash', 18)}</div><div class="kol-slot-info"><div class="kol-slot-name">Rozbiórka konstrukcji</div><div class="kol-slot-cost">Plac 100% · Gotowe 65%</div></div></div></div>`;
@@ -2091,6 +2320,18 @@
       dockEl.querySelectorAll('[data-recruit-unit]').forEach((btn) => {
         const def = sil.UNIT_MAP.get(btn.dataset.recruitUnit);
         if (def && sil.isUnitUnlocked(session, def.id)) btn.classList.toggle('is-poor', !canAffordQuick(session.resources, def.cost));
+      });
+      const cds = (session.defense && session.defense.kingPowers) || {};
+      dockEl.querySelectorAll('[data-king-power]').forEach((btn) => {
+        const p = sil.KING_POWER_MAP.get(btn.dataset.kingPower);
+        if (!p) return;
+        const cd = cds[p.id] || 0;
+        const pct = cd > 0 ? Math.min(100, Math.round((cd / p.cooldown) * 100)) : 0;
+        btn.disabled = !(cd <= 0 && canAffordQuick(session.resources, p.cost));
+        const cdBar = btn.querySelector('.kol-power-cd');
+        if (cdBar) cdBar.style.width = `${pct}%`;
+        const lbl = btn.querySelector('[data-kp-lbl]');
+        if (lbl) lbl.textContent = cd > 0 ? `${Math.ceil(cd)}s` : costInlineText(p.cost);
       });
     }
 
@@ -2122,16 +2363,19 @@
     }
 
     function closeInGameModal() { if (modalEl) { modalEl.remove(); modalEl = null; } modalOpen = false; }
-  // === KONIEC CZĘŚCI 2/3 — WKLEJ CZĘŚĆ 3/3 BEZPOŚREDNIO PONIŻEJ ===
-     // =====================================================================
-    // 8. PĘTLA ROZGRYWKI, 3 WYSPY HUD, MINIMAPA, SKRÓTY I EFEKTY v10.0
-    // =====================================================================
+
+    // =======================================================================
+    // 9. URUCHOMIENIE ROZGRYWKI, PĘTLA 1×–3×, MINIMAPA I ZDARZENIA
+    // =======================================================================
     function startGameplay(newSession) {
       teardownMenu();
       teardownGameplay();
       screen = 'play';
       session = newSession;
       inspectorTab = 'actions';
+      rallyMode = false;
+      rallyPoint = null;
+      mobCamAtFront = false;
       prevWavePhase = session.defense.phase;
       elapsedTime = 0;
       hudAcc = 0;
@@ -2198,7 +2442,6 @@
         resizeObs.observe(shell);
       }
 
-      // 3 lekkie wyspy HUD v10.0
       hudIslandsEl = document.createElement('div');
       hudIslandsEl.className = 'kol-hud-islands';
       hudIslandsEl.innerHTML = `
@@ -2221,7 +2464,7 @@
               <button type="button" class="kol-speed-btn" data-speed="2">2×</button>
               <button type="button" class="kol-speed-btn" data-speed="3">3×</button>
             </div>
-            <button type="button" class="kol-btn kol-btn-xs" data-top-act="delay" title="Przesuń falę">+0z</button>
+            <button type="button" class="kol-btn kol-btn-xs" data-top-act="delay" title="Przesuń następną falę o +30-45s">+0z</button>
             <button type="button" class="kol-btn kol-btn-xs kol-btn-red" data-top-act="call-wave">Szturm</button>
             <button type="button" class="kol-btn kol-btn-xs kol-btn-green" data-top-act="repair-all" style="display:none;">${gfx.renderIconSvg('wrench', 12)}</button>
           </div>
@@ -2229,6 +2472,8 @@
         </div>
 
         <div class="kol-island kol-sys-island">
+          <button type="button" class="kol-btn kol-btn-xs" data-top-act="rally" title="Zbiórka całej armii [G] · Shift+G = Auto AI">${gfx.renderIconSvg('flag', 13)}</button>
+          <button type="button" class="kol-btn kol-btn-xs kol-mob-cam-btn" data-top-act="mob-cam-toggle" title="Przeskocz Zamek ↔ Front">${gfx.renderIconSvg('eye', 13)}</button>
           <button type="button" class="kol-btn kol-btn-xs ${settings.musicEnabled ? '' : 'is-muted'}" data-top-act="toggle-music" title="Audio">${gfx.renderIconSvg('music', 14)}</button>
           <button type="button" class="kol-btn kol-btn-xs" data-top-act="open-modal" title="Opcje i zapis (Esc)">${gfx.renderIconSvg('gear', 14)}</button>
         </div>
@@ -2237,7 +2482,6 @@
 
       cmdBannerEl = document.createElement('div');
       cmdBannerEl.className = 'kol-cmd-banner';
-      cmdBannerEl.textContent = 'Kliknij miejsce na mapie, dokąd ma pójść postać (Esc lub PPM anuluje)';
       shell.appendChild(cmdBannerEl);
 
       guideEl = document.createElement('aside');
@@ -2354,11 +2598,13 @@
             pointer.digDragging = false;
             pointer.undigDragging = false;
             pointer.fillDragging = false;
+            rallyMode = false;
             if (prevWavePhase === 'active') {
               session.tool = 'units';
               music.setMode('combat');
             } else if (prevWavePhase === 'victory_march') {
               clearSelection();
+              rallyPoint = null;
               music.setMode('combat');
               music.setIntensity(0.85);
             } else {
@@ -2373,7 +2619,7 @@
           }
 
           hudAcc += dt;
-          if (hudAcc >= 0.22) {
+          if (hudAcc >= 0.20) {
             hudAcc = 0;
             updateTopBarValues();
             updateEpilogueBar();
@@ -2402,6 +2648,7 @@
           quality: renderQ,
           canPlaceHere: (gx, gy) => sil.canPlaceStructure(session, session.selectedBlockId, gx, gy).ok
         });
+        drawTacticalOverlays();
       }, { maxDt: 0.05 });
 
       loop.start();
@@ -2423,6 +2670,22 @@
     const simCallbacks = {
       onToast(msg) { ctx.toast(msg, 'info'); },
       onShoot(isHeavy) { playSfx('playTile', isHeavy ? 2 : 5); },
+      onJumpStart(x, y) {
+        if (particles && settings.graphicsQuality !== 'low') {
+          particles.burst((x + 0.5) * ts, (y + 1) * ts, {
+            count: pCnt(5), speedMin: 18, speedMax: 65,
+            colors: ['#cbd5e1', '#a8a29e'], gravity: 140, lifeMin: 0.16, lifeMax: 0.34, sizeMin: 1.5, sizeMax: 2.8
+          });
+        }
+      },
+      onJumpLand(x, y) {
+        if (particles && settings.graphicsQuality !== 'low') {
+          particles.burst((x + 0.5) * ts, (y + 1) * ts, {
+            count: pCnt(7), speedMin: 22, speedMax: 80,
+            colors: ['#854d1e', '#cbd5e1', '#a8a29e'], gravity: 180, lifeMin: 0.18, lifeMax: 0.38, sizeMin: 1.8, sizeMax: 3.2
+          });
+        }
+      },
       onBuildComplete(st, def) {
         const wx = (st.x + st.w * 0.5) * ts;
         const wy = (st.y - st.h * 0.5 + 0.5) * ts;
@@ -2689,9 +2952,35 @@
         if (!btn) return;
         const act = btn.dataset.topAct;
         if (act === 'pause') { sil.toggleTacticalPause(session); playSfx('playClick'); updateTopBarValues(); }
-        else if (act === 'call-wave') { const r = sil.startWaveNow(session, simCallbacks); if (!r.ok) ctx.toast(r.reason, 'warn'); else { updateTopBarValues(); renderDock(); } }
+        else if (act === 'rally') {
+          if (e.shiftKey || (rallyPoint && !rallyMode)) {
+            const cnt = resetArmyToAuto();
+            playSfx('playClick');
+            ctx.toast(cnt > 0 ? `Przywrócono Auto AI dla ${cnt} żołnierzy.` : 'Zbiórka wyłączona.', 'info');
+          } else {
+            rallyMode = !rallyMode;
+            session.commandingMoveUnitId = null;
+            playSfx('playClick');
+          }
+          syncCmdBanner();
+          updateTopBarValues();
+        } else if (act === 'mob-cam-toggle' && camera) {
+          mobCamAtFront = !mobCamAtFront;
+          playSfx('playClick');
+          if (!mobCamAtFront) {
+            camera.setPosition(Math.max(camera.width * 0.5, 18 * ts), (session.world.kingGroundY - 2) * ts);
+          } else {
+            let fx = 30;
+            if (session.defense.enemies.length > 0) fx = session.defense.enemies[0].x - 4;
+            else session.world.structures.forEach((st) => {
+              const b = sil.BLOCK_MAP.get(st.defId);
+              if (b && !b.isEnemyStruct && st.x > fx) fx = st.x;
+            });
+            camera.setPosition(fx * ts, (session.world.kingGroundY - 2) * ts);
+          }
+        } else if (act === 'call-wave') { const r = sil.startWaveNow(session, simCallbacks); if (!r.ok) ctx.toast(r.reason, 'warn'); else { updateTopBarValues(); renderDock(); } }
         else if (act === 'delay') { const r = sil.delayWave(session); if (r.ok) { playSfx('playClick'); ctx.toast(`+${r.addedSec}s`, 'info'); updateTopBarValues(); } else ctx.toast(r.reason, 'warn'); }
-        else if (act === 'repair-all') { const r = sil.repairAllStructures(session); if (r.ok) { playSfx('playTile', 4); ctx.toast(`Naprawiono ${r.repaired}`, 'ok'); updateTopBarValues(); } }
+        else if (act === 'repair-all') { const r = sil.repairAllStructures(session); if (r.ok) { playSfx('playTile', 4); ctx.toast(`Naprawiono ${r.repaired} budowli.`, 'ok'); updateTopBarValues(); syncInspector(true); } else ctx.toast(r.reason, 'warn'); }
         else if (act === 'toggle-music') { const nextOn = !settings.musicEnabled; settings = sil.saveSettings({ musicEnabled: nextOn }); applyMasterAudio(undefined, nextOn); playSfx('playToggle', nextOn); }
         else if (act === 'open-modal') { playSfx('playClick'); openInGameModal(); }
       });
@@ -2702,13 +2991,13 @@
       const jumpTo = (e) => {
         if (!session || !camera) return;
         const r = canvas.getBoundingClientRect();
-        const nx = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
-        const ny = clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1);
+        const nx = sil.clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
+        const ny = sil.clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1);
         camera.setPosition(nx * session.world.width * ts, ny * session.world.height * ts);
       };
       canvas.addEventListener('pointerdown', (e) => { pointer.minimapDragging = true; jumpTo(e); });
-      window.addEventListener('pointermove', (e) => { if (pointer.minimapDragging) jumpTo(e); }, { passive: true });
-      window.addEventListener('pointerup', () => { pointer.minimapDragging = false; });
+      ctx.on(window, 'pointermove', (e) => { if (pointer.minimapDragging) jumpTo(e); }, { passive: true });
+      ctx.on(window, 'pointerup', () => { pointer.minimapDragging = false; });
     }
 
     function bindDockEvents(el) {
@@ -2723,21 +3012,21 @@
         const kpBtn = e.target.closest('[data-king-power]');
         if (kpBtn) {
           const r = sil.triggerKingPower(session, kpBtn.dataset.kingPower, simCallbacks);
-          if (r.ok) { ctx.toast(r.msg, 'ok'); updateTopBarValues(); renderDock(); }
+          if (r.ok) { ctx.toast(r.msg, 'ok'); updateTopBarValues(); updateDockAffordability(); }
           else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
           return;
         }
         const toolBtn = e.target.closest('[data-set-tool]');
         if (toolBtn) {
           session.tool = toolBtn.dataset.setTool;
-          session.commandingMoveUnitId = null;
+          session.commandingMoveUnitId = null; rallyMode = false;
           pointer.digDragging = false; pointer.undigDragging = false; pointer.fillDragging = false;
           playSfx('playClick'); renderDock(); syncInspector(true); return;
         }
         const subBtn = e.target.closest('[data-set-subtool]');
         if (subBtn) {
           session.terrainSubTool = subBtn.dataset.setSubtool;
-          session.tool = 'terrain';
+          session.tool = 'terrain'; rallyMode = false;
           playSfx('playClick'); renderDock(); return;
         }
         const catBtn = e.target.closest('[data-set-cat]');
@@ -2753,7 +3042,7 @@
         if (blockBtn) {
           const def = sil.BLOCK_MAP.get(blockBtn.dataset.pickBlock);
           if (def && !def.autoOnly && sil.isBlockUnlocked(session, def.id)) {
-            session.selectedBlockId = def.id; session.selectedBlockDef = def; session.tool = 'build';
+            session.selectedBlockId = def.id; session.selectedBlockDef = def; session.tool = 'build'; rallyMode = false;
             playSfx('playClick'); renderDock(); syncInspector(true);
           }
           return;
@@ -2795,12 +3084,17 @@
         if (act === 'close') clearSelection();
         else if (act === 'focus-unit' && camera) { const u = session.units.find((x) => x.id === session.selectedUnitId); if (u) camera.setPosition(u.x * ts, u.y * ts); }
         else if (act === 'focus-enemy' && camera) { const en = session.defense.enemies.find((x) => x.id === session.selectedEnemyId); if (en) camera.setPosition(en.x * ts, en.y * ts); }
-        else if (act === 'cmd-move' && session.selectedUnitId) { session.commandingMoveUnitId = session.commandingMoveUnitId === session.selectedUnitId ? null : session.selectedUnitId; syncInspector(true); }
+        else if (act === 'cmd-move' && session.selectedUnitId) { rallyMode = false; session.commandingMoveUnitId = session.commandingMoveUnitId === session.selectedUnitId ? null : session.selectedUnitId; syncInspector(true); }
         else if (act === 'cmd-hold' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'hold'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
         else if (act === 'cmd-retreat' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'retreat'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
         else if (act === 'cmd-auto' && session.selectedUnitId) { session.commandingMoveUnitId = null; const r = sil.issueUnitOrder(session, session.selectedUnitId, 'auto'); if (r.ok) ctx.toast(r.msg, 'info'); syncInspector(true); }
         else if (act === 'upgrade-unit' && session.selectedUnitId) { const r = sil.upgradeUnit(session, session.selectedUnitId); if (r.ok) { playSfx('playWin'); ctx.toast(`Awans: Poz. ${r.level}!`, 'ok'); updateTopBarValues(); syncInspector(true); } else { playSfx('playError'); ctx.toast(r.reason, 'warn'); } }
         else if (act === 'upgrade-struct' && session.selectedStructId) { const r = sil.upgradeStructure(session, session.selectedStructId); if (r.ok) { playSfx('playTile', 5); ctx.toast(r.perk || `Poz. ${r.level}!`, 'ok'); updateTopBarValues(); syncInspector(true); } else { playSfx('playError'); ctx.toast(r.reason, 'warn'); } }
+        else if (act === 'repair-one' && session.selectedStructId) {
+          const r = repairSingleStructure(session.selectedStructId);
+          if (r.ok) { playSfx('playTile', 4); ctx.toast('Naprawiono budowlę.', 'ok'); updateTopBarValues(); syncInspector(true); }
+          else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
+        }
         else if (act === 'toggle-gate') { sil.toggleGateAt(session, session.selectedStructId); playSfx('playClick'); syncInspector(true); }
         else if (act === 'rotate-struct') { const st = session.world.structures.get(session.selectedStructId); if (st) { sil.rotateStructureAt(session, st.x, st.y); playSfx('playClick'); syncInspector(true); } }
         else if (act === 'salvage-struct') {
@@ -2866,7 +3160,7 @@
         const isVic = isVictoryPhase(session.defense.phase);
         const isTerrainTool = session.tool === 'dig' || session.tool === 'terrain';
 
-        if (e.button === 2 && isTerrainTool && isPrep && !session.commandingMoveUnitId) {
+        if (e.button === 2 && isTerrainTool && isPrep && !session.commandingMoveUnitId && !rallyMode) {
           pointer.undigDragging = true; pointer.digDragging = false; pointer.fillDragging = false;
           pointer.digStartX = gx; pointer.digStartY = gy;
           return;
@@ -2877,6 +3171,15 @@
           return;
         }
         if (e.button !== 0 || isVic) return;
+
+        if (rallyMode) {
+          const r = issueArmyRallyTo(gx, gy);
+          playSfx(r.ok ? 'playFlag' : 'playError', true);
+          ctx.toast(r.ok ? `Zbiórka! Wysłano ${r.count} żołnierzy na wyznaczoną pozycję.` : r.reason, r.ok ? 'ok' : 'warn');
+          syncCmdBanner();
+          updateTopBarValues();
+          return;
+        }
 
         if (session.commandingMoveUnitId) {
           const r = sil.issueUnitOrder(session, session.commandingMoveUnitId, 'move', { x: gx, y: gy });
@@ -2896,6 +3199,11 @@
         if (directEnemy) { session.selectedEnemyId = directEnemy.id; session.selectedUnitId = null; session.selectedStructId = null; inspectorTab = 'actions'; playSfx('playClick'); syncInspector(true); return; }
 
         if (session.tool === 'build') {
+          // Inteligentny LPM: klik na istniejącą budowlę lub własną postać otwiera Inspektor zamiast błędu
+          if (sil.getStructureAt(session.world, gx, gy) || hitTestUnit(pointer.worldX, pointer.worldY)) {
+            inspectEntityAt(pointer.worldX, pointer.worldY, gx, gy);
+            return;
+          }
           const r = sil.placeStructure(session, session.selectedBlockId, gx, gy, session.buildDir, {
             onBuild(st) { if (particles) particles.burst((st.x + st.w * 0.5) * ts, (st.y - st.h * 0.5 + 0.5) * ts, { count: pCnt(10), colors: ['#d99b52', '#fde047'], gravity: 180 }); }
           });
@@ -2947,7 +3255,8 @@
           return;
         }
         if (pointer.panning && !pointer.panMoved && e && e.button === 2 && session && !isVictoryPhase(session.defense.phase)) {
-          if (session.commandingMoveUnitId) { session.commandingMoveUnitId = null; syncInspector(true); }
+          if (rallyMode) { rallyMode = false; syncCmdBanner(); updateTopBarValues(); }
+          else if (session.commandingMoveUnitId) { session.commandingMoveUnitId = null; syncInspector(true); }
           else if (session.selectedUnitId) {
             const r = sil.issueUnitOrder(session, session.selectedUnitId, 'move', { x: Math.floor(pointer.worldX), y: Math.floor(pointer.worldY) });
             if (r.ok) { playSfx('playFlag', true); ctx.toast(r.msg, 'ok'); syncInspector(true); }
@@ -2987,6 +3296,7 @@
       const k = e.key.toLowerCase();
       if (k === 'escape') {
         if (modalOpen) { closeInGameModal(); return; }
+        if (rallyMode) { rallyMode = false; syncCmdBanner(); updateTopBarValues(); return; }
         if (session.commandingMoveUnitId) { session.commandingMoveUnitId = null; syncInspector(true); return; }
         if (session.selectedUnitId || session.selectedEnemyId || session.selectedStructId) { clearSelection(); return; }
       }
@@ -3002,6 +3312,21 @@
         return;
       }
 
+      if (k === 'g' && !isVictoryPhase(session.defense.phase)) {
+        if (e.shiftKey) {
+          const cnt = resetArmyToAuto();
+          playSfx('playClick');
+          ctx.toast(cnt > 0 ? `Przywrócono Auto AI dla ${cnt} żołnierzy.` : 'Zbiórka wyłączona.', 'info');
+        } else {
+          rallyMode = !rallyMode;
+          session.commandingMoveUnitId = null;
+          playSfx('playClick');
+        }
+        syncCmdBanner();
+        updateTopBarValues();
+        return;
+      }
+
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       keysDown.add(k);
 
@@ -3009,7 +3334,7 @@
         const powerByKey = { q: 'arrow_volley', e: 'war_horn', f: 'emergency_repair' };
         if (powerByKey[k]) {
           const r = sil.triggerKingPower(session, powerByKey[k], simCallbacks);
-          if (r.ok) { ctx.toast(r.msg, 'ok'); updateTopBarValues(); renderDock(); }
+          if (r.ok) { ctx.toast(r.msg, 'ok'); updateTopBarValues(); updateDockAffordability(); }
           else { playSfx('playError'); ctx.toast(r.reason, 'warn'); }
         }
         return;
@@ -3017,10 +3342,10 @@
 
       if (isVictoryPhase(session.defense.phase)) return;
       if (k === 'r') { session.buildDir = session.buildDir === 1 ? -1 : 1; playSfx('playClick'); renderDock(); }
-      else if (k === '1') { session.tool = 'build'; renderDock(); }
-      else if (k === '2') { session.tool = 'terrain'; renderDock(); }
-      else if (k === '3') { session.tool = 'units'; renderDock(); }
-      else if (k === '4') { session.tool = 'salvage'; renderDock(); }
+      else if (k === '1') { session.tool = 'build'; rallyMode = false; renderDock(); }
+      else if (k === '2') { session.tool = 'terrain'; rallyMode = false; renderDock(); }
+      else if (k === '3') { session.tool = 'units'; rallyMode = false; renderDock(); }
+      else if (k === '4') { session.tool = 'salvage'; rallyMode = false; renderDock(); }
     });
 
     ctx.on(document, 'keyup', (e) => { keysDown.delete(String(e.key || '').toLowerCase()); });
@@ -3056,7 +3381,7 @@
   }
 
   // =========================================================================
-  // 9. REJESTRACJA W UNIWERSALNYM SILNIKU GIER (window.GameEngine)
+  // 10. REJESTRACJA W UNIWERSALNYM SILNIKU GIER (window.GameEngine)
   // =========================================================================
   GameEngine.register(GAME_ID, {
     _instance: null,
@@ -3068,7 +3393,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie modułów Średniowiecznej Kolonii Króla v10.0...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie modułów Średniowiecznej Kolonii Króla v10.1...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
