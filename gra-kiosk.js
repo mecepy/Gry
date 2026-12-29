@@ -1,14 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler
-   Plik: gra-kiosk.js (v1.0 — Etap 7/8 + 8/8)
-   Zakres:
-     - Automatyczne ładowanie 4 modułów (dane, klienci, produkty, grafika)
-     - Silnik audio Web Audio API (12 efektów SFX + Radio PRL z 3 stacjami)
-     - Panorama 2D + płynny obrót (A/D, Q/W/E) + Edge Panning przy Drag & Drop
-     - Obsługa kasy i terminala przez mysz oraz Numpad + Enter
-     - Szuflada na 15 nominałów Banku Mecepy (6 banknotów + 9 monet)
-     - Kontrola wieku 18+ z Dowodem Osobistym i Lupa do wykrywania fałszywek
-     - Paczka w Kiosku, wygrane zdrapki, Zeszyt Hurtowni, Ulepszenia, Raport Dnia
+   Plik: gra-kiosk.js (v1.1 — Etap 4/5 + 5/5)
+   Zmiany v1.1:
+     - Brak limitu czasu na klienta (spokojna rozgrywka oparta na dokładności
+       i Serii Bezbłędnych Obsług — Combo)
+     - Wbudowany skaner kodów od 1. dnia z automatyczną sumą do przepisania
+       (plus przycisk PRZEPISZ [Spacja] po zakupie Integracji Skaner->Kasa)
+     - Chowanie dolnego doku, gdy terminal czeka na przeciągnięcie do okienka
+     - Lampa UV Banku Mecepy w Lupie, rabat -10% w Hurtowni, podgląd banknotu
+       w szufladzie, 5 Eventów Dnia i 6 gości specjalnych z premiami
    Rejestracja: GameEngine.register('kiosk', ...)
    Zero emoji · 100% Canvas 2D + SVG
    ========================================================================== */
@@ -16,8 +16,8 @@
   'use strict';
 
   const GAME_ID = 'kiosk';
-  const STYLE_ID = 'ksk-v1-0-styles';
-  const CACHE_VER = '1';
+  const STYLE_ID = 'ksk-v1-1-styles';
+  const CACHE_VER = '1.1';
 
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kiosk-dane.js',     globalName: 'KioskDane' },
@@ -97,7 +97,7 @@
   }
 
   // =========================================================================
-  // 1. SILNIK AUDIO WEB AUDIO + RADIO PRL (3 STACJE + 12 EFEKTÓW SFX)
+  // 1. SILNIK AUDIO WEB AUDIO + RADIO PRL (3 STACJE + 14 EFEKTÓW SFX)
   // =========================================================================
   const RADIO_STATIONS = Object.freeze([
     {
@@ -163,7 +163,6 @@
           sfxGain.gain.value = masterVol * 0.65;
           sfxGain.connect(ac.destination);
 
-          // Analogowy filtr pasmowy imitujący mały głośnik radia Unitra
           radioBand = ac.createBiquadFilter();
           radioBand.type = 'bandpass';
           radioBand.frequency.value = 1150;
@@ -237,7 +236,6 @@
         osc.start(t); osc.stop(t + st.stepDur * 1.85);
       }
 
-      // Delikatny puls perkusyjny co 4 kroki
       if (idx % 4 === 0 && noiseBuf) {
         const src = ac.createBufferSource();
         src.buffer = noiseBuf;
@@ -309,7 +307,7 @@
       setRadioEnabled(on) { radioEnabled = Boolean(on); syncGains(); },
       setStation(idx) {
         radioStation = ((Number(idx) || 0) % RADIO_STATIONS.length + RADIO_STATIONS.length) % RADIO_STATIONS.length;
-        noiseBurst(0.14, 0.28, 2800); // szum strojenia skali FM!
+        noiseBurst(0.14, 0.28, 2800);
         syncGains();
         return RADIO_STATIONS[radioStation];
       },
@@ -326,7 +324,12 @@
         tone(2960, 0.26, 'triangle', 0.16, 0.01);
         noiseBurst(0.09, 0.18, 900, 0.04);
       },
-      playScan() { tone(2150, 0.09, 'square', 0.16); },
+      playScan() { tone(2350, 0.075, 'square', 0.14); },
+      playUv() { tone(520, 0.18, 'sine', 0.14, 0, 880); },
+      playStreak() {
+        tone(587.33, 0.11, 'triangle', 0.20, 0);
+        tone(880.0, 0.16, 'triangle', 0.22, 0.09);
+      },
       playCard(ok = true) {
         if (ok) {
           tone(1320, 0.09, 'sine', 0.24, 0);
@@ -355,10 +358,13 @@
   }
 
   // =========================================================================
-  // 2. DOPRACOWANE STYLE CSS KIOSKU (POST-PRL ZIELONA STAL + MOSIĄDZ + LCD)
+  // 2. STYLE CSS KIOSKU v1.1 (POST-PRL ZIELONA STAL + SKANER + LAMPA UV + COMBO)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
+    const oldStyle = document.getElementById('ksk-v1-0-styles');
+    if (oldStyle) oldStyle.remove();
+
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
@@ -400,7 +406,7 @@
         padding: 28px 34px; gap: 24px;
       }
       .ksk-menu-left {
-        width: 370px; max-width: 100%;
+        width: 375px; max-width: 100%;
         display: flex; flex-direction: column; justify-content: space-between;
       }
       .ksk-brand-tag {
@@ -438,7 +444,7 @@
       .ksk-menu-btn span { font-size: 0.72rem; color: #94a3b8; }
 
       .ksk-menu-card {
-        align-self: flex-end; width: 320px; max-width: 100%;
+        align-self: flex-end; width: 325px; max-width: 100%;
         padding: 15px 17px; border-radius: 6px;
         background: var(--ksk-panel); border: 1.5px solid var(--ksk-border);
         box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
@@ -470,6 +476,7 @@
       .ksk-btn-green { background: linear-gradient(180deg, #16a34a 0%, #15803d 100%); border-color: #86efac; color: #f0fdf4; }
       .ksk-btn-red { background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%); border-color: #fca5a5; color: #fef2f2; }
       .ksk-btn-blue { background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%); border-color: #7dd3fc; color: #f0f9ff; }
+      .ksk-btn-uv { background: linear-gradient(180deg, #9333ea 0%, #581c87 100%); border-color: #d8b4fe; color: #faf5ff; }
       .ksk-btn-xs { padding: 4px 8px; font-size: 0.70rem; }
 
       /* --- GÓRNY PASEK HUD (3 WYSPY) --- */
@@ -490,35 +497,60 @@
         font-family: 'Space Grotesk', monospace; font-size: 0.90rem; font-weight: 800; color: #86efac;
         padding-right: 8px; border-right: 1px solid rgba(148, 163, 184, 0.2);
       }
-      .ksk-rep-box { display: flex; flex-direction: column; gap: 2px; min-width: 124px; }
-      .ksk-rep-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.66rem; font-weight: 800; }
+      .ksk-rep-box { display: flex; flex-direction: column; gap: 2px; min-width: 122px; }
+      .ksk-rep-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.65rem; font-weight: 800; gap: 6px; }
       .ksk-rep-track { height: 5px; border-radius: 3px; background: #1e293b; overflow: hidden; }
       .ksk-rep-fill { height: 100%; transition: width 0.25s ease, background 0.25s ease; }
+
+      .ksk-streak-pill {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 2px 7px; border-radius: 4px;
+        background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.42);
+        font-family: 'Space Grotesk', monospace; font-size: 0.70rem; font-weight: 800; color: #fde047;
+      }
+      .ksk-event-pill {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 2px 7px; border-radius: 4px; font-size: 0.66rem; font-weight: 800;
+        text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor;
+        background: rgba(9, 13, 22, 0.78);
+      }
 
       .ksk-cam-nav { display: inline-flex; align-items: center; gap: 4px; }
       .ksk-day-pill {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 3px 9px; border-radius: 4px;
         background: rgba(230, 184, 92, 0.14); border: 1px solid rgba(230, 184, 92, 0.36);
-        font-family: 'Space Grotesk', monospace; font-size: 0.77rem; font-weight: 800; color: #fef08a;
+        font-family: 'Space Grotesk', monospace; font-size: 0.76rem; font-weight: 800; color: #fef08a;
       }
 
-      /* --- DYMEK KLIENTA + CHECKLISTA ZAMÓWIENIA + KONTROLA 18+ --- */
+      /* --- DYMEK KLIENTA + CHECKLISTA ZAMÓWIENIA + KONTROLA 18+ (BEZ TIMERA) --- */
       .ksk-client-bar {
-        position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 22;
-        width: min(560px, calc(100% - 24px));
+        position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 22;
+        width: min(580px, calc(100% - 24px));
         background: linear-gradient(180deg, rgba(15, 23, 28, 0.94) 0%, rgba(9, 14, 18, 0.96) 100%);
         border: 1.5px solid rgba(230, 184, 92, 0.48); border-radius: 7px;
-        padding: 9px 12px; display: none; flex-direction: column; gap: 6px;
+        padding: 8px 12px; display: none; flex-direction: column; gap: 6px;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.68);
         backdrop-filter: blur(8px);
       }
+      .ksk-client-bar.is-special {
+        border-color: #fde047;
+        box-shadow: 0 14px 36px rgba(234, 179, 8, 0.25);
+      }
       .ksk-cli-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-      .ksk-cli-name { display: inline-flex; align-items: center; gap: 6px; font-size: 0.80rem; font-weight: 800; color: #fef3c7; }
+      .ksk-cli-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.80rem; font-weight: 800; color: #fef3c7; }
       .ksk-tier-pill { font-size: 0.62rem; font-weight: 800; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; }
-      .ksk-patience-wrap { flex: 1; min-width: 90px; max-width: 150px; display: flex; flex-direction: column; gap: 2px; }
-      .ksk-patience-track { height: 6px; border-radius: 3px; background: #1e293b; overflow: hidden; }
-      .ksk-patience-fill { height: 100%; transition: width 0.2s linear; }
+      .ksk-special-tag {
+        font-size: 0.62rem; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 3px;
+        background: linear-gradient(90deg, #eab308, #f59e0b); color: #090d16; letter-spacing: 0.05em;
+      }
+      .ksk-quality-pill {
+        font-size: 0.66rem; font-weight: 800; padding: 2px 7px; border-radius: 3px;
+        border: 1px solid rgba(74, 222, 128, 0.42); background: rgba(22, 163, 74, 0.16); color: #86efac;
+      }
+      .ksk-quality-pill.has-err {
+        border-color: rgba(248, 113, 113, 0.55); background: rgba(220, 38, 38, 0.18); color: #fca5a5;
+      }
       .ksk-cli-speech { font-size: 0.81rem; color: #f8fafc; line-height: 1.35; }
       .ksk-cli-items { display: flex; flex-wrap: wrap; gap: 5px; }
       .ksk-item-chip {
@@ -530,41 +562,67 @@
       .ksk-item-chip.is-18 { border-color: rgba(248, 113, 113, 0.65); }
       .ksk-cli-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 
-      /* --- DOLNY INTERAKTYWNY PANEL KASY / TERMINALA / SZUFLADY 15 NOMINAŁÓW --- */
+      /* --- DOLNY INTERAKTYWNY PANEL SKANERA, KASY I SZUFLADY 15 NOMINAŁÓW --- */
       .ksk-pos-dock {
         position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 25;
-        width: min(860px, calc(100% - 20px));
+        width: min(880px, calc(100% - 20px));
         background: linear-gradient(180deg, rgba(16, 23, 28, 0.97) 0%, rgba(8, 12, 16, 0.99) 100%);
         border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px;
-        padding: 10px 12px; display: none; flex-direction: column; gap: 8px;
+        padding: 9px 12px; display: none; flex-direction: column; gap: 7px;
         box-shadow: 0 20px 52px rgba(0, 0, 0, 0.85);
       }
-      .ksk-pos-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .ksk-scanner-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding: 6px 10px; border-radius: 5px;
+        background: linear-gradient(90deg, rgba(12, 74, 110, 0.45), rgba(15, 23, 42, 0.82));
+        border: 1px solid rgba(56, 189, 248, 0.48);
+      }
+      .ksk-scanner-sum {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-family: 'Space Grotesk', monospace; font-size: 0.82rem; color: #bae6fd;
+      }
+      .ksk-scanner-sum strong {
+        font-size: 1.06rem; color: #fef08a; background: rgba(9, 13, 22, 0.78);
+        padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(253, 224, 71, 0.45);
+      }
+
+      .ksk-pos-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .ksk-lcd-box {
-        display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 5px;
+        display: flex; align-items: center; gap: 10px; padding: 6px 11px; border-radius: 5px;
         background: #052e16; border: 1.5px solid #22c55e;
         font-family: 'Space Grotesk', monospace; color: #4ade80;
       }
       .ksk-lcd-box.is-card { background: #082f49; border-color: #38bdf8; color: #7dd3fc; }
-      .ksk-lcd-val { font-size: 1.25rem; font-weight: 800; min-width: 96px; text-align: right; letter-spacing: 0.04em; }
+      .ksk-lcd-val { font-size: 1.22rem; font-weight: 800; min-width: 92px; text-align: right; letter-spacing: 0.04em; }
 
       .ksk-numpad { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
       .ksk-np-btn {
-        min-width: 34px; height: 30px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.30);
+        min-width: 33px; height: 29px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.30);
         background: #1e293b; color: #f8fafc; font-family: 'Space Grotesk', monospace;
-        font-size: 0.84rem; font-weight: 800; cursor: pointer;
+        font-size: 0.82rem; font-weight: 800; cursor: pointer;
       }
       .ksk-np-btn:hover { border-color: #fde047; background: #334155; }
 
       .ksk-pricelist-strip {
-        display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 8px; border-radius: 4px;
-        background: rgba(254, 249, 195, 0.10); border: 1px dashed rgba(253, 224, 71, 0.38);
-        font-size: 0.72rem; color: #fef08a;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 4px 8px; border-radius: 4px;
+        background: rgba(254, 249, 195, 0.09); border: 1px dashed rgba(253, 224, 71, 0.35);
+        font-size: 0.71rem; color: #fef08a;
       }
 
-      /* Szuflada z 6 banknotami Banku Mecepy + 9 monetami */
-      .ksk-drawer-wrap { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22); }
-      .ksk-drawer-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.76rem; }
+      /* Szuflada z 6 banknotami Banku Mecepy + 9 monetami + miniatura banknotu klienta */
+      .ksk-drawer-wrap { display: flex; flex-direction: column; gap: 6px; }
+      .ksk-drawer-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; }
+      .ksk-client-note-preview {
+        display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px; border-radius: 4px;
+        background: rgba(15, 23, 42, 0.92); border: 1.5px solid rgba(253, 224, 71, 0.55);
+        cursor: pointer; color: #fef08a; font-size: 0.69rem; font-weight: 800;
+        transition: border-color 0.12s ease, transform 0.1s ease;
+      }
+      .ksk-client-note-preview:hover { border-color: #ffffff; transform: translateY(-1px); }
+      .ksk-client-note-preview.has-uv { border-color: #c084fc; color: #e9d5ff; }
+      .ksk-client-note-preview img { width: 54px; height: 27px; border-radius: 2px; display: block; }
+
       .ksk-notes-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
       .ksk-note-slot {
         padding: 4px; border-radius: 4px; border: 1.5px solid rgba(230, 184, 92, 0.35);
@@ -585,14 +643,14 @@
       .ksk-coin-slot:hover { border-color: #fde047; background: rgba(51, 65, 85, 0.95); }
       .ksk-coin-disc { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--c-rim); background: radial-gradient(circle, var(--c-in) 54%, var(--c-out) 58%); display: flex; align-items: center; justify-content: center; font-size: 0.56rem; color: #090d16; font-weight: 900; }
 
-      /* --- OKNA MODALNE (DOWÓD 18+, LUPA BANKNOTU, HURTOWNIA, ULEPSZENIA, RAPORT) --- */
+      /* --- OKNA MODALNE (DOWÓD 18+, LUPA + UV, HURTOWNIA, ULEPSZENIA, RAPORT) --- */
       .ksk-modal-bg {
         position: absolute; inset: 0; z-index: 40;
         background: rgba(4, 8, 12, 0.80); backdrop-filter: blur(5px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
       }
       .ksk-modal-card {
-        width: 100%; max-width: 640px; max-height: 92%;
+        width: 100%; max-width: 650px; max-height: 92%;
         background: linear-gradient(180deg, #131f1c 0%, #091012 100%);
         border: 1.5px solid rgba(230, 184, 92, 0.52); border-radius: 8px;
         overflow: hidden; display: flex; flex-direction: column;
@@ -603,11 +661,32 @@
         padding: 12px 16px; border-bottom: 1px solid rgba(230, 184, 92, 0.24);
         background: linear-gradient(90deg, rgba(22, 56, 43, 0.65), transparent);
       }
-      .ksk-modal-head h3 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; text-transform: uppercase; letter-spacing: 0.06em; color: #fef08a; }
+      .ksk-modal-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-family: 'Space Grotesk', sans-serif; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.06em; color: #fef08a; }
       .ksk-modal-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; }
       .ksk-modal-foot { padding: 10px 16px; border-top: 1px solid rgba(230, 184, 92, 0.22); background: rgba(6, 10, 12, 0.85); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .ksk-x-btn { background: transparent; border: 0; color: #94a3b8; font-size: 1.25rem; cursor: pointer; line-height: 1; }
       .ksk-x-btn:hover { color: #fff; }
+
+      /* Lampa UV podświetlenie banknotu */
+      .ksk-uv-stage {
+        position: relative; width: 100%; max-width: 420px; border-radius: 6px; overflow: hidden;
+        border: 2px solid #e6b85c; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+      }
+      .ksk-uv-stage.is-uv {
+        border-color: #c084fc;
+        box-shadow: 0 0 28px rgba(168, 85, 247, 0.55), 0 12px 30px rgba(0, 0, 0, 0.75);
+      }
+      .ksk-uv-stage.is-uv::after {
+        content: ''; position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.26), rgba(59, 7, 100, 0.34));
+        mix-blend-mode: screen;
+      }
+      .ksk-uv-report {
+        width: 100%; padding: 9px 11px; border-radius: 5px; font-size: 0.75rem; line-height: 1.45;
+        border: 1.5px solid #c084fc; background: rgba(59, 7, 100, 0.45); color: #f3e8ff;
+      }
+      .ksk-uv-report.is-alert { border-color: #f87171; background: rgba(127, 29, 29, 0.48); color: #fecaca; }
+      .ksk-uv-report.is-ok { border-color: #4ade80; background: rgba(20, 83, 45, 0.45); color: #bbf7d0; }
 
       /* Karta Dowodu Osobistego 18+ */
       .ksk-id-doc {
@@ -659,7 +738,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATORY WIDOKÓW OKIEN MODALNYCH I PANELU KASY
+  // 3. GENERATORY WIDOKÓW OKIEN MODALNYCH I PANELU KASY v1.1
   // =========================================================================
   function buildIdCardModalHtml(session, client, kli, dane) {
     const photo = kli.getClientIdPortrait(client);
@@ -696,7 +775,7 @@
             <span>Pełnoletni do: <strong style="color:#4ade80;">${esc(cutoffStr)}</strong></span>
           </div>
           <div style="font-size:0.73rem;color:#cbd5e1;line-height:1.4;">
-            Jeśli klient jest niepełnoletni, możesz <strong>odmówić sprzedaży</strong> (+3 Renomy, brak zysku) albo <strong>przymknąć oko i sprzedać</strong> (+35% ceny: ${esc(dane.formatPln(bribedGr))}, ale -10 Renomy i ryzyko mandatu w raporcie dnia).
+            Jeśli klient jest niepełnoletni, możesz <strong>odmówić sprzedaży</strong> (+3 Renomy, brak zysku) albo <strong>przymknąć oko i sprzedać</strong> (+35% ceny na skanerze: ${esc(dane.formatPln(bribedGr))}, ale -10 Renomy i ryzyko mandatu w raporcie dnia).
           </div>
         </div>
         <div class="ksk-modal-foot">
@@ -710,24 +789,47 @@
     `;
   }
 
-  function buildMagnifierModalHtml(noteObj, gfx, dane) {
+  function buildMagnifierModalHtml(noteObj, session, gfx, dane) {
     const imgUrl = gfx.getBanknoteDataUrl(noteObj, 400, 200);
     const spec = dane.BANKNOTE_MAP.get(noteObj.valueGr) || dane.BANKNOTES[0];
+    const hasUv = dane.hasUpgrade(session, 'eq_uv_lamp');
+
+    let uvPanelHtml = '';
+    if (hasUv) {
+      if (noteObj.isFake) {
+        uvPanelHtml = `
+          <div class="ksk-uv-report is-alert">
+            <strong>${esc(noteObj.uvNote || 'DETEKTOR UV: Wykryto fałszywy banknot!')}</strong><br/>
+            <span>Odrzucenie podróbki z Lampą UV daje <b>+5 Renomy</b> (+1 ekstra bonus UV).</span>
+          </div>
+        `;
+      } else {
+        uvPanelHtml = `
+          <div class="ksk-uv-report is-ok">
+            <strong>DETEKTOR UV BANKU MECEPY: Banknot autentyczny!</strong><br/>
+            <span>Nitka fluorescencyjna, pigment nominału ${esc(spec.label)} i pieczęć Rodu Mecepych poprawne.</span>
+          </div>
+        `;
+      }
+    }
 
     return `
-      <div class="ksk-modal-card" style="max-width:520px;">
+      <div class="ksk-modal-card" style="max-width:530px;">
         <div class="ksk-modal-head">
-          <h3>Lupa Banknotu — Kontrola Autentyczności (${esc(spec.label)})</h3>
+          <h3>${gfx.renderIconSvg(hasUv ? 'spark' : 'search', 16)} ${hasUv ? 'Lupa + Lampa UV Banku Mecepy' : 'Lupa Banknotu'} (${esc(spec.label)})</h3>
           <button type="button" class="ksk-x-btn" data-mod-act="close">×</button>
         </div>
         <div class="ksk-modal-body" style="align-items:center;">
-          <img src="${imgUrl}" alt="Powiększony banknot Banku Mecepy" style="width:100%;max-width:420px;border-radius:6px;border:2px solid #e6b85c;box-shadow:0 12px 30px rgba(0,0,0,0.7);" />
-          <div style="width:100%;font-size:0.74rem;color:#cbd5e1;background:rgba(15,25,24,0.85);padding:9px 11px;border-radius:5px;border:1px solid rgba(148,163,184,0.2);line-height:1.45;">
+          <div class="ksk-uv-stage ${hasUv ? 'is-uv' : ''}">
+            <img src="${imgUrl}" alt="Powiększony banknot Banku Mecepy" style="width:100%;display:block;" />
+          </div>
+          ${uvPanelHtml}
+          <div style="width:100%;font-size:0.73rem;color:#cbd5e1;background:rgba(15,25,24,0.85);padding:9px 11px;border-radius:5px;border:1px solid rgba(148,163,184,0.2);line-height:1.45;">
             <strong style="color:#fef08a;">Punkty kontrolne Banku Mecepy dla ${esc(spec.label)}:</strong><br/>
-            1. Napis u góry musi brzmieć dokładnie: <strong>WYDANO PRZEZ BANK MECEPY</strong>.<br/>
+            1. Nagłówek u góry: dokładnie <strong>WYDANO PRZEZ BANK MECEPY</strong>.<br/>
             2. Władca w medalionie: <strong>${esc(spec.kingName)}</strong> (z koroną, bez wygłupów).<br/>
             3. Pionowy pasek zabezpieczający po lewej i wyraźny numer seryjny.<br/>
-            4. Kolor banknotu zgodny z nominałem <strong>${esc(spec.label)}</strong>.
+            4. Paleta barw zgodna z nominałem <strong>${esc(spec.label)}</strong>.
           </div>
         </div>
         <div class="ksk-modal-foot">
@@ -747,30 +849,35 @@
     ];
     const allProds = prodMod.getAllProducts().filter((p) => dane.isProductUnlocked(session, p.id));
     const filtered = activeTab === 'all' ? allProds : allProds.filter((p) => p.zone === activeTab);
+    const hasDiscount = dane.hasUpgrade(session, 'eq_fast_restock');
 
     const cards = filtered.map((p) => {
       const stock = Math.max(0, Number(session.stock[p.id]) || 0);
-      const unitBuy = Math.round(p.packCostGr / Math.max(1, p.packSize));
+      const packCostGr = dane.getWholesalePackCostGr(session, p);
+      const unitBuy = Math.round(packCostGr / Math.max(1, p.packSize));
       const profit = p.priceGr - unitBuy;
-      const canBuy = session.moneyGr >= p.packCostGr && session.deliveries.length < 6;
+      const canBuy = session.moneyGr >= packCostGr && session.deliveries.length < 6;
       const thumb = prodMod.getProductThumbnail(p.id, 48, 48);
+      const costHtml = hasDiscount
+        ? `<s style="opacity:0.55;margin-right:4px;">${esc(dane.formatPln(p.packCostGr))}</s><b style="color:#4ade80;">${esc(dane.formatPln(packCostGr))}</b>`
+        : `<b>${esc(dane.formatPln(packCostGr))}</b>`;
+
       return `
         <div class="ksk-shop-card">
           <div class="ksk-shop-thumb"><img src="${thumb}" alt="" /></div>
           <div class="ksk-shop-info">
             <strong>${esc(p.name)} ${p.age18 ? '<span style="color:#f87171;">[18+]</span>' : ''}</strong>
             <span>Stan: <b style="color:${stock <= 2 ? '#f87171' : '#86efac'};">${stock} szt.</b> · Detal: ${esc(dane.formatPln(p.priceGr))} (+${esc(dane.formatPln(profit))}/szt.)</span>
-            <span>Paczka: ${p.packSize} szt. za <b>${esc(dane.formatPln(p.packCostGr))}</b></span>
+            <span>Paczka: ${p.packSize} szt. za ${costHtml}</span>
           </div>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-order-prod="${esc(p.id)}" ${canBuy ? '' : 'disabled'}>Zamów</button>
         </div>
       `;
     }).join('');
 
-    const hasFastRestock = dane.hasUpgrade(session, 'eq_fast_restock');
     const delInfo = session.deliveries.length > 0
-      ? `Kartony pod ladą: <strong style="color:#fef08a;">${session.deliveries.length}/6</strong>`
-      : 'Brak kartonów pod ladą.';
+      ? `Kartony pod ladą: <strong style="color:#fef08a;">${session.deliveries.length}/6</strong>${hasDiscount ? ' · <span style="color:#4ade80;">Rabat Hurtownika -10% aktywny!</span>' : ''}`
+      : `Brak kartonów pod ladą.${hasDiscount ? ' · <span style="color:#4ade80;">Rabat Hurtownika -10% aktywny!</span>' : ''}`;
 
     return `
       <div class="ksk-modal-card">
@@ -785,9 +892,9 @@
           <div class="ksk-shop-grid">${cards}</div>
         </div>
         <div class="ksk-modal-foot">
-          <span style="font-size:0.74rem;color:#cbd5e1;">${delInfo}</span>
+          <span style="font-size:0.73rem;color:#cbd5e1;">${delInfo}</span>
           <div style="display:flex;gap:6px;">
-            ${hasFastRestock && session.deliveries.length > 0 ? '<button type="button" class="ksk-btn ksk-btn-green" data-mod-act="unpack-all">Rozłóż wszystkie kartony</button>' : ''}
+            ${hasDiscount && session.deliveries.length > 0 ? '<button type="button" class="ksk-btn ksk-btn-green" data-mod-act="unpack-all">Rozłóż wszystkie kartony</button>' : ''}
             <button type="button" class="ksk-btn" data-mod-act="close">Zamknij</button>
           </div>
         </div>
@@ -805,9 +912,14 @@
     const cards = list.map((u) => {
       const owned = dane.hasUpgrade(session, u.id);
       const canBuy = !owned && session.moneyGr >= u.costGr;
+      const iconKey = u.icon === 'card' ? 'card'
+        : (u.icon === 'scan' ? 'scan'
+        : (u.icon === 'spark' ? 'spark'
+        : (u.icon === 'truck' ? 'truck'
+        : (u.icon === 'box' || u.icon === 'parcel' ? 'box' : 'upgrade'))));
       return `
         <div class="ksk-shop-card ${owned ? 'is-owned' : ''}">
-          <div class="ksk-shop-thumb" style="color:${owned ? '#4ade80' : '#fde047'};">${gfx.renderIconSvg(u.icon === 'card' ? 'card' : (u.icon === 'scan' ? 'scan' : 'upgrade'), 20)}</div>
+          <div class="ksk-shop-thumb" style="color:${owned ? '#4ade80' : (u.id === 'eq_uv_lamp' ? '#c084fc' : '#fde047')};">${gfx.renderIconSvg(iconKey, 20)}</div>
           <div class="ksk-shop-info">
             <strong>${esc(u.name)}</strong>
             <span>${esc(u.desc)}</span>
@@ -840,22 +952,24 @@
     `;
   }
 
-  function buildDayReportModalHtml(session, dane) {
+  function buildDayReportModalHtml(session, dane, kli) {
     const st = session.dayStats;
     const rentGr = 2200 + session.upgrades.length * 450;
     const netGr = st.revenueGr + st.tipsGr + st.parcelFeesGr - st.wholesaleSpentGr - st.finesGr - rentGr;
     const repTier = dane.getReputationTier(session.reputation);
+    const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
 
     return `
-      <div class="ksk-modal-card" style="max-width:520px;">
+      <div class="ksk-modal-card" style="max-width:540px;">
         <div class="ksk-modal-head">
           <h3>Raport Dnia ${session.day} · ${esc(dane.formatDatePl(session.date))}</h3>
+          <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
         </div>
         <div class="ksk-modal-body">
           <div class="ksk-report-rows">
-            <div class="ksk-report-row"><span>Obsłużeni klienci / Odeszli zniecierpliwieni</span><strong>${st.served} / <span style="color:#f87171;">${st.walkedOut}</span></strong></div>
+            <div class="ksk-report-row"><span>Obsłużeni klienci (Bezbłędne / Odesłani — brak towaru)</span><strong>${st.served} (<span style="color:#4ade80;">${st.perfectServed || 0}</span> / <span style="color:#f59e0b;">${st.dismissedNoStock || 0}</span>)</strong></div>
             <div class="ksk-report-row"><span>Utarg ze sprzedaży</span><strong style="color:#86efac;">+${esc(dane.formatPln(st.revenueGr))}</strong></div>
-            <div class="ksk-report-row"><span>Napiwki od zadowolonych klientów</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
+            <div class="ksk-report-row"><span>Napiwki i premie gości specjalnych</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
             <div class="ksk-report-row"><span>Prowizja za Paczki w Kiosku i Zdrapki</span><strong style="color:#7dd3fc;">+${esc(dane.formatPln(st.parcelFeesGr))}</strong></div>
             <div class="ksk-report-row"><span>Zakupy w Hurtowni</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(st.wholesaleSpentGr))}</strong></div>
             ${st.finesGr > 0 ? `<div class="ksk-report-row"><span>Mandaty (18+ / fałszywki)</span><strong style="color:#ef4444;">-${esc(dane.formatPln(st.finesGr))}</strong></div>` : ''}
@@ -863,8 +977,12 @@
             <div class="ksk-report-row is-total"><span>Bilans dnia (Saldo po opłatach: ${esc(dane.formatPln(Math.max(0, session.moneyGr - rentGr)))})</span><span>${netGr >= 0 ? '+' : ''}${esc(dane.formatPln(netGr))}</span></div>
           </div>
           <div class="ksk-row-opt" style="font-size:0.74rem;">
-            <span>Aktualna Renoma: <strong style="color:${repTier.color};">${Math.round(session.reputation)}/100 (${esc(repTier.label)})</strong></span>
-            <span>Fałszywki: <b>${st.fakesCaught}</b> · Nieletni 18+: <b>${st.minorsStopped}</b></span>
+            <span>Renoma: <strong style="color:${repTier.color};">${Math.round(session.reputation)}/100 (${esc(repTier.label)})</strong></span>
+            <span>Seria Combo: <strong style="color:#fde047;">×${session.streak || 0}</strong> (rekord ×${session.bestStreak || 0})</span>
+          </div>
+          <div class="ksk-row-opt" style="font-size:0.73rem;">
+            <span>Złapane fałszywki: <b>${st.fakesCaught}</b></span>
+            <span>Zatrzymani nieletni 18+: <b>${st.minorsStopped}</b></span>
           </div>
         </div>
         <div class="ksk-modal-foot">
@@ -882,53 +1000,73 @@
     const active = state.activeClient;
     if (!active || active.state === 'leaving') return '';
 
+    // KLUCZOWA POPRAWKA v1.1: gdy terminal czeka na przeciągnięcie do okienka,
+    // chowamy dolny dok, żeby nic nie zasłaniało fizycznego terminala na blacie!
+    if (state.terminalStatus === 'ready' || state.terminalStatus === 'processing') {
+      return '';
+    }
+
     const isCard = active.paymentMethod === 'card';
     const isPayingCash = (active.visitType === 'shopping' && active.paymentMethod === 'cash' && active.state === 'paying') || active.visitType === 'scratch_win';
-    const hasPriceList = dane.hasUpgrade(session, 'eq_pricelist');
-    const hasScanner = dane.hasUpgrade(session, 'eq_scanner');
+    const hasClientScreen = dane.hasUpgrade(session, 'eq_pricelist');
+    const hasAutoSync = dane.hasUpgrade(session, 'eq_scanner');
     const hasChangeHelper = dane.hasUpgrade(session, 'eq_change_helper');
-    const hasAutoTerm = dane.hasUpgrade(session, 'eq_fast_terminal');
+    const hasUv = dane.hasUpgrade(session, 'eq_uv_lamp');
+    const scanSumGr = Math.max(0, Number(state.scannerTotalGr) || 0);
 
-    // Lista cen produktów leżących aktualnie na tacce (jeśli gracz kupił ulepszenie Podręczny Cennik)
+    // Rozpisany paragon po zakupie Ekranu dla Klienta (eq_pricelist)
     let priceStripHtml = '';
-    if (hasPriceList && state.trayItems.length > 0 && active.visitType === 'shopping') {
+    if (hasClientScreen && state.trayItems.length > 0 && active.visitType === 'shopping') {
       const chips = state.trayItems.map((it) => {
         const p = window.KioskProdukty ? window.KioskProdukty.getProductById(it.prodId) : dane.PRODUCT_MAP.get(it.prodId);
         return p ? `<span>${esc(p.shortName)}: <b>${esc(dane.formatPln(p.priceGr))}</b></span>` : '';
       }).join(' · ');
-      priceStripHtml = `<div class="ksk-pricelist-strip">${chips}</div>`;
+      priceStripHtml = `<div class="ksk-pricelist-strip"><div>${chips}</div><span style="color:#4ade80;font-weight:800;">EKRAN KLIENTA (+15% napiwki)</span></div>`;
     }
 
-    // Sekcja 1: Nabijanie kwoty na Kasie lub Terminalu (Numpad + Enter!)
+    // Sekcja 1: Wbudowany Skaner (od 1. dnia!) + Nabijanie kwoty na Kasę / Terminal (Numpad + Enter)
     if (!isPayingCash && active.visitType === 'shopping') {
       const curRaw = state.posInputStr || '0';
       const curGr = dane.parsePlnInputToGr(curRaw);
       const keys = ['7','8','9','4','5','6','1','2','3','0',',','⌫'];
       const npHtml = keys.map((k) => `<button type="button" class="ksk-np-btn" data-np-key="${esc(k)}">${esc(k)}</button>`).join('');
 
-      const enterLabel = isCard
-        ? (state.terminalStatus === 'ready' ? 'Gotowe — przeciągnij terminal do okienka!' : 'Ustaw kwotę na Terminalu [Enter]')
-        : 'Nabij cenę na Kasę [Enter]';
+      const enterLabel = isCard ? 'Ustaw na Terminalu [Enter]' : 'Nabij na Kasę [Enter]';
+      const bribeBadge = active.minorBribeActive
+        ? '<span style="font-size:0.68rem;font-weight:800;color:#fca5a5;background:rgba(153,27,27,0.45);padding:2px 6px;border-radius:3px;">+35% DYSKRECJA 18+</span>'
+        : '';
 
       return `
+        <div class="ksk-scanner-bar">
+          <div class="ksk-scanner-sum">
+            ${gfx.renderIconSvg('scan', 15)}
+            <span>SUMA ZE SKANERA:</span>
+            <strong>${esc(dane.formatPln(scanSumGr))}</strong>
+            ${bribeBadge}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${hasAutoSync
+              ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-blue" data-pos-act="sync-scanner" ${scanSumGr <= 0 ? 'disabled' : ''}>${gfx.renderIconSvg('scan', 12)} PRZEPISZ [Spacja]</button>`
+              : '<span style="font-size:0.70rem;color:#94a3b8;">Przepisz kwotę na kasę (Numpad) i zatwierdź Enter</span>'
+            }
+          </div>
+        </div>
         ${priceStripHtml}
         <div class="ksk-pos-top">
           <div class="ksk-lcd-box ${isCard ? 'is-card' : ''}">
-            <span style="font-size:0.70rem;font-weight:800;">${isCard ? 'TERMINAL KARTA' : 'KASA FISKALNA'}</span>
+            <span style="font-size:0.69rem;font-weight:800;">${isCard ? 'TERMINAL KARTA' : 'KASA FISKALNA'}</span>
             <span class="ksk-lcd-val">${esc(dane.formatPlnShort(curGr))} zł</span>
           </div>
           <div class="ksk-numpad">
             ${npHtml}
             <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-np-key="C">C</button>
-            ${hasScanner ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-blue" data-pos-act="scan" title="Skanuje wszystkie produkty na tacce">${gfx.renderIconSvg('scan', 13)} SKAN</button>` : ''}
-            ${isCard && hasAutoTerm && state.trayItems.length > 0 ? `<button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="copy-sum">AUTO-KWOTA</button>` : ''}
           </div>
-          <button type="button" class="ksk-btn ${isCard ? 'ksk-btn-blue' : 'ksk-btn-gold'}" data-pos-act="confirm-charge" ${state.terminalStatus === 'ready' || state.terminalStatus === 'processing' ? 'disabled' : ''}>${esc(enterLabel)}</button>
+          <button type="button" class="ksk-btn ${isCard ? 'ksk-btn-blue' : 'ksk-btn-gold'}" data-pos-act="confirm-charge">${esc(enterLabel)}</button>
         </div>
       `;
     }
 
-    // Sekcja 2: Szuflada na 15 nominałów (6 banknotów Banku Mecepy + 9 monet) — Wydawanie reszty lub wypłata zdrapki!
+    // Sekcja 2: Szuflada na 15 nominałów (6 banknotów Banku Mecepy + 9 monet) + podgląd banknotu klienta!
     if (isPayingCash) {
       const isScratch = active.visitType === 'scratch_win';
       const targetOutGr = isScratch ? (active.scratchPrizeGr || 0) : Math.max(0, active.paidTotalGr - active.chargedGr);
@@ -937,7 +1075,7 @@
       const notesHtml = dane.BANKNOTES.map((b) => {
         const url = gfx.getBanknoteDataUrl({ valueGr: b.valueGr, isFake: false }, 150, 75);
         return `
-          <button type="button" class="ksk-note-slot" data-add-denom="${b.valueGr}" title="LPM: dodaj ${esc(b.label)} do reszty">
+          <button type="button" class="ksk-note-slot" data-add-denom="${b.valueGr}" title="LPM: dodaj ${esc(b.label)} · PPM: cofnij">
             <img src="${url}" alt="${esc(b.label)}" />
             <span>${esc(b.label)}</span>
           </button>
@@ -945,7 +1083,7 @@
       }).join('');
 
       const coinsHtml = dane.COINS.map((c) => `
-        <button type="button" class="ksk-coin-slot" data-add-denom="${c.valueGr}" title="LPM: dodaj ${esc(c.label)} do reszty">
+        <button type="button" class="ksk-coin-slot" data-add-denom="${c.valueGr}" title="LPM: dodaj ${esc(c.label)} · PPM: cofnij">
           <span class="ksk-coin-disc" style="--c-out:${c.outer};--c-in:${c.inner};--c-rim:${c.rim};">${esc(c.short)}</span>
           <span>${esc(c.label)}</span>
         </button>
@@ -955,18 +1093,26 @@
         ? `<span>Wypłata ze zdrapki: <strong style="color:#fde047;">${esc(dane.formatPln(targetOutGr))}</strong></span>`
         : `<span>Rachunek: <b>${esc(dane.formatPln(active.chargedGr))}</b> · Dał: <b style="color:#86efac;">${esc(dane.formatPln(active.paidTotalGr))}</b>${hasChangeHelper ? ` · Do wydania: <b style="color:#fde047;">${esc(dane.formatPln(targetOutGr))}</b>` : ''}</span>`;
 
-      const hasNoteToInspect = !isScratch && (active.paymentNotes || []).some((n) => !n.isCoin);
+      const firstNote = !isScratch ? (active.paymentNotes || []).find((n) => !n.isCoin) : null;
+      const notePreviewHtml = firstNote
+        ? `<button type="button" class="ksk-client-note-preview ${hasUv ? 'has-uv' : ''}" data-pos-act="inspect-note" title="Kliknij, aby zbadać banknot klienta pod lupą${hasUv ? ' i Lampą UV' : ''}">
+             <img src="${gfx.getBanknoteDataUrl(firstNote, 120, 60)}" alt="Banknot klienta" />
+             <span>${hasUv ? 'Lupa + UV' : 'Lupa banknotu'}</span>
+           </button>`
+        : '';
 
       return `
         <div class="ksk-drawer-wrap">
           <div class="ksk-drawer-summary">
-            ${infoLeft}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${infoLeft}
+              ${notePreviewHtml}
+            </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span>Na tacce reszty: <strong style="color:#38bdf8;font-family:'Space Grotesk',monospace;">${esc(dane.formatPln(givenGr))}</strong></span>
-              ${hasNoteToInspect ? `<button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="inspect-note">${gfx.renderIconSvg('search', 12)} Lupa banknotu</button>` : ''}
+              <span>Reszta: <strong style="color:#38bdf8;font-family:'Space Grotesk',monospace;">${esc(dane.formatPln(givenGr))}</strong></span>
               <button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="undo-denom" ${state.changeTray.length === 0 ? 'disabled' : ''}>Cofnij</button>
               <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-pos-act="clear-denom" ${state.changeTray.length === 0 ? 'disabled' : ''}>Wyczyść</button>
-              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change">${isScratch ? 'Wypłać nagrodę [Enter]' : 'Wydaj resztę i zakończ [Enter]'}</button>
+              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change">${isScratch ? 'Wypłać nagrodę [Enter]' : 'Wydaj resztę [Enter]'}</button>
             </div>
           </div>
           <div class="ksk-notes-row">${notesHtml}</div>
@@ -978,8 +1124,8 @@
     return '';
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
-// =========================================================================
-  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY
+   // =========================================================================
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v1.1
   // =========================================================================
   function createController(ctx, initialSavedData) {
     const dane = window.KioskDane;
@@ -1014,15 +1160,16 @@
     ctx.on(shell, 'pointerdown', unlockAudio);
     ctx.on(document, 'keydown', unlockAudio);
 
-    // Stan bieżącej sesji na scenie (przekazywany co klatkę do gfx.renderScene)
     const state = {
       cameraX: 1200,
       targetCamX: 1200,
       edgePanDir: 0,
       queue: [],
       activeClient: null,
-      spawnTimer: 1.4,
+      spawnTimer: 1.2,
       trayItems: [],
+      scannerTotalGr: 0,
+      scanFlashTimer: 0,
       dragging: null,
       hoverProductId: null,
       hoverZone: null,
@@ -1051,7 +1198,6 @@
     let uiSyncAcc = 0;
     let autosaveAcc = 0;
 
-    // Uchwyty DOM
     let menuScrimEl = null;
     let hudTopEl = null;
     let clientBarEl = null;
@@ -1059,11 +1205,37 @@
     let modalBgEl = null;
 
     // -----------------------------------------------------------------------
-    // 4A. POMOCNICY RENOMY, ZDARZEŃ I MODALI
+    // 4A. POMOCNICY RENOMY, SKANERA, SERII COMBO I MODALI
     // -----------------------------------------------------------------------
     function applyReputation(delta) {
       session.reputation = dane.clamp((Number(session.reputation) || 50) + delta, 0, 100);
       syncHudTop();
+    }
+
+    function recordMistake(client, repDelta = 0, breakStreak = true) {
+      if (client) client.mistakes = (client.mistakes || 0) + 1;
+      if (breakStreak && (session.streak || 0) > 0) {
+        session.streak = 0;
+      }
+      if (repDelta) applyReputation(repDelta);
+      syncHudTop();
+      syncClientBar();
+    }
+
+    function recalcScannerTotal() {
+      let sumGr = 0;
+      for (let i = 0; i < state.trayItems.length; i++) {
+        const it = state.trayItems[i];
+        if (it.kind === 'product') {
+          const p = prodMod.getProductById(it.prodId);
+          if (p) sumGr += p.priceGr;
+        }
+      }
+      if (state.activeClient && state.activeClient.minorBribeActive) {
+        sumGr = Math.round(sumGr * 1.35);
+      }
+      state.scannerTotalGr = sumGr;
+      return sumGr;
     }
 
     function returnTrayItemsToStock() {
@@ -1074,6 +1246,7 @@
         }
       }
       state.trayItems = [];
+      state.scannerTotalGr = 0;
     }
 
     function resetPosState() {
@@ -1085,6 +1258,7 @@
       state.drawerOpen = false;
       state.changeTray = [];
       state.registerFocused = false;
+      state.scannerTotalGr = 0;
     }
 
     function setPosInputFromString(str) {
@@ -1119,7 +1293,7 @@
       }
       if (/^[0-9]$/.test(key)) {
         const commaIdx = cur.indexOf(',');
-        if (commaIdx >= 0 && cur.length - commaIdx - 1 >= 2) return; // maks. 2 cyfry po przecinku
+        if (commaIdx >= 0 && cur.length - commaIdx - 1 >= 2) return;
         if (cur.length >= 7) return;
         if (cur === '0' && key === '0') return;
         if (cur === '0' && key !== '0') cur = '';
@@ -1127,20 +1301,17 @@
       }
     }
 
-    function scanTraySumToPos() {
+    function syncScannerToPos() {
       if (!state.activeClient || state.activeClient.visitType !== 'shopping') return;
-      let sumGr = 0;
-      for (let i = 0; i < state.trayItems.length; i++) {
-        const it = state.trayItems[i];
-        const p = prodMod.getProductById(it.prodId);
-        if (p) sumGr += p.priceGr;
+      if (!dane.hasUpgrade(session, 'eq_scanner')) {
+        ctx.toast('Kup ulepszenie „Integracja Skaner → Kasa”, aby przepisywać sumę jednym klikiem!', 'info');
+        return;
       }
-      if (state.activeClient.minorBribeActive) {
-        sumGr = Math.round(sumGr * 1.35);
-      }
+      const sumGr = recalcScannerTotal();
+      if (sumGr <= 0) return;
       audio.playScan();
+      state.scanFlashTimer = 1.0;
       setPosInputFromString(dane.formatPlnShort(sumGr));
-      ctx.toast(`Zeskanowano tackę: ${dane.formatPln(sumGr)}`, 'info');
     }
 
     function closeModal() {
@@ -1167,7 +1338,7 @@
         { id: 'ultra', label: 'Ultra HD' }
       ];
       return `
-        <div class="ksk-modal-card" style="max-width:500px;">
+        <div class="ksk-modal-card" style="max-width:520px;">
           <div class="ksk-modal-head">
             <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia i Zapis Kiosku</h3>
             <button type="button" class="ksk-x-btn" data-mod-act="close">×</button>
@@ -1201,8 +1372,8 @@
             <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.73rem;color:#cbd5e1;">
               <strong style="color:#fde047;">Skróty klawiszowe:</strong>
               <span><b>A / D</b> (lub strzałki) — płynny obrót · <b>Q / W / E</b> — Lewo / Okienko / Prawo</span>
-              <span><b>Numpad 0–9, przecinek, Backspace, Enter</b> — szybka obsługa kasy i terminala</span>
-              <span><b>I</b> — poproś o dowód 18+ · <b>M</b> — radio PRL · <b>Esc</b> — zamknij okno / pauza</span>
+              <span><b>Numpad 0–9, przecinek, Backspace, Enter</b> — obsługa kasy i terminala</span>
+              <span><b>Spacja</b> — przepisz ze skanera (po zakupie Integracji) · <b>I</b> — dowód 18+ · <b>M</b> — radio</span>
             </div>
           </div>
           <div class="ksk-modal-foot">
@@ -1229,13 +1400,13 @@
       if (state.modalType === 'id' && state.activeClient) {
         html = buildIdCardModalHtml(session, state.activeClient, kli, dane);
       } else if (state.modalType === 'magnifier' && state.modalData) {
-        html = buildMagnifierModalHtml(state.modalData, gfx, dane);
+        html = buildMagnifierModalHtml(state.modalData, session, gfx, dane);
       } else if (state.modalType === 'shop') {
         html = buildWholesaleModalHtml(session, state.shopTab, dane, prodMod, gfx);
       } else if (state.modalType === 'upgrades') {
         html = buildUpgradesModalHtml(session, state.upgTab, dane, gfx);
       } else if (state.modalType === 'report') {
-        html = buildDayReportModalHtml(session, dane);
+        html = buildDayReportModalHtml(session, dane, kli);
       } else if (state.modalType === 'settings') {
         html = buildSettingsModalHtml();
       }
@@ -1260,7 +1431,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4B. LOGIKA OBSŁUGI KLIENTÓW, NABIJANIA CEN, RESZTY, 18+ I FAŁSZYWEK
+    // 4B. LOGIKA OBSŁUGI KLIENTÓW (BEZ TIMERA, JAKOŚĆ + SERIE COMBO)
     // -----------------------------------------------------------------------
     function isBasketComplete(client) {
       if (!client || client.visitType !== 'shopping') return false;
@@ -1281,13 +1452,17 @@
       state.trayItems = [];
       audio.playDoorBell();
 
-      // Jeśli to wygrana zdrapka, od razu otwieramy szufladę do wypłaty
+      if (nextCli.specialBadge) {
+        ctx.toast(`Gość specjalny przy okienku: ${nextCli.fullName} (${nextCli.specialBadge})!`, 'info');
+      }
+
       if (nextCli.visitType === 'scratch_win') {
         state.drawerOpen = true;
       }
 
       syncClientBar();
       syncPosDock();
+      syncHudTop();
     }
 
     function makeClientLeave(mood, speech) {
@@ -1303,36 +1478,57 @@
       syncPosDock();
     }
 
-    function handleClientWalkOut() {
-      const cli = state.activeClient;
-      if (!cli || cli.state === 'leaving') return;
-      returnTrayItemsToStock();
-      session.dayStats.walkedOut += 1;
-      applyReputation(-5);
-      audio.playError();
-      ctx.toast(`${cli.name} stracił cierpliwość i odszedł! (-5 Renomy)`, 'warn');
-      makeClientLeave('angry', 'Ile można czekać?! Idę do innego kiosku!');
-    }
-
     function completeShoppingTransaction(overpaidChangeLossGr = 0) {
       const cli = state.activeClient;
       if (!cli) return;
 
       const repTier = dane.getReputationTier(session.reputation);
+      const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
       const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
-      const speedRatio = cli.patience / Math.max(1, cli.maxPatience);
+      const hasClientScreen = dane.hasUpgrade(session, 'eq_pricelist');
 
-      let repGain = 0;
-      let tipGr = 0;
-      if (speedRatio >= 0.62 && cli.chargedGr <= Math.round(cli.totalActualGr * (cli.minorBribeActive ? 1.35 : 1.0))) {
-        repGain += 1;
-        tipGr = Math.round(cli.tipBaseGr * repTier.tipMult * (hasLed ? 1.20 : 1.0));
-      }
+      const passedFake = cli.paymentMethod === 'cash' && cli.hasFakeNote;
+      const illegalMinor = cli.hasAge18Item && !cli.isAdult;
+      const isClean = (cli.mistakes || 0) === 0 && !passedFake && !illegalMinor;
 
       let earnedGr = cli.chargedGr - overpaidChangeLossGr;
+      let tipGr = 0;
 
-      // Sprawdzenie, czy przeszła niewykryta fałszywka z Banku Mecepy!
-      if (cli.paymentMethod === 'cash' && cli.hasFakeNote) {
+      if (isClean) {
+        session.streak = (session.streak || 0) + 1;
+        session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+        session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+
+        const streakInfo = dane.getStreakBonusInfo(session.streak);
+        tipGr = Math.round(
+          cli.tipBaseGr *
+          repTier.tipMult *
+          streakInfo.tipMult *
+          (dayEvt.tipEventMult || 1.0) *
+          (hasLed ? 1.20 : 1.0) *
+          (hasClientScreen ? 1.15 : 1.0)
+        );
+
+        applyReputation(2);
+        if (session.streak > 0 && session.streak % 3 === 0) {
+          applyReputation(2);
+          audio.playStreak();
+          ctx.toast(`SERIA ×${session.streak}! Bonus +2 Renomy i +${streakInfo.tipBoostPct}% do napiwków!`, 'ok');
+        }
+      } else {
+        session.streak = 0;
+      }
+
+      // Bonus za czystą szybę (co 2. obsłużony klient)
+      if ((session.windowDirt || 0) < 0.15) {
+        session.cleanWindowBonusTick = (session.cleanWindowBonusTick || 0) + 1;
+        if (session.cleanWindowBonusTick % 2 === 0) {
+          applyReputation(1);
+        }
+      }
+
+      // Niewykryta fałszywka z Banku Mecepy
+      if (passedFake) {
         const fakeNote = (cli.paymentNotes || []).find((n) => n.isFake);
         const fakeLoss = fakeNote ? fakeNote.valueGr : 2000;
         earnedGr -= fakeLoss;
@@ -1342,14 +1538,14 @@
         ctx.toast(`UWAGA: Przyjąłeś FAŁSZYWY banknot (${dane.formatPln(fakeLoss)})! ${fakeNote && fakeNote.defectHint ? fakeNote.defectHint : ''}`, 'error');
       }
 
-      // Sprawdzenie, czy sprzedano produkt 18+ osobie niepełnoletniej
-      if (cli.hasAge18Item && !cli.isAdult) {
+      // Sprzedaż 18+ nieletniemu
+      if (illegalMinor) {
         session.dayStats.minorsServed += 1;
         applyReputation(-10);
         if (cli.minorBribeActive) {
           ctx.toast('Sprzedano 18+ nieletniemu za dopłatą! (-10 Renomy, ryzyko mandatu)', 'warn');
         } else {
-          ctx.toast('BŁĄD 18+: Sprzedałeś towar 18+ nieletniemu bez odmowy! (-10 Renomy)', 'error');
+          ctx.toast('BŁĄD 18+: Sprzedałeś towar 18+ nieletniemu! (-10 Renomy)', 'error');
         }
       }
 
@@ -1360,17 +1556,17 @@
       session.totalStats.served += 1;
       session.totalStats.revenueGr += Math.max(0, cli.chargedGr);
 
-      if (repGain !== 0) applyReputation(repGain);
       if (typeof cli.onServedHook === 'function') {
-        try { cli.onServedHook(session); } catch (_e) {}
+        try { cli.onServedHook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
       }
 
       state.trayItems = [];
+      state.scannerTotalGr = 0;
       audio.playCashBell();
       const tipTxt = tipGr > 0 ? ` + ${dane.formatPln(tipGr)} napiwku` : '';
       ctx.toast(`Obsłużono: ${dane.formatPln(cli.chargedGr)}${tipTxt}`, 'ok');
 
-      makeClientLeave('happy', tipGr > 0 ? 'Super obsługa, dziękuję! Reszty nie trzeba!' : 'Dzięki wielkie, do widzenia!');
+      makeClientLeave('happy', tipGr > 0 ? 'Wzorowa obsługa, dziękuję! Zostawiam napiwek!' : 'Dzięki wielkie, do widzenia!');
       syncHudTop();
       updateConsoleScore();
     }
@@ -1389,25 +1585,24 @@
       const ev = dane.evaluateChargedPrice(cli.totalActualGr, chargedGr, cli.minorBribeActive);
 
       if (!ev.accepted) {
-        if (ev.repDelta) applyReputation(ev.repDelta);
-        cli.patience = Math.max(0, cli.patience + (ev.patienceDelta || 0));
+        recordMistake(cli, ev.repDelta || 0, Boolean(ev.breaksStreak));
         cli.currentSpeech = ev.remark;
         cli.talkTimer = 1.8;
         audio.playError();
         ctx.toast(ev.remark, 'warn');
         syncClientBar();
-        if (cli.patience <= 0) handleClientWalkOut();
         return;
       }
 
       cli.chargedGr = chargedGr;
-      if (ev.repDelta) applyReputation(ev.repDelta);
       if (ev.status === 'slight_over') {
         session.dayStats.overchargeCount += 1;
-        ctx.toast(`Zawyżono cenę! Klient zapłaci, ale Renoma ${ev.repDelta} pkt.`, 'warn');
+        recordMistake(cli, ev.repDelta, true);
+        ctx.toast(`Zaokrąglono cenę w górę! Klient zapłaci, ale Renoma ${ev.repDelta} pkt i zeruje Serię.`, 'warn');
+      } else if (ev.repDelta) {
+        applyReputation(ev.repDelta);
       }
 
-      // Płynny powrót kamery do centrum okienka na moment płatności
       state.targetCamX = 1200;
 
       if (cli.paymentMethod === 'card') {
@@ -1419,7 +1614,6 @@
         audio.playKey();
         ctx.toast('Chwyć terminal po prawej i przeciągnij go do klienta w okienku!', 'info');
       } else {
-        // Upewniamy się, że gotówka klienta pokrywa nabitą (ew. lekko zawyżoną) kwotę
         if (cli.paidTotalGr < chargedGr) {
           const rebuilt = kli.buildCashPayment(chargedGr, cli.tier, cli.hasFakeNote, session.day);
           cli.paymentNotes = rebuilt.notes;
@@ -1446,25 +1640,29 @@
 
       const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
 
-      // Ścieżka 1: Wypłata nagrody za wygraną Zdrapkę
+      // Wypłata nagrody za wygraną Zdrapkę
       if (cli.visitType === 'scratch_win') {
         const prize = cli.scratchPrizeGr || 0;
         if (givenGr < prize) {
-          cli.patience = Math.max(0, cli.patience - 16);
+          recordMistake(cli, -2, true);
           cli.currentSpeech = `Wygrałem ${dane.formatPln(prize)}, a tu jest tylko ${dane.formatPln(givenGr)}!`;
           cli.talkTimer = 1.6;
           audio.playError();
           syncClientBar();
-          if (cli.patience <= 0) handleClientWalkOut();
           return;
         }
         const overpay = givenGr - prize;
-        const commissionGr = 250; // 2,50 zł prowizji kolektury dla kiosku
+        const commissionGr = 250;
         session.moneyGr = Math.max(0, session.moneyGr + commissionGr - overpay);
         session.dayStats.parcelFeesGr += commissionGr;
         session.dayStats.scratchPayoutsGr += prize;
         session.dayStats.served += 1;
         session.totalStats.served += 1;
+        if ((cli.mistakes || 0) === 0) {
+          session.streak = (session.streak || 0) + 1;
+          session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+          session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+        }
         applyReputation(2);
         audio.playCashBell();
         ctx.toast(`Wypłacono zdrapkę ${dane.formatPln(prize)} (+${dane.formatPln(commissionGr)} prowizji${overpay > 0 ? `, nadpłata -${dane.formatPln(overpay)}` : ''})!`, 'ok');
@@ -1474,20 +1672,18 @@
         return;
       }
 
-      // Ścieżka 2: Wydanie reszty po zakupach gotówką
+      // Wydanie reszty po zakupach gotówką
       if (cli.state !== 'paying' || cli.paymentMethod !== 'cash') return;
       const expected = Math.max(0, cli.paidTotalGr - cli.chargedGr);
       const ev = dane.evaluateChange(expected, givenGr, cli.strictChange);
 
       if (!ev.ok) {
-        if (ev.repDelta) applyReputation(ev.repDelta);
-        cli.patience = Math.max(0, cli.patience + (ev.patienceDelta || -18));
+        recordMistake(cli, ev.repDelta || -3, Boolean(ev.breaksStreak));
         cli.currentSpeech = ev.remark;
         cli.talkTimer = 1.8;
         audio.playError();
         ctx.toast(ev.remark, 'warn');
         syncClientBar();
-        if (cli.patience <= 0) handleClientWalkOut();
         return;
       }
 
@@ -1502,7 +1698,6 @@
       state.dragging = null;
       resetPosState();
 
-      // Ewentualny mandat z kontroli 18+ za sprzedaż nieletnim
       if (session.dayStats.minorsServed > 0) {
         let fines = 0;
         for (let i = 0; i < session.dayStats.minorsServed; i++) {
@@ -1535,9 +1730,12 @@
     function syncHudTop() {
       if (!hudTopEl) return;
       const repTier = dane.getReputationTier(session.reputation);
+      const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
       const moneyEl = hudTopEl.querySelector('[data-hud="money"]');
       const repLblEl = hudTopEl.querySelector('[data-hud="rep-lbl"]');
       const repFillEl = hudTopEl.querySelector('[data-hud="rep-fill"]');
+      const streakEl = hudTopEl.querySelector('[data-hud="streak"]');
+      const evtEl = hudTopEl.querySelector('[data-hud="event"]');
       const dayEl = hudTopEl.querySelector('[data-hud="day"]');
       const qEl = hudTopEl.querySelector('[data-hud="queue"]');
 
@@ -1549,6 +1747,17 @@
       if (repFillEl) {
         repFillEl.style.width = `${Math.round(session.reputation)}%`;
         repFillEl.style.background = repTier.color;
+      }
+      if (streakEl) {
+        const s = session.streak || 0;
+        streakEl.style.display = s > 0 ? 'inline-flex' : 'none';
+        streakEl.textContent = `Combo ×${s}`;
+      }
+      if (evtEl) {
+        evtEl.style.display = dayEvt.id !== 'normal' ? 'inline-flex' : 'none';
+        evtEl.style.color = dayEvt.color;
+        evtEl.textContent = dayEvt.badge;
+        evtEl.title = `${dayEvt.name}: ${dayEvt.desc}`;
       }
       if (dayEl) {
         dayEl.textContent = `Dzień ${session.day} · ${formatDayClock(session.dayTimeSec, session.dayDurationSec)}`;
@@ -1572,9 +1781,7 @@
         return;
       }
       clientBarEl.style.display = 'flex';
-
-      const pct = Math.max(0, Math.min(100, Math.round((cli.patience / Math.max(1, cli.maxPatience)) * 100)));
-      const pCol = pct > 55 ? '#22c55e' : (pct > 25 ? '#f59e0b' : '#ef4444');
+      clientBarEl.classList.toggle('is-special', Boolean(cli.specialBadge));
 
       let chipsHtml = '';
       if (cli.visitType === 'shopping') {
@@ -1584,7 +1791,7 @@
           return `<span class="ksk-item-chip ${done ? 'is-done' : ''} ${p && p.age18 ? 'is-18' : ''}">${esc(p ? p.name : b.prodId)} (${b.givenQty || 0}/${b.qty})${p && p.age18 ? ' <b>18+</b>' : ''}</span>`;
         }).join('');
       } else if (cli.visitType === 'parcel') {
-        chipsHtml = `<span class="ksk-item-chip" style="border-color:#fde047;color:#fef08a;">Paczka w Kiosku · Kod: <b>${esc(cli.parcelCode)}</b> (szukaj po lewej pod ladą [Q])</span>`;
+        chipsHtml = `<span class="ksk-item-chip" style="border-color:#fde047;color:#fef08a;">Paczka w Kiosku · Kod: <b>${esc(cli.parcelCode)}</b> (po lewej pod ladą [Q])</span>`;
       } else if (cli.visitType === 'scratch_win') {
         chipsHtml = `<span class="ksk-item-chip" style="border-color:#4ade80;color:#bbf7d0;">Wypłata Zdrapki: <b>${esc(dane.formatPln(cli.scratchPrizeGr))}</b></span>`;
       }
@@ -1593,27 +1800,37 @@
         ? `<span class="ksk-tier-pill" style="color:${cli.paymentMethod === 'card' ? '#38bdf8' : '#4ade80'};">${cli.paymentMethod === 'card' ? 'KARTA' : 'GOTÓWKA'}</span>`
         : '';
 
+      const specialTag = cli.specialBadge
+        ? `<span class="ksk-special-tag">${esc(cli.specialBadge)}</span>`
+        : '';
+
+      const m = cli.mistakes || 0;
+      const qualityHtml = `<span class="ksk-quality-pill ${m > 0 ? 'has-err' : ''}">${m > 0 ? `Błędy: ${m}` : 'Bezbłędnie'}</span>`;
+
       const idBtnHtml = cli.hasAge18Item && cli.state !== 'leaving'
-        ? `<button type="button" class="ksk-btn ksk-btn-xs ${cli.askedForId ? 'is-active' : 'ksk-btn-red'}" data-cli-act="ask-id">${gfx.renderIconSvg('idcard', 13)} ${cli.askedForId ? 'Zobacz dowód [I]' : 'Poproś o dowód [I]'}</button>`
+        ? `<button type="button" class="ksk-btn ksk-btn-xs ${cli.askedForId ? 'is-active' : 'ksk-btn-red'}" data-cli-act="ask-id">${gfx.renderIconSvg('idcard', 13)} ${cli.askedForId ? 'Dowód [I]' : 'Poproś o dowód [I]'}</button>`
+        : '';
+
+      const dismissBtnHtml = cli.state !== 'leaving' && state.terminalStatus !== 'processing'
+        ? '<button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="no-stock" title="Odeślij klienta jeśli nie masz towaru (-2 Renomy)">Brak produktu</button>'
         : '';
 
       clientBarEl.innerHTML = `
         <div class="ksk-cli-head">
           <div class="ksk-cli-name">
             <span>${esc(cli.fullName)}</span>
+            ${specialTag}
             <span class="ksk-tier-pill" style="color:${cli.tierColor};">Poz.${cli.tier} ${esc(cli.tierLabel)}</span>
             ${payTag}
           </div>
-          <div class="ksk-patience-wrap" title="Cierpliwość klienta">
-            <div class="ksk-patience-track"><div class="ksk-patience-fill" style="width:${pct}%;background:${pCol};"></div></div>
-          </div>
+          ${qualityHtml}
         </div>
         <div class="ksk-cli-speech">„${esc(cli.currentSpeech)}”</div>
         <div class="ksk-cli-actions">
           <div class="ksk-cli-items">${chipsHtml}</div>
           <div style="display:flex;gap:5px;align-items:center;">
             ${idBtnHtml}
-            ${cli.visitType === 'shopping' && cli.state !== 'leaving' && !isBasketComplete(cli) ? '<button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="no-stock" title="Odeślij klienta jeśli brakuje towaru">Brak towaru</button>' : ''}
+            ${dismissBtnHtml}
           </div>
         </div>
       `;
@@ -1627,11 +1844,13 @@
         session.phase === 'open' &&
         cli &&
         cli.state !== 'leaving' &&
+        state.terminalStatus !== 'ready' &&
+        state.terminalStatus !== 'processing' &&
         (
           cli.visitType === 'scratch_win' ||
           cli.state === 'charging' ||
           cli.state === 'paying' ||
-          (cli.visitType === 'shopping' && (isBasketComplete(cli) || state.registerFocused))
+          (cli.visitType === 'shopping' && (state.trayItems.length > 0 || state.registerFocused))
         )
       );
 
@@ -1668,6 +1887,7 @@
       if (hitRect(wx, wy, gfx.LAYOUT.registerRect)) state.hoverZone = 'register';
       else if (hitRect(wx, wy, gfx.LAYOUT.terminalRect)) state.hoverZone = 'terminal';
       else if (hitRect(wx, wy, gfx.LAYOUT.scannerRect)) state.hoverZone = 'scanner';
+      else if (dane.hasUpgrade(session, 'eq_uv_lamp') && hitRect(wx, wy, gfx.UV_LAMP_RECT)) state.hoverZone = 'uv_lamp';
       else if (hitRect(wx, wy, gfx.LAYOUT.notebookRect)) state.hoverZone = 'notebook';
       else if (hitRect(wx, wy, gfx.LAYOUT.radioRect)) state.hoverZone = 'radio';
       else if (hitRect(wx, wy, gfx.LAYOUT.clothRect)) state.hoverZone = 'cloth';
@@ -1689,6 +1909,16 @@
         else if (state.hoverProductId || state.hoverZone) cur = 'pointer';
         canvasApi.canvas.style.cursor = cur;
       }
+    }
+
+    function openClientNoteMagnifier() {
+      if (!state.activeClient || state.activeClient.state !== 'paying' || state.activeClient.paymentMethod !== 'cash') return false;
+      const firstNote = (state.activeClient.paymentNotes || []).find((n) => !n.isCoin);
+      if (!firstNote) return false;
+      if (dane.hasUpgrade(session, 'eq_uv_lamp')) audio.playUv();
+      else audio.playBill();
+      openModal('magnifier', firstNote);
+      return true;
     }
 
     function bindCanvasEvents(canvas) {
@@ -1749,7 +1979,7 @@
           return;
         }
 
-        // 5. Kartony z dostawą pod ladą (klik = rozpakuj!)
+        // 5. Kartony z dostawą pod ladą
         const dels = session.deliveries || [];
         for (let i = 0; i < dels.length; i++) {
           const br = gfx.getDeliveryBoxRect(i);
@@ -1765,33 +1995,32 @@
           }
         }
 
-        // 6. Banknot na tacce przy płatności gotówką -> LUPA!
-        if (
-          state.activeClient &&
-          state.activeClient.state === 'paying' &&
-          state.activeClient.paymentMethod === 'cash' &&
-          hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect)
-        ) {
-          const firstNote = (state.activeClient.paymentNotes || []).find((n) => !n.isCoin);
-          if (firstNote) {
-            audio.playBill();
-            openModal('magnifier', firstNote);
-            return;
-          }
+        // 6. Banknot na tacce albo Lampa UV na blacie -> LUPA (+ UV)!
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect) && openClientNoteMagnifier()) {
+          return;
         }
-
-        // 7. Skaner kodów kreskowych
-        if (hitRect(pt.x, pt.y, gfx.LAYOUT.scannerRect)) {
-          if (dane.hasUpgrade(session, 'eq_scanner')) {
-            scanTraySumToPos();
-          } else {
-            audio.playClick();
-            openModal('upgrades');
+        if (dane.hasUpgrade(session, 'eq_uv_lamp') && hitRect(pt.x, pt.y, gfx.UV_LAMP_RECT)) {
+          if (!openClientNoteMagnifier()) {
+            audio.playUv();
+            ctx.toast('Lampa UV gotowa — użyj jej, gdy klient położy banknot Banku Mecepy!', 'info');
           }
           return;
         }
 
-        // 8. Kasa fiskalna POS-99 -> otwiera/focusuje panel kasy
+        // 7. Wbudowany skaner kodów
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.scannerRect)) {
+          if (dane.hasUpgrade(session, 'eq_scanner')) {
+            syncScannerToPos();
+          } else {
+            audio.playScan();
+            state.scanFlashTimer = 1.0;
+            const sumGr = recalcScannerTotal();
+            ctx.toast(`Skaner: ${dane.formatPln(sumGr)} (przepisz na kasę lub kup Integrację Skaner → Kasa)`, 'info');
+          }
+          return;
+        }
+
+        // 8. Kasa fiskalna POS-99
         if (hitRect(pt.x, pt.y, gfx.LAYOUT.registerRect)) {
           audio.playKey();
           state.registerFocused = !state.registerFocused;
@@ -1889,7 +2118,6 @@
         const pt = e ? getWorldPoint(e) : { x: drag.worldX, y: drag.worldY };
         const cli = state.activeClient;
 
-        // Generous drop area for tray + window opening
         const dropTrayArea = {
           x: gfx.LAYOUT.trayRect.x - 45,
           y: gfx.LAYOUT.windowRect.y + 115,
@@ -1923,6 +2151,11 @@
               session.dayStats.served += 1;
               session.totalStats.served += 1;
               session.totalStats.parcelsGiven += 1;
+              if ((cli.mistakes || 0) === 0) {
+                session.streak = (session.streak || 0) + 1;
+                session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+                session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+              }
               applyReputation(2);
               audio.playCashBell();
               ctx.toast(`Wydano Paczkę ${drag.code}! Prowizja +${dane.formatPln(feeGr)}`, 'ok');
@@ -1930,7 +2163,7 @@
               syncHudTop();
               updateConsoleScore();
             } else {
-              cli.patience = Math.max(0, cli.patience - 10);
+              recordMistake(cli, -1, true);
               cli.currentSpeech = `Hej, to zły numer! Mój kod odbioru to ${cli.parcelCode}!`;
               cli.talkTimer = 1.8;
               audio.playError();
@@ -1949,13 +2182,15 @@
             if (needItem) {
               needItem.givenQty = (needItem.givenQty || 0) + 1;
               state.trayItems.push({ kind: 'product', prodId: drag.prodId });
-              audio.playDrop();
+              recalcScannerTotal();
+              state.scanFlashTimer = 1.0;
+              audio.playScan();
 
               if (isBasketComplete(cli)) {
                 cli.state = 'charging';
                 cli.currentSpeech = cli.paymentMethod === 'card'
-                  ? 'Wszystko jest! Nabij proszę cenę na terminal, zapłacę kartą.'
-                  : 'To wszystko! Ile płacę?';
+                  ? 'Wszystko zeskanowane! Przepisz sumę na terminal, zapłacę kartą.'
+                  : 'To wszystko! Przepisz sumę ze skanera na kasę.';
                 cli.talkTimer = 1.6;
                 state.targetCamX = 1200;
               }
@@ -1963,10 +2198,9 @@
               syncPosDock();
               return;
             }
-            // Klient nie zamawiał tego produktu (lub już ma komplet tej pozycji)
             session.stock[drag.prodId] = (session.stock[drag.prodId] || 0) + 1;
             const p = prodMod.getProductById(drag.prodId);
-            cli.patience = Math.max(0, cli.patience - 4);
+            recordMistake(cli, -1, true);
             cli.currentSpeech = `Nie, ${p ? p.name : 'tego'} nie zamawiałem!`;
             cli.talkTimer = 1.4;
             audio.playError();
@@ -1974,7 +2208,6 @@
             return;
           }
 
-          // Upuszczono poza tacką -> zwrot na półkę
           session.stock[drag.prodId] = (session.stock[drag.prodId] || 0) + 1;
           audio.playDrop();
         }
@@ -2013,7 +2246,6 @@
         resizeObs.observe(shell);
       }
 
-      // Górny HUD (3 wyspy)
       hudTopEl = document.createElement('div');
       hudTopEl.className = 'ksk-hud-top';
       hudTopEl.style.display = 'none';
@@ -2027,6 +2259,7 @@
             </div>
             <div class="ksk-rep-track"><div class="ksk-rep-fill" data-hud="rep-fill" style="width:52%;background:#22c55e;"></div></div>
           </div>
+          <span class="ksk-streak-pill" data-hud="streak" style="display:none;" title="Seria bezbłędnych obsług (+10% napiwków za poziom, do +40%)">Combo ×0</span>
         </div>
 
         <div class="ksk-island">
@@ -2036,6 +2269,7 @@
             <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="right" title="Prawe skrzydło: Lodówka, Małpki 18+ i Kawa [E]">Lodówka [E] ${gfx.renderIconSvg('right', 12)}</button>
           </div>
           <span class="ksk-day-pill">${gfx.renderIconSvg('clock', 13)}<span data-hud="day">Dzień 1 · 07:00</span></span>
+          <span class="ksk-event-pill" data-hud="event" style="display:none;">EVENT</span>
           <span style="font-size:0.71rem;color:#cbd5e1;font-weight:700;" data-hud="queue">Kolejka: 0</span>
         </div>
 
@@ -2047,22 +2281,18 @@
       `;
       shell.appendChild(hudTopEl);
 
-      // Dymek klienta i checklista
       clientBarEl = document.createElement('div');
       clientBarEl.className = 'ksk-client-bar';
       shell.appendChild(clientBarEl);
 
-      // Dolny dok kasy / terminala / szuflady
       posDockEl = document.createElement('div');
       posDockEl.className = 'ksk-pos-dock';
       shell.appendChild(posDockEl);
 
-      // Nakładka Menu Głównego
       menuScrimEl = document.createElement('div');
       menuScrimEl.className = 'ksk-menu-scrim';
       shell.appendChild(menuScrimEl);
 
-      // Kontener okien modalnych
       modalBgEl = document.createElement('div');
       modalBgEl.className = 'ksk-modal-bg';
       modalBgEl.style.display = 'none';
@@ -2086,13 +2316,13 @@
       menuScrimEl.innerHTML = `
         <div class="ksk-menu-left">
           <div>
-            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D</span>
+            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D · v1.1</span>
             <h1 class="ksk-title">Kiosk Mecepy</h1>
-            <p class="ksk-subtitle">Współczesny kiosk z duszą PRL-u. Podawaj towar z trzech skrzydeł, sprawdzaj dowody 18+, wyłapuj fałszywki z Banku Mecepy i obsługuj płatności gotówką oraz kartą.</p>
+            <p class="ksk-subtitle">Spokojny symulator kiosku w klimacie PRL (bez timera na klienta!). Skaner sam liczy sumę od 1. dnia — podawaj towar, przepisuj ceny na kasę/terminal, sprawdzaj dowody 18+ i wyłapuj fałszywki Banku Mecepy.</p>
           </div>
           <nav class="ksk-menu-nav">
             ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
-            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>Start: 165,00 zł · 36 produktów · 6 banknotów Rodu Mecepych</span></button>
+            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>Start: 165,00 zł · Wbudowany skaner · 6 gości specjalnych</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia i Radio PRL</strong><span>Jakość grafiki, głośność, stacje FM i skróty klawiszowe</span></button>
           </nav>
@@ -2107,11 +2337,11 @@
           <div class="ksk-menu-card-grid">
             <div class="ksk-stat-pill"><span>Najdalszy dzień</span><strong>Dzień ${rec.bestDay}</strong></div>
             <div class="ksk-stat-pill"><span>Rekord kasy</span><strong>${esc(dane.formatPln(rec.bestMoneyGr))}</strong></div>
-            <div class="ksk-stat-pill"><span>Obsłużeni klienci</span><strong>${rec.totalServed}</strong></div>
+            <div class="ksk-stat-pill"><span>Najdłuższa seria</span><strong>Combo ×${rec.bestStreak || 0}</strong></div>
             <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
           </div>
           <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.4;">
-            <strong style="color:#4ade80;">Wskazówka:</strong> Przy przeciąganiu napoju z prawej lodówki przesuń kursor w lewo — kamera sama płynnie wróci pod okienko!
+            <strong style="color:#4ade80;">Nowość v1.1:</strong> Klienci nie mają limitu czasu! Buduj Serię Bezbłędnych Obsług (Combo) i wyłapuj gości specjalnych z premiami.
           </div>
         </aside>
       `;
@@ -2138,11 +2368,16 @@
       syncPosDock();
       updateConsoleScore();
       audio.unlock();
-      ctx.toast(`Otwarto Kiosk Mecepy — Dzień ${session.day}!`, 'ok');
+
+      const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+      if (dayEvt.id !== 'normal') {
+        ctx.toast(`Dzień ${session.day} — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
+      } else {
+        ctx.toast(`Otwarto Kiosk Mecepy — Dzień ${session.day}!`, 'ok');
+      }
     }
 
     function bindUiEvents() {
-      // Menu główne
       menuScrimEl.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-menu-act]');
         if (!btn) return;
@@ -2157,7 +2392,6 @@
         else if (act === 'settings') openModal('settings');
       });
 
-      // Górny HUD
       hudTopEl.addEventListener('click', (e) => {
         const camBtn = e.target.closest('[data-cam-zone]');
         if (camBtn) {
@@ -2176,7 +2410,6 @@
         else if (act === 'settings') openModal('settings');
       });
 
-      // Pasek klienta
       clientBarEl.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-cli-act]');
         if (!btn || !state.activeClient) return;
@@ -2188,14 +2421,15 @@
           openModal('id');
         } else if (act === 'no-stock') {
           returnTrayItemsToStock();
+          session.dayStats.dismissedNoStock = (session.dayStats.dismissedNoStock || 0) + 1;
+          session.streak = 0;
           applyReputation(-2);
           audio.playError();
-          ctx.toast('Odesłano klienta z powodu braku towaru (-2 Renomy). Zamów zapas w Hurtowni!', 'warn');
-          makeClientLeave('annoyed', 'Szkoda, że nie ma... Może innym razem.');
+          ctx.toast('Odesłano klienta — brak produktu (-2 Renomy, zeruje Serię).', 'warn');
+          makeClientLeave('annoyed', 'Szkoda, że nie ma... Wpadnę kiedy indziej.');
         }
       });
 
-      // Panel Kasy / Terminala / Szuflady
       posDockEl.addEventListener('click', (e) => {
         const npBtn = e.target.closest('[data-np-key]');
         if (npBtn) {
@@ -2218,7 +2452,7 @@
         const act = posBtn.dataset.posAct;
         if (act === 'confirm-charge') confirmCharge();
         else if (act === 'give-change') confirmGiveChange();
-        else if (act === 'scan' || act === 'copy-sum') scanTraySumToPos();
+        else if (act === 'sync-scanner') syncScannerToPos();
         else if (act === 'undo-denom') {
           if (state.changeTray.length > 0) {
             state.changeTray.pop();
@@ -2229,16 +2463,11 @@
           state.changeTray = [];
           audio.playClick();
           syncPosDock();
-        } else if (act === 'inspect-note' && state.activeClient) {
-          const firstNote = (state.activeClient.paymentNotes || []).find((n) => !n.isCoin);
-          if (firstNote) {
-            audio.playBill();
-            openModal('magnifier', firstNote);
-          }
+        } else if (act === 'inspect-note') {
+          openClientNoteMagnifier();
         }
       });
 
-      // PPM na szufladzie szybko cofa ostatnio dołożony nominał
       posDockEl.addEventListener('contextmenu', (e) => {
         if (e.target.closest('[data-add-denom]') && state.changeTray.length > 0) {
           e.preventDefault();
@@ -2248,7 +2477,6 @@
         }
       });
 
-      // Okna modalne (Dowód 18+, Lupa, Hurtownia, Ulepszenia, Raport, Ustawienia)
       modalBgEl.addEventListener('click', (e) => {
         if (e.target === modalBgEl && state.modalType !== 'report') {
           closeModal();
@@ -2274,7 +2502,7 @@
           const r = dane.orderWholesalePack(session, orderBtn.dataset.orderProd);
           if (r.ok) {
             audio.playCashBell();
-            ctx.toast(`Zamówiono karton: ${r.product.packSize}× ${r.product.name} (pod ladą!)`, 'ok');
+            ctx.toast(`Zamówiono karton: ${r.product.packSize}× ${r.product.name} (${dane.formatPln(r.costGr)})`, 'ok');
             syncHudTop();
             renderModal();
           } else {
@@ -2329,10 +2557,15 @@
             session.totalStats.minorsStopped += 1;
             applyReputation(3);
             audio.playWin();
-            ctx.toast('Słuszna odmowa 18+! Nieletni zatrzymany (+3 Renomy).', 'ok');
+            if (typeof cli.onRefused18Hook === 'function') {
+              try { cli.onRefused18Hook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
+            } else {
+              ctx.toast('Słuszna odmowa 18+! Nieletni zatrzymany (+3 Renomy).', 'ok');
+            }
             makeClientLeave('nervous', 'Eee, no dobra, spróbuję gdzie indziej...');
+            syncHudTop();
           } else {
-            applyReputation(-6);
+            recordMistake(cli, -6, true);
             audio.playError();
             ctx.toast('Błąd! Ten klient jest pełnoletni (-6 Renomy).', 'error');
             makeClientLeave('angry', 'Przecież mam ukończone 18 lat! Spójrz na datę!');
@@ -2342,11 +2575,13 @@
           closeModal();
           if (!cli.isAdult) {
             cli.minorBribeActive = true;
+            recalcScannerTotal();
             cli.currentSpeech = 'Dzięki szefie! Dorzucam +35% za dyskrecję, tylko cicho!';
             cli.talkTimer = 1.8;
             audio.playKey();
-            ctx.toast(`Przymknięto oko! Cena +35%: ${dane.formatPln(Math.round(cli.totalActualGr * 1.35))}`, 'warn');
+            ctx.toast(`Przymknięto oko! Skaner zaktualizowany (+35%): ${dane.formatPln(Math.round(cli.totalActualGr * 1.35))}`, 'warn');
             syncClientBar();
+            syncPosDock();
           }
         } else if (act === 'id-accept') {
           closeModal();
@@ -2355,9 +2590,11 @@
           const cli = state.activeClient;
           closeModal();
           if (cli.hasFakeNote) {
+            const hasUv = dane.hasUpgrade(session, 'eq_uv_lamp');
+            const repBonus = hasUv ? 5 : 4;
             session.dayStats.fakesCaught += 1;
             session.totalStats.fakesCaught += 1;
-            applyReputation(4);
+            applyReputation(repBonus);
             audio.playWin();
             const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day);
             cli.paymentNotes = cleanPay.notes;
@@ -2367,18 +2604,21 @@
             cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
             cli.currentSpeech = `O rany, faktycznie podróbka! Przepraszam, daję prawdziwe ${dane.formatPln(cli.paidTotalGr)}.`;
             cli.talkTimer = 2.0;
-            ctx.toast('Złapałeś fałszywkę Banku Mecepy! (+4 Renomy)', 'ok');
+            if (typeof cli.onFakeCaughtHook === 'function') {
+              try { cli.onFakeCaughtHook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
+            } else {
+              ctx.toast(`Złapałeś fałszywkę Banku Mecepy! (+${repBonus} Renomy${hasUv ? ' z bonusem UV' : ''})`, 'ok');
+            }
             syncClientBar();
             syncPosDock();
+            syncHudTop();
           } else {
-            applyReputation(-5);
-            cli.patience = Math.max(0, cli.patience - 22);
+            recordMistake(cli, -5, true);
             cli.currentSpeech = 'Jak to fałszywy?! Prosto z bankomatu Banku Mecepy!';
             cli.talkTimer = 1.8;
             audio.playError();
             ctx.toast('Błąd! Ten banknot jest w 100% prawdziwy (-5 Renomy).', 'error');
             syncClientBar();
-            if (cli.patience <= 0) handleClientWalkOut();
           }
         } else if (act === 'accept-note') {
           closeModal();
@@ -2399,7 +2639,7 @@
         } else if (act === 'open-upg') {
           openModal('upgrades');
         } else if (act === 'next-day') {
-          const { rentGr } = dane.startNextDay(session);
+          const { rentGr, dayEvent } = dane.startNextDay(session);
           closeModal();
           state.queue = [kli.generateClient(session)];
           state.activeClient = null;
@@ -2409,7 +2649,12 @@
           syncClientBar();
           syncPosDock();
           audio.playDoorBell();
-          ctx.toast(`Dzień ${session.day} rozpoczęty! (Czynsz: -${dane.formatPln(rentGr)})`, 'ok');
+          const evtObj = kli.getDayEventById(dayEvent || 'normal');
+          if (evtObj.id !== 'normal') {
+            ctx.toast(`Dzień ${session.day} (${evtObj.name})! Czynsz: -${dane.formatPln(rentGr)}`, 'info');
+          } else {
+            ctx.toast(`Dzień ${session.day} rozpoczęty! (Czynsz: -${dane.formatPln(rentGr)})`, 'ok');
+          }
         } else if (act === 'toggle-radio') {
           const nextOn = !settings.radioEnabled;
           settings = dane.saveSettings({ radioEnabled: nextOn });
@@ -2434,7 +2679,6 @@
         }
       });
 
-      // Import z pliku .json
       fileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -2461,7 +2705,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4F. KLAWIATURA (NUMPAD + ENTER, Q/W/E, A/D, I, M, ESC)
+    // 4F. KLAWIATURA (NUMPAD + ENTER, SPACJA SKANER, Q/W/E, A/D, I, M, ESC)
     // -----------------------------------------------------------------------
     ctx.on(document, 'keydown', (e) => {
       if (destroyed) return;
@@ -2489,7 +2733,6 @@
 
       if (screen !== 'play' || state.modalType || session.phase !== 'open') return;
 
-      // Obsługa Numpada i klawiszy cyfr dla kasy fiskalnej oraz terminala!
       if ((k >= '0' && k <= '9') || k === ',' || k === '.') {
         e.preventDefault();
         appendPosKey(k === '.' ? ',' : k);
@@ -2505,6 +2748,13 @@
         appendPosKey('C');
         return;
       }
+      if (e.code === 'Space') {
+        if (state.activeClient && state.activeClient.visitType === 'shopping' && dane.hasUpgrade(session, 'eq_scanner')) {
+          e.preventDefault();
+          syncScannerToPos();
+        }
+        return;
+      }
       if (k === 'Enter') {
         e.preventDefault();
         if (!state.activeClient) return;
@@ -2516,12 +2766,10 @@
         return;
       }
 
-      // Szybkie strefy kamery Q / W / E
       if (low === 'q') { state.targetCamX = 380; syncHudTop(); return; }
       if (low === 'w') { state.targetCamX = 1200; syncHudTop(); return; }
       if (low === 'e') { state.targetCamX = 2020; syncHudTop(); return; }
 
-      // Kontrola wieku 18+
       if (low === 'i' && state.activeClient && state.activeClient.hasAge18Item && state.activeClient.state !== 'leaving') {
         state.activeClient.askedForId = true;
         state.activeClient.idCardShown = true;
@@ -2530,7 +2778,6 @@
         return;
       }
 
-      // Radio PRL
       if (low === 'm') {
         const nextOn = !settings.radioEnabled;
         settings = dane.saveSettings({ radioEnabled: nextOn });
@@ -2551,7 +2798,7 @@
     });
 
     // -----------------------------------------------------------------------
-    // 4G. GŁÓWNA PĘTLA SYMULACJI I RENDERU (60 FPS)
+    // 4G. GŁÓWNA PĘTLA SYMULACJI I RENDERU (60 FPS · BEZ TIMERA NA KLIENTA)
     // -----------------------------------------------------------------------
     function tickFrame(dt) {
       if (destroyed || !canvasApi) return;
@@ -2560,9 +2807,9 @@
       if (sysPaused) return;
 
       elapsedTime += dt;
+      if (state.scanFlashTimer > 0) state.scanFlashTimer = Math.max(0, state.scanFlashTimer - dt * 2.8);
 
       if (screen === 'menu') {
-        // Powolne, klimatyczne panoramowanie wnętrza kiosku w tle menu głównego
         state.cameraX = 1200 + Math.sin(elapsedTime * 0.22) * 320;
         gfx.renderScene(canvasApi.ctx, canvasApi.width, canvasApi.height, session, state, settings, elapsedTime);
         return;
@@ -2589,14 +2836,13 @@
       state.targetCamX = dane.clamp(state.targetCamX, tf.minCamX, tf.maxCamX);
       state.cameraX += (state.targetCamX - state.cameraX) * Math.min(1, dt * 11);
 
-      // Aktualizacja współrzędnych przeciąganego przedmiotu przy przesuwaniu kamery
       if (state.dragging && pointerScreen.inside) {
         const wp = gfx.screenToWorld(pointerScreen.x, pointerScreen.y, canvasApi.width, canvasApi.height, state.cameraX);
         state.dragging.worldX = wp.x;
         state.dragging.worldY = wp.y;
       }
 
-      // 2. Logika czasu dnia, kolejki, cierpliwości i autoryzacji terminala
+      // 2. Logika czasu dnia, kolejki i autoryzacji terminala (zero timera na klienta!)
       const hardModalPause = state.modalType === 'settings' || state.modalType === 'shop' || state.modalType === 'upgrades' || state.modalType === 'report';
       const softModalSlow = state.modalType === 'id' || state.modalType === 'magnifier';
 
@@ -2604,17 +2850,17 @@
         const simDt = softModalSlow ? dt * 0.25 : dt;
         session.dayTimeSec = Math.min(session.dayDurationSec, session.dayTimeSec + simDt);
 
-        // Generowanie kolejki w tempie zależnym od Renomy
         if (session.dayTimeSec < session.dayDurationSec && state.queue.length < 3) {
           const repTier = dane.getReputationTier(session.reputation);
+          const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+          const mult = dayEvt.spawnMult || 1.0;
           state.spawnTimer -= simDt;
           if (state.spawnTimer <= 0) {
             state.queue.push(kli.generateClient(session));
-            state.spawnTimer = repTier.spawnMin + Math.random() * (repTier.spawnMax - repTier.spawnMin);
+            state.spawnTimer = (repTier.spawnMin + Math.random() * (repTier.spawnMax - repTier.spawnMin)) * mult;
           }
         }
 
-        // Przejście następnego klienta do okienka
         if (!state.activeClient) {
           if (session.dayTimeSec >= session.dayDurationSec) {
             finishCurrentDay();
@@ -2625,7 +2871,6 @@
           const cli = state.activeClient;
           kli.tickClientAnim(cli, dt);
 
-          // Autoryzacja karty płatniczej na terminalu
           if (state.terminalStatus === 'processing') {
             state.terminalProcessTimer -= dt;
             if (state.terminalProcessTimer <= 0) {
@@ -2657,13 +2902,7 @@
             }
           }
 
-          // Upływ cierpliwości aktywnego klienta
-          if (cli.state === 'ordering' || cli.state === 'charging' || cli.state === 'paying') {
-            cli.patience = Math.max(0, cli.patience - simDt);
-            if (cli.patience <= 0) {
-              handleClientWalkOut();
-            }
-          } else if (cli.state === 'leaving' && cli.leaveProgress >= 1) {
+          if (cli.state === 'leaving' && cli.leaveProgress >= 1) {
             state.activeClient = null;
             syncClientBar();
             syncPosDock();
@@ -2673,7 +2912,6 @@
           }
         }
 
-        // Okresowy autozapis (co 35s)
         autosaveAcc += dt;
         if (autosaveAcc >= 35) {
           autosaveAcc = 0;
@@ -2681,19 +2919,11 @@
         }
       }
 
-      // 3. Odświeżanie zegara i paska cierpliwości co 0.25s
+      // 3. Odświeżanie zegara co 0.25s
       uiSyncAcc += dt;
       if (uiSyncAcc >= 0.25) {
         uiSyncAcc = 0;
         syncHudTop();
-        if (state.activeClient && clientBarEl && clientBarEl.style.display !== 'none') {
-          const fill = clientBarEl.querySelector('.ksk-patience-fill');
-          if (fill) {
-            const pct = Math.max(0, Math.min(100, Math.round((state.activeClient.patience / Math.max(1, state.activeClient.maxPatience)) * 100)));
-            fill.style.width = `${pct}%`;
-            fill.style.background = pct > 55 ? '#22c55e' : (pct > 25 ? '#f59e0b' : '#ef4444');
-          }
-        }
       }
 
       // 4. Render pełnej panoramy kiosku 2D
@@ -2757,7 +2987,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v1.0...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v1.1...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
