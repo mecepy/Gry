@@ -1570,9 +1570,11 @@
     drawCounterAndUnderBay(ctx, session, state);
   }
   // === KONIEC CZĘŚCI 2/3 — WKLEJ CZĘŚĆ 3/3 BEZPOŚREDNIO PONIŻEJ ===
-  // =========================================================================
+// =========================================================================
   // 7. MOSTEK DO OSOBNEGO MODUŁU PRODUKTÓW I CENÓWEK (window.KioskProdukty)
   // =========================================================================
+  const UV_LAMP_RECT = Object.freeze({ x: 690, y: 548, w: 56, h: 86 });
+
   function P() { return window.KioskProdukty || null; }
 
   function getAllProductsList() {
@@ -1598,7 +1600,6 @@
       prodMod.drawProductSprite(ctx, prod, x, y, w, h, opts);
       return;
     }
-    // Awaryjny rysunek, gdy gra-kiosk-produkty.js nie jest jeszcze załadowany
     ctx.save();
     ctx.fillStyle = (prod && prod.col1) || '#64748b';
     roundedRect(ctx, x + 2, y + 2, w - 4, h - 4, 4);
@@ -1613,10 +1614,6 @@
     ctx.restore();
   }
 
-  /**
-   * Deleguje rysowanie cenówki do gra-kiosk-produkty.js (razem z produktami i cenami).
-   * Zachowuje lekki fallback na wypadek braku modułu produktów.
-   */
   function drawProductPriceTag(ctx, prod, r, stock, showPriceTags, opts = {}) {
     const prodMod = P();
     if (prodMod && typeof prodMod.drawPriceTag === 'function') {
@@ -1691,7 +1688,6 @@
         const baseX = r.x + padX;
         const baseY = r.y + 3;
 
-        // Wizualna głębia zapasu: półka fizycznie pustoszeje przy sprzedaży
         if (stock >= 4) {
           ctx.save();
           ctx.globalAlpha = 0.52;
@@ -1728,7 +1724,6 @@
     roundedRect(ctx, inX, inY, inW, inH, 4);
     ctx.clip();
 
-    // Ukośne refleksy jarzeniówki na szybie lodówki
     ctx.fillStyle = 'rgba(224, 242, 254, 0.08)';
     ctx.beginPath();
     ctx.moveTo(inX + 24, inY); ctx.lineTo(inX + 86, inY);
@@ -1741,14 +1736,12 @@
     ctx.lineTo(inX + 186, inY + inH); ctx.lineTo(inX + 158, inY + inH);
     ctx.closePath(); ctx.fill();
 
-    // Mroźna mgiełka skroplin w dolnej części szyby
     const frostBot = ctx.createLinearGradient(0, inY + inH - 68, 0, inY + inH);
     frostBot.addColorStop(0, 'rgba(186, 230, 253, 0)');
     frostBot.addColorStop(1, 'rgba(186, 230, 253, 0.17)');
     ctx.fillStyle = frostBot;
     ctx.fillRect(inX, inY + inH - 68, inW, 68);
 
-    // Kropelki kondensacji
     ctx.fillStyle = 'rgba(224, 242, 254, 0.34)';
     for (let i = 0; i < 18; i++) {
       const dx = inX + 14 + ((i * 59) % (inW - 28));
@@ -1766,14 +1759,61 @@
   }
 
   // =========================================================================
-  // 9. KASA FISKALNA POS-99, SZUFLADA, CENNIK, SKANER I TERMINAL ZE SPIRALĄ
+  // 9. KASA POS-99, LAMPA UV, WBUDOWANY SKANER (v1.1) I TERMINAL ZE SPIRALĄ
   // =========================================================================
+  function drawUvLampStation(ctx, session, state, time) {
+    if (!D().hasUpgrade(session, 'eq_uv_lamp')) return;
+    const u = UV_LAMP_RECT;
+    const isHovered = state && state.hoverZone === 'uv_lamp';
+    const pulse = 0.72 + 0.28 * Math.sin(time * 4.2);
+
+    ctx.save();
+    // Fioletowa poświata UV na blacie
+    const glow = ctx.createRadialGradient(u.x + u.w * 0.5, u.y + 42, 4, u.x + u.w * 0.5, u.y + 48, 54);
+    glow.addColorStop(0, `rgba(168, 85, 247, ${(0.36 * pulse).toFixed(2)})`);
+    glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(u.x + u.w * 0.5, u.y + 48, 54, 0, Math.PI * 2); ctx.fill();
+
+    // Korpus detektora UV Banku Mecepy
+    ctx.fillStyle = '#1e1b2e';
+    roundedRect(ctx, u.x, u.y, u.w, u.h, 6); ctx.fill();
+    ctx.strokeStyle = isHovered ? '#e9d5ff' : '#a855f7';
+    ctx.lineWidth = isHovered ? 2.2 : 1.5;
+    ctx.stroke();
+
+    // Górny daszek ze świetlówką UV
+    ctx.fillStyle = '#0f0a1a';
+    roundedRect(ctx, u.x + 5, u.y + 6, u.w - 10, 18, 3); ctx.fill();
+    ctx.fillStyle = `rgba(216, 180, 254, ${(0.85 * pulse).toFixed(2)})`;
+    ctx.shadowColor = '#a855f7'; ctx.shadowBlur = 8;
+    roundedRect(ctx, u.x + 9, u.y + 12, u.w - 18, 6, 3); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Wnęka testowa pod lampą
+    ctx.fillStyle = 'rgba(88, 28, 135, 0.35)';
+    roundedRect(ctx, u.x + 6, u.y + 28, u.w - 12, 34, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.38)'; ctx.lineWidth = 1; ctx.stroke();
+
+    ctx.fillStyle = '#e9d5ff';
+    ctx.font = '800 8.5px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('UV', u.x + u.w * 0.5, u.y + 48);
+
+    ctx.fillStyle = '#c084fc';
+    ctx.font = '700 6.8px Inter, sans-serif';
+    ctx.fillText('DETEKTOR', u.x + u.w * 0.5, u.y + 76);
+    ctx.restore();
+  }
+
   function drawCashRegister(ctx, session, state, time) {
     const r = LAYOUT.registerRect;
     const isFocused = state && state.registerFocused;
     const isHovered = state && state.hoverZone === 'register';
     const drawerOpen = Boolean(state && state.drawerOpen);
     const dispText = (state && state.registerDisplay) || '0,00';
+    const hasClientScreen = D().hasUpgrade(session, 'eq_pricelist');
+    const hasCalc = D().hasUpgrade(session, 'eq_change_helper');
 
     ctx.save();
     // 1. Wystająca rolka paragonu z ząbkowanym brzegiem
@@ -1795,7 +1835,7 @@
     ctx.fillRect(paperX + 7, paperY + 13, 38, 2);
     ctx.fillRect(paperX + 7, paperY + 18, 22, 2);
 
-    // 2. Wysuwająca się metalowa szuflada kasowa pod obudową (gdy otwarta!)
+    // 2. Wysuwająca się metalowa szuflada kasowa pod obudową
     if (drawerOpen) {
       ctx.fillStyle = '#1e293b';
       roundedRect(ctx, r.x + 6, r.y + r.h - 4, r.w - 12, 18, 3);
@@ -1828,7 +1868,7 @@
     lcdG.addColorStop(1, '#052e16');
     ctx.fillStyle = lcdG;
     roundedRect(ctx, r.x + 14, r.y + 11, r.w - 52, 28, 3); ctx.fill();
-    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = hasCalc ? '#fde047' : '#22c55e'; ctx.lineWidth = 1; ctx.stroke();
 
     ctx.fillStyle = '#4ade80';
     ctx.shadowColor = '#22c55e'; ctx.shadowBlur = 6;
@@ -1837,7 +1877,7 @@
     ctx.fillText(`${dispText} PLN`, r.x + r.w - 44, r.y + 31);
     ctx.shadowBlur = 0;
 
-    // Dioda zasilania (mruga delikatnie gdy szuflada otwarta)
+    // Dioda zasilania
     const ledOn = !drawerOpen || (Math.floor(time * 4) % 2 === 0);
     ctx.fillStyle = drawerOpen ? (ledOn ? '#fde047' : '#854d0e') : '#22c55e';
     ctx.beginPath(); ctx.arc(r.x + r.w - 21, r.y + 25, 4, 0, Math.PI * 2); ctx.fill();
@@ -1871,84 +1911,116 @@
     ctx.font = '700 7.5px Inter, sans-serif';
     ctx.fillText('NUMPAD', r.x + r.w - 39, keyY + 34);
 
-    // 5. Laminowany podręczny cennik przyklejony obok kasy (ulepszenie eq_pricelist)
-    if (D().hasUpgrade(session, 'eq_pricelist')) {
-      ctx.fillStyle = '#fef9c3';
-      roundedRect(ctx, r.x - 54, r.y + 10, 48, 66, 3); ctx.fill();
-      ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(r.x - 38, r.y + 6, 16, 6);
-      ctx.fillStyle = '#1e293b';
-      ctx.font = '800 7px Inter, sans-serif';
+    // 5. Ekran dla Klienta + Paragon (eq_pricelist) na wysięgniku po lewej od kasy
+    if (hasClientScreen) {
+      const ex = r.x - 52;
+      const ey = r.y + 10;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(ex + 20, ey + 56, 8, 22);
+      ctx.fillStyle = '#0f172a';
+      roundedRect(ctx, ex, ey, 48, 58, 4); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#082f49';
+      roundedRect(ctx, ex + 4, ey + 5, 40, 38, 2); ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '800 7px "Space Grotesk", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('CENNIK', r.x - 30, r.y + 22);
-      ctx.fillStyle = '#475569';
-      for (let ly = r.y + 28; ly < r.y + 68; ly += 8) {
-        ctx.fillRect(r.x - 48, ly, 36, 2);
-      }
+      ctx.fillText('PARAGON', ex + 24, ey + 16);
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '800 8px monospace';
+      ctx.fillText('+15%', ex + 24, ey + 28);
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = '700 6.2px Inter, sans-serif';
+      ctx.fillText('NAPIWKI', ex + 24, ey + 38);
+      ctx.fillStyle = '#fde047';
+      ctx.font = '700 6.5px Inter, sans-serif';
+      ctx.fillText('EKRAN', ex + 24, ey + 52);
     }
 
     ctx.restore();
   }
 
+  /**
+   * Wbudowany skaner kodów od 1. dnia (v1.1):
+   *  - zawsze aktywny na blacie, wyświetla bieżącą sumę ze skanera (state.scannerTotalGr)
+   *  - przy ulepszeniu eq_scanner (Integracja Skaner->Kasa) rysuje kabel Pro-Link i tryb AUTO-SYNC
+   */
   function drawBarcodeScanner(ctx, session, state, time) {
     const sr = LAYOUT.scannerRect;
-    const hasScanner = D().hasUpgrade(session, 'eq_scanner');
+    const hasAutoSync = D().hasUpgrade(session, 'eq_scanner');
+    const isHovered = state && state.hoverZone === 'scanner';
+    const scanSumGr = Math.max(0, Number(state && state.scannerTotalGr) || 0);
+    const flash = clamp(Number(state && state.scanFlashTimer) || 0, 0, 1);
 
     ctx.save();
-    if (!hasScanner) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-      roundedRect(ctx, sr.x, sr.y + 14, sr.w, sr.h - 24, 5); ctx.fill();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
-      ctx.font = '700 8.5px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('MIEJSCE NA', sr.x + sr.w * 0.5, sr.y + 46);
-      ctx.fillText('SKANER KODÓW', sr.x + sr.w * 0.5, sr.y + 58);
-      ctx.restore();
-      return;
+
+    // Kabel danych Pro-Link po zakupie Integracji Skaner -> Kasa
+    if (hasAutoSync) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sr.x + 12, sr.y + 84);
+      ctx.quadraticCurveTo(sr.x - 16, sr.y + 98, LAYOUT.terminalRect.x + LAYOUT.terminalRect.w - 4, sr.y + 84);
+      ctx.stroke();
     }
 
-    const isHovered = state && state.hoverZone === 'scanner';
+    // Podstawka skanera z ekranikiem LCD sumy!
     ctx.fillStyle = '#1e293b';
-    roundedRect(ctx, sr.x + 12, sr.y + 58, sr.w - 24, 34, 6); ctx.fill();
-    ctx.strokeStyle = isHovered ? '#fde047' : '#475569'; ctx.lineWidth = isHovered ? 2.2 : 1.6; ctx.stroke();
+    roundedRect(ctx, sr.x + 4, sr.y + 42, sr.w - 8, 52, 6); ctx.fill();
+    ctx.strokeStyle = isHovered ? '#fde047' : (hasAutoSync ? '#38bdf8' : '#475569');
+    ctx.lineWidth = isHovered ? 2.2 : 1.6;
+    ctx.stroke();
 
+    // Głowica lasera u góry
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.moveTo(sr.x + 36, sr.y + 66);
-    ctx.lineTo(sr.x + 48, sr.y + 22);
-    ctx.lineTo(sr.x + 84, sr.y + 14);
-    ctx.lineTo(sr.x + 88, sr.y + 36);
-    ctx.lineTo(sr.x + 62, sr.y + 66);
+    ctx.moveTo(sr.x + 28, sr.y + 46);
+    ctx.lineTo(sr.x + 40, sr.y + 12);
+    ctx.lineTo(sr.x + 84, sr.y + 8);
+    ctx.lineTo(sr.x + 90, sr.y + 28);
+    ctx.lineTo(sr.x + 64, sr.y + 46);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4; ctx.stroke();
 
-    const laserPulse = 0.55 + 0.45 * Math.sin(time * 8);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(sr.x + 42, sr.y + 22, 10, 14);
+    // Czerwone okienko lasera + wiązka (rozbłyskuje przy każdym zeskanowaniu!)
+    const laserPulse = flash > 0 ? 1.0 : (0.48 + 0.32 * Math.sin(time * 7));
+    ctx.fillStyle = flash > 0 ? '#fca5a5' : '#ef4444';
+    ctx.fillRect(sr.x + 34, sr.y + 14, 9, 13);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const lg = ctx.createLinearGradient(sr.x + 44, sr.y + 28, sr.x - 10, sr.y + 48);
-    lg.addColorStop(0, `rgba(239, 68, 68, ${(0.55 * laserPulse).toFixed(2)})`);
+    const beamReach = flash > 0 ? 38 : 16;
+    const lg = ctx.createLinearGradient(sr.x + 36, sr.y + 20, sr.x - beamReach, sr.y + 34);
+    lg.addColorStop(0, `rgba(239, 68, 68, ${(0.72 * laserPulse).toFixed(2)})`);
     lg.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = lg;
     ctx.beginPath();
-    ctx.moveTo(sr.x + 44, sr.y + 24);
-    ctx.lineTo(sr.x - 12, sr.y + 38);
-    ctx.lineTo(sr.x - 12, sr.y + 58);
-    ctx.lineTo(sr.x + 44, sr.y + 34);
+    ctx.moveTo(sr.x + 36, sr.y + 14);
+    ctx.lineTo(sr.x - beamReach, sr.y + 22);
+    ctx.lineTo(sr.x - beamReach, sr.y + 44);
+    ctx.lineTo(sr.x + 36, sr.y + 26);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 9px "Space Grotesk", sans-serif';
+    // Wyświetlacz LCD sumy ze skanera na podstawce
+    ctx.fillStyle = '#081b26';
+    roundedRect(ctx, sr.x + 10, sr.y + 48, sr.w - 20, 24, 3); ctx.fill();
+    ctx.strokeStyle = flash > 0 ? '#fde047' : '#38bdf8';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = flash > 0 ? '#fef08a' : '#7dd3fc';
+    ctx.font = '800 12px "Space Grotesk", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SKANUJ', sr.x + sr.w * 0.5, sr.y + 79);
+    ctx.fillText(`${D().formatPlnShort(scanSumGr)} zł`, sr.x + sr.w * 0.5, sr.y + 64);
+
+    // Etykieta na dole podstawki
+    ctx.fillStyle = hasAutoSync ? '#38bdf8' : '#cbd5e1';
+    ctx.font = '800 7.4px "Space Grotesk", sans-serif';
+    ctx.fillText(hasAutoSync ? 'PRZEPISZ [SPACJA]' : 'SKANER · SUMA', sr.x + sr.w * 0.5, sr.y + 86);
+
     ctx.restore();
   }
 
@@ -1983,7 +2055,7 @@
   }
 
   function drawTerminalBody(ctx, session, state, x, y, w, h, time, isDragged = false) {
-    const status = (state && state.terminalStatus) || 'idle'; // 'idle' | 'ready' | 'processing' | 'approved' | 'declined'
+    const status = (state && state.terminalStatus) || 'idle';
     const amountTxt = (state && state.terminalDisplay) || '0,00';
     const has5G = D().hasUpgrade(session, 'eq_fast_terminal');
 
@@ -2002,10 +2074,9 @@
 
     const highlight = isDragged || (state && state.hoverZone === 'terminal') || status === 'ready';
     ctx.strokeStyle = status === 'approved' ? '#4ade80' : (status === 'declined' ? '#f87171' : (highlight ? '#38bdf8' : '#475569'));
-    ctx.lineWidth = highlight ? 2.2 : 1.6;
+    ctx.lineWidth = highlight ? 2.4 : 1.6;
     ctx.stroke();
 
-    // Górna strefa zbliżeniowa NFC + logo 5G
     ctx.fillStyle = '#090d16';
     roundedRect(ctx, x + 8, y + 6, w - 16, 12, 4); ctx.fill();
     ctx.strokeStyle = status === 'ready' ? '#38bdf8' : '#64748b';
@@ -2014,17 +2085,16 @@
       ctx.beginPath(); ctx.arc(x + w * 0.5, y + 12, r, -0.7, 0.7); ctx.stroke();
     }
     if (has5G) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = '800 7px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '800 6.8px "Space Grotesk", sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText('5G', x + w - 12, y + 14.5);
+      ctx.fillText('5G PRO', x + w - 11, y + 14.5);
     }
 
-    // Ekran LCD terminala
     let scrBg = '#0c4a6e';
     let scrTxt = '#e0f2fe';
     let subLine = 'KARTA · NUMPAD';
-    if (status === 'ready') { scrBg = '#0369a1'; subLine = 'PRZECIĄGNIJ DO OKNA'; }
+    if (status === 'ready') { scrBg = '#0369a1'; subLine = 'CHWYĆ I PODAJ ↑'; }
     else if (status === 'processing') { scrBg = '#1e3a8a'; subLine = 'AUTORYZACJA...'; }
     else if (status === 'approved') { scrBg = '#14532d'; scrTxt = '#86efac'; subLine = 'ZAAKCEPTOWANO'; }
     else if (status === 'declined') { scrBg = '#7f1d1d'; scrTxt = '#fecaca'; subLine = 'ODMOWA ŚRODKÓW'; }
@@ -2042,7 +2112,6 @@
     ctx.font = '700 6.8px Inter, sans-serif';
     ctx.fillText(subLine, x + w * 0.5, y + 51);
 
-    // Klawiatura PIN (3×4 + dolny rząd: C / ŻÓŁTY / ZIELONY)
     const padX = x + 13;
     const padY = y + 61;
     const kw = (w - 26 - 8) / 3;
@@ -2059,13 +2128,22 @@
       }
     }
 
-    // Pulsująca zielona poświata gdy terminal gotowy do podania do okienka
+    // Wyraźna pulsująca podpowiedź chwytania gdy terminal gotowy do podania do okienka!
     if (status === 'ready' && !isDragged) {
-      const p = 0.45 + 0.45 * Math.sin(time * 6.5);
-      ctx.strokeStyle = `rgba(56, 189, 248, ${p.toFixed(2)})`;
-      ctx.lineWidth = 2.5;
+      const p = 0.5 + 0.5 * Math.sin(time * 6.5);
+      const bob = Math.sin(time * 5.5) * 4;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.55 + 0.45 * p).toFixed(2)})`;
+      ctx.lineWidth = 2.8;
       roundedRect(ctx, x - 3, y - 3, w + 6, h + 6, 12);
       ctx.stroke();
+
+      ctx.fillStyle = '#090d16';
+      roundedRect(ctx, x - 14, y - 28 + bob, w + 28, 20, 5); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '800 9px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PRZECIĄGNIJ DO OKNA ↑', x + w * 0.5, y - 14.5 + bob);
     }
 
     ctx.restore();
@@ -2075,7 +2153,6 @@
     const tr = LAYOUT.terminalRect;
     const isDraggingTerm = Boolean(state && state.dragging && state.dragging.kind === 'terminal');
 
-    // Stacja dokująca w blacie
     ctx.save();
     ctx.fillStyle = '#090d16';
     roundedRect(ctx, tr.x - 4, tr.y + tr.h - 14, tr.w + 8, 20, 6);
@@ -2084,7 +2161,6 @@
     ctx.restore();
 
     if (isDraggingTerm) {
-      // Gdy gracz podniósł terminal, widoczna jest sama pusta stacja i kabel idący do kursora
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
       roundedRect(ctx, tr.x + 8, tr.y + 8, tr.w - 16, tr.h - 24, 6);
@@ -2108,8 +2184,8 @@
     const tr = LAYOUT.trayRect;
     const items = (state && Array.isArray(state.trayItems)) ? state.trayItems : [];
     const active = state && state.activeClient;
+    const hasUv = dane.hasUpgrade(session, 'eq_uv_lamp');
 
-    // 1. Produkty i paczki położone na tacce dla klienta
     if (items.length > 0) {
       const slotSpan = Math.min(48, (tr.w - 30) / Math.max(1, items.length));
       const startX = tr.x + 18;
@@ -2132,7 +2208,6 @@
       }
     }
 
-    // 2. Zdrapka wygrywająca położona na tacce przez klienta (visitType === 'scratch_win')
     if (active && active.visitType === 'scratch_win' && active.state !== 'leaving') {
       const sx = tr.x + tr.w * 0.5 - 52;
       const sy = tr.y + 12;
@@ -2152,7 +2227,6 @@
       ctx.restore();
     }
 
-    // 3. Banknoty BANKU MECEPY i monety położone przez klienta przy płatności gotówką!
     if (active && active.paymentMethod === 'cash' && active.state === 'paying' && Array.isArray(active.paymentNotes)) {
       const notes = active.paymentNotes;
       let noteIdx = 0;
@@ -2171,17 +2245,16 @@
         }
       }
 
-      // Drobna pulsująca podpowiedź lupy (kliknij banknot, aby obejrzeć z bliska!)
       if (notes.some((n) => !n.isCoin)) {
         const pulse = 0.65 + 0.35 * Math.sin(time * 5.5);
         ctx.save();
-        ctx.fillStyle = `rgba(9, 13, 22, ${(0.82 * pulse).toFixed(2)})`;
-        roundedRect(ctx, tr.x + tr.w - 124, tr.y - 16, 118, 16, 4); ctx.fill();
-        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = '#fef08a';
-        ctx.font = '700 8px Inter, sans-serif';
+        ctx.fillStyle = `rgba(9, 13, 22, ${(0.86 * pulse).toFixed(2)})`;
+        roundedRect(ctx, tr.x + tr.w - 134, tr.y - 16, 128, 16, 4); ctx.fill();
+        ctx.strokeStyle = hasUv ? '#c084fc' : '#fde047'; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = hasUv ? '#e9d5ff' : '#fef08a';
+        ctx.font = '700 7.8px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('KLIKNIJ BANKNOT = LUPA', tr.x + tr.w - 65, tr.y - 5.5);
+        ctx.fillText(hasUv ? 'KLIK BANKNOT = LUPA + UV' : 'KLIK BANKNOT = LUPA', tr.x + tr.w - 70, tr.y - 5.5);
         ctx.restore();
       }
     }
@@ -2198,14 +2271,12 @@
 
     if (drag.kind === 'terminal') {
       const tr = LAYOUT.terminalRect;
-      // Spiralny kabel ciągnący się fizycznie ze stacji bazowej do podniesionego terminala!
       drawCoiledCable(ctx, tr.x + tr.w * 0.5, tr.y + tr.h - 4, wx, wy + 52);
 
-      // Podświetlenie strefy okienka klienta, dokąd trzeba przeciągnąć terminal
       const wr = LAYOUT.windowRect;
       ctx.save();
       ctx.strokeStyle = '#38bdf8';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
       ctx.lineWidth = 2.6;
       ctx.setLineDash([8, 6]);
       roundedRect(ctx, wr.x + 80, wr.y + 120, wr.w - 160, wr.h - 130, 12);
@@ -2215,7 +2286,7 @@
       ctx.fillStyle = '#e0f2fe';
       ctx.font = '800 13px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('PRZYŁÓŻ TERMINAL TUTAJ', wr.x + wr.w * 0.5, wr.y + 148);
+      ctx.fillText('PRZYŁÓŻ TERMINAL DO KLIENTA', wr.x + wr.w * 0.5, wr.y + 148);
       ctx.restore();
 
       ctx.save();
@@ -2241,7 +2312,6 @@
       ctx.save();
       ctx.translate(wx, wy);
       ctx.rotate(clamp((drag.vx || 0) * 0.0005, -0.18, 0.18));
-      // Miękki cień pod podniesionym produktem
       ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
       ctx.beginPath(); ctx.ellipse(4, 34, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
       drawProduct(ctx, prod, -32, -36, 64, 72, { dragged: true, time });
@@ -2253,7 +2323,6 @@
     const q = (settings && settings.graphicsQuality) || 'ultra';
     const dayRatio = clamp((session.dayTimeSec || 0) / Math.max(1, session.dayDurationSec || 210), 0, 1);
 
-    // 1. Delikatna poświata wieczorna i pyłki kurzu tańczące w świetle jarzeniówki (Ultra)
     if (q === 'ultra') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -2267,7 +2336,6 @@
       ctx.restore();
     }
 
-    // 2. Wieczorny przytulny nastrój wnętrza (gdy na zewnątrz robi się ciemno)
     if (dayRatio > 0.72 && q !== 'low') {
       const nAlpha = ((dayRatio - 0.72) / 0.28) * 0.16;
       ctx.save();
@@ -2276,7 +2344,6 @@
       ctx.restore();
     }
 
-    // 3. Subtelna winieta krawędzi ekranu dla głębi kina 2D
     if (q !== 'low') {
       const vg = ctx.createRadialGradient(viewW * 0.5, viewH * 0.48, Math.min(viewW, viewH) * 0.34, viewW * 0.5, viewH * 0.5, Math.max(viewW, viewH) * 0.72);
       vg.addColorStop(0, 'rgba(0,0,0,0)');
@@ -2285,7 +2352,6 @@
       ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // 4. Wizualna podpowiedź Edge Panningu (gdy gracz przeciąga towar i zbliża się do brzegu)
     if (state && state.dragging && state.edgePanDir) {
       const dir = state.edgePanDir;
       const gx = dir < 0 ? 0 : viewW - 56;
@@ -2335,20 +2401,20 @@
     ctx.fillStyle = '#090d16';
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Przejście do przestrzeni panoramy 2400×660
     ctx.translate(tf.offsetX, 0);
     ctx.scale(tf.scale, tf.scale);
 
     // 1. Architektura kiosku, ulica, klient, szyba, rama Ruch, lodówka, radio, lada
     drawKioskArchitecture(ctx, session, state, time);
 
-    // 2. Półki z 36 produktami (delegowane do gra-kiosk-produkty.js) i cenówkami
+    // 2. Półki z produktami (gra-kiosk-produkty.js) i cenówkami
     drawShelvesAndProducts(ctx, session, state, settings, time);
 
     // 3. Zaparowana szyba lodówki na wierzchu napojów i małpek
     drawFridgeGlassOverlay(ctx, time);
 
-    // 4. Stanowisko kasowe: kasa POS-99, skaner kodów i terminal płatniczy
+    // 4. Stanowisko kasowe: Lampa UV, Kasa POS-99, Wbudowany Skaner i Terminal
+    drawUvLampStation(ctx, session, state, time);
     drawCashRegister(ctx, session, state, time);
     drawBarcodeScanner(ctx, session, state, time);
     drawTerminalStation(ctx, session, state, time);
@@ -2372,6 +2438,7 @@
     WORLD_W,
     WORLD_H,
     LAYOUT,
+    UV_LAMP_RECT,
     getProductSlotRect,
     resolveProductSlotRect,
     getParcelSlotRect,
