@@ -1,14 +1,16 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD
-   Plik: gra-kiosk-klienci.js (v1.1 — Etap 2/5)
-   Zmiany v1.1:
-     - Brak limitu czasu na klienta (usunięty timer cierpliwości)
-     - Reakcje emocjonalne oparte na dokładności obsługi (licznik mistakes)
-     - Wsparcie Lampy UV Banku Mecepy (uvNote na fałszywkach) oraz Terminala 5G
-       bez losowych odmów płatności kartą (eq_fast_terminal)
-     - 6 wbudowanych gości specjalnych/eventowych + 5 Eventów Dnia na Osiedlu
-     - Pełna szczegółowość generatora 2D HD + API registerCustomClient()
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v1.1)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v2.0
+   Plik: gra-kiosk-klienci.js (v2.0 — Etap C/6)
+   Zakres v2.0:
+     - Dialogi etapowe (1–3 kwestie z możliwością przeklikania lub pominięcia)
+     - Luźne prośby (bez zdradzania SKU) + konkretne zamówienia + kolorowa
+       ocena trafności dopasowania (zielony / żółty / czerwony)
+     - Rzadkie, naturalne rozmyślanie się (rezygnacja z pozycji -> usunięcie
+       na kasie) oraz dokładki („A jeszcze...”) tuż przed płatnością
+     - Dynamiczne naliczanie gotówki klienta z faktycznie podanych towarów
+     - 6 gości specjalnych z dialogami etapowymi + 5 Eventów Dnia na Osiedlu
+     - Pełna szczegółowość generatora postaci 2D HD + Dowód Osobisty 1:1
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v2.0)
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
 (function () {
@@ -21,29 +23,44 @@
   function randInt(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
   function chance(p) { return Math.random() < p; }
 
+  function getAllProductsSafe() {
+    const prodMod = P();
+    if (prodMod && typeof prodMod.getAllProducts === 'function') return prodMod.getAllProducts();
+    return D().PRODUCTS;
+  }
+
+  function getProductByIdSafe(id) {
+    const prodMod = P();
+    if (prodMod && typeof prodMod.getProductById === 'function') {
+      const p = prodMod.getProductById(id);
+      if (p) return p;
+    }
+    return D().PRODUCT_MAP.get(id) || null;
+  }
+
   // =========================================================================
-  // 1. POZIOMY KLIENTÓW, IMIONA I KATALOG CECH WIZUALNYCH (ROZSZERZALNY)
+  // 1. POZIOMY KLIENTÓW, IMIONA I KATALOG CECH WIZUALNYCH
   // =========================================================================
   const CLIENT_TIERS = Object.freeze([
     {
       tier: 1, id: 'casual', label: 'Przechodzień', badgeCol: '#94a3b8',
-      minItems: 1, maxItems: 2, cardChance: 0.20,
-      tipBaseGr: 60, strictChange: false, richWeight: 0.4
+      minItems: 1, maxItems: 2, cardChance: 0.22,
+      tipBaseGr: 65, strictChange: false, fuzzyRate: 0.62
     },
     {
       tier: 2, id: 'regular', label: 'Stały Bywalec', badgeCol: '#22c55e',
-      minItems: 1, maxItems: 3, cardChance: 0.34,
-      tipBaseGr: 160, strictChange: false, richWeight: 0.8
+      minItems: 1, maxItems: 3, cardChance: 0.35,
+      tipBaseGr: 165, strictChange: false, fuzzyRate: 0.54
     },
     {
       tier: 3, id: 'rush', label: 'Krawat / Korpo', badgeCol: '#38bdf8',
-      minItems: 2, maxItems: 4, cardChance: 0.68,
-      tipBaseGr: 360, strictChange: true, richWeight: 1.5
+      minItems: 2, maxItems: 4, cardChance: 0.66,
+      tipBaseGr: 370, strictChange: true, fuzzyRate: 0.42
     },
     {
       tier: 4, id: 'vip', label: 'Klient Specjalny', badgeCol: '#f59e0b',
-      minItems: 3, maxItems: 5, cardChance: 0.48,
-      tipBaseGr: 650, strictChange: true, richWeight: 2.2
+      minItems: 3, maxItems: 4, cardChance: 0.46,
+      tipBaseGr: 660, strictChange: true, fuzzyRate: 0.38
     }
   ]);
 
@@ -92,16 +109,16 @@
   const EYE_COLORS = Object.freeze(['#3b2f2f', '#1d4ed8', '#15803d', '#854d0e', '#475569', '#0f766e', '#6d28d9']);
 
   const OUTFIT_COLORS = Object.freeze([
-    { main: '#1e3a5f', hi: '#2b5285', dark: '#102138', accent: '#f59e0b' }, // 0 Granat
-    { main: '#7f1d1d', hi: '#a32929', dark: '#450a0a', accent: '#fde047' }, // 1 Karmazyn
-    { main: '#14532d', hi: '#1e733f', dark: '#092e18', accent: '#bbf7d0' }, // 2 Zieleń Ruch
-    { main: '#334155', hi: '#4b5e78', dark: '#1e293b', accent: '#38bdf8' }, // 3 Grafit
-    { main: '#581c87', hi: '#782cb5', dark: '#310e4d', accent: '#f0abfc' }, // 4 Fiolet
-    { main: '#78350f', hi: '#9e4c19', dark: '#451a03', accent: '#fdba74' }, // 5 Brąz PRL
-    { main: '#18181b', hi: '#323238', dark: '#09090b', accent: '#ef4444' }, // 6 Czerń
-    { main: '#0f766e', hi: '#189c92', dark: '#084742', accent: '#99f6e4' }, // 7 Turkus
-    { main: '#9a3412', hi: '#c44a1f', dark: '#541a07', accent: '#fde68a' }, // 8 Rdzawy
-    { main: '#3f3f46', hi: '#5a5a63', dark: '#222226', accent: '#a7f3d0' }  // 9 Szary
+    { main: '#1e3a5f', hi: '#2b5285', dark: '#102138', accent: '#f59e0b' },
+    { main: '#7f1d1d', hi: '#a32929', dark: '#450a0a', accent: '#fde047' },
+    { main: '#14532d', hi: '#1e733f', dark: '#092e18', accent: '#bbf7d0' },
+    { main: '#334155', hi: '#4b5e78', dark: '#1e293b', accent: '#38bdf8' },
+    { main: '#581c87', hi: '#782cb5', dark: '#310e4d', accent: '#f0abfc' },
+    { main: '#78350f', hi: '#9e4c19', dark: '#451a03', accent: '#fdba74' },
+    { main: '#18181b', hi: '#323238', dark: '#09090b', accent: '#ef4444' },
+    { main: '#0f766e', hi: '#189c92', dark: '#084742', accent: '#99f6e4' },
+    { main: '#9a3412', hi: '#c44a1f', dark: '#541a07', accent: '#fde68a' },
+    { main: '#3f3f46', hi: '#5a5a63', dark: '#222226', accent: '#a7f3d0' }
   ]);
 
   const PARTS_CATALOG = Object.freeze({
@@ -118,7 +135,7 @@
   });
 
   // =========================================================================
-  // 2. EVENTY DNIA NA OSIEDLU + MODUŁ CUSTOMOWYCH KLIENTÓW (ROZSZERZALNE API)
+  // 2. EVENTY DNIA + 6 GOŚCI SPECJALNYCH Z DIALOGAMI ETAPOWYMI
   // =========================================================================
   const DAY_EVENTS = Object.freeze([
     {
@@ -138,8 +155,8 @@
       name: 'Dzień Meczowy na Stadionie',
       badge: 'MECZ!',
       color: '#f97316',
-      desc: 'Wzmożony ruch i częste wizyty kibiców po napoje, małpki i bilety. Napiwki wyższe o +25%!',
-      spawnMult: 0.72,
+      desc: 'Wzmożony ruch i wizyty kibiców po przekąski, napoje, małpki i bilety. Napiwki +25%!',
+      spawnMult: 0.74,
       fakeBonus: 0.03,
       cardBonus: -0.08,
       tipEventMult: 1.25,
@@ -162,7 +179,7 @@
       name: 'Alert Banku Mecepy: Fałszerze!',
       badge: 'ALERT FAŁSZYWEK',
       color: '#ef4444',
-      desc: 'W okolicy krążą podróbki! Sprawdzaj banknoty pod lupą — za każdą wykrytą fałszywkę +4 Renomy (lub +5 z Lampą UV).',
+      desc: 'W okolicy krążą podróbki! Badaj banknoty pod lupą/UV — za wykrytą fałszywkę +4/+5 Renomy.',
       spawnMult: 0.95,
       fakeBonus: 0.16,
       cardBonus: -0.22,
@@ -225,18 +242,50 @@
     return Array.from(customClientsRegistry.values());
   }
 
-  function pickUnlockedBasket(session, preferredIds, fallbackCount = 2) {
+  function makeExactRequest(prod, reqSeq) {
+    const label = (prod.aliases && prod.aliases.length > 0 && chance(0.55)) ? pick(prod.aliases) : prod.name.toLowerCase();
+    return {
+      id: `req_${reqSeq}`,
+      kind: 'exact',
+      templateId: null,
+      prodId: prod.id,
+      spokenLabel: label,
+      qty: 1,
+      age18: Boolean(prod.age18),
+      fulfilled: [],
+      status: 'pending'
+    };
+  }
+
+  function makeFuzzyRequest(tpl, reqSeq) {
+    const spoken = (tpl.phrases && tpl.phrases.length > 0) ? pick(tpl.phrases) : tpl.label;
+    return {
+      id: `req_${reqSeq}`,
+      kind: 'fuzzy',
+      templateId: tpl.id,
+      prodId: null,
+      spokenLabel: tpl.label,
+      spokenPhrase: spoken,
+      qty: 1,
+      age18: Boolean(tpl.requireAge18),
+      fulfilled: [],
+      status: 'pending'
+    };
+  }
+
+  function pickUnlockedExactRequests(session, preferredIds, fallbackCount = 2) {
     const dane = D();
-    const prodMod = P();
-    const allProds = prodMod ? prodMod.getAllProducts() : dane.PRODUCTS;
+    const allProds = getAllProductsSafe();
     const out = [];
     const used = new Set();
+    let seq = 1;
 
     for (let i = 0; i < preferredIds.length; i++) {
       const id = preferredIds[i];
       if (used.has(id)) continue;
-      if (dane.isProductUnlocked(session, id) && (session.stock[id] || 0) > 0) {
-        out.push({ prodId: id, qty: 1 });
+      const p = getProductByIdSafe(id);
+      if (p && dane.isProductUnlocked(session, id) && (session.stock[id] || 0) > 0) {
+        out.push(makeExactRequest(p, seq++));
         used.add(id);
       }
     }
@@ -247,7 +296,7 @@
       for (let k = 0; k < Math.min(fallbackCount, src.length); k++) {
         const chosen = src[k];
         if (!used.has(chosen.id)) {
-          out.push({ prodId: chosen.id, qty: 1 });
+          out.push(makeExactRequest(chosen, seq++));
           used.add(chosen.id);
         }
       }
@@ -276,8 +325,11 @@
         eyeStyle: 'elderly', nose: 'bulbous', outfit: 'trench', outfitColor: OUTFIT_COLORS[5],
         glasses: 'reading_half', headwear: 'fedora', hatColor: '#78350f', wrinkles: 2
       },
-      customGreeting: 'Czołem obywatelu! Robię obchód budek Ruchu. Poproszę dzisiejszą prasę i coś na rozgrzewkę!',
-      basketFactory: (session) => pickUnlockedBasket(session, ['news_daily', 'crossword', 'malpka_pure', 'cig_red'], 2),
+      introLines: [
+        'Czołem obywatelu! Robię niespodziewany obchód budek Ruchu na osiedlu.',
+        'Szyba oceniona, porządek na półkach sprawdzony — teraz zrobimy małe zakupy.'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['news_daily', 'crossword', 'matches_box', 'tea_hot', 'malpka_pure'], 2),
       onServed(session, helpers) {
         const cleanWindow = (session.windowDirt || 0) <= 0.15;
         if (cleanWindow) {
@@ -286,7 +338,7 @@
           if (helpers && helpers.applyRep) helpers.applyRep(6);
           if (helpers && helpers.toast) helpers.toast('Kierownik Wiesław: „Szyba lśni wzorowo! Premia +25,00 zł i +6 Renomy!”', 'ok');
         } else if (helpers && helpers.toast) {
-          helpers.toast('Kierownik Wiesław: „Towar w porządku, ale przetrzyj szybę szmatką następnym razem!”', 'info');
+          helpers.toast('Kierownik Wiesław: „Obsługa wzorowa, ale przetrzyj szybę szmatką następnym razem!”', 'info');
         }
       }
     });
@@ -313,8 +365,11 @@
         glasses: 'none', faceMark: 'blush_heavy',
         headwear: 'cat_ears_cyber', earFurColor: '#f472b6', earrings: true
       },
-      customGreeting: 'Hejka! Ale klimatyczna budka! Biorę pełen zestaw na nocne granie i stream!',
-      basketFactory: (session) => pickUnlockedBasket(session, ['vape_mango', 'energy_zero', 'coffee_latte', 'bar_choco', 'gum_fruit', 'drink_cola'], 3),
+      introLines: [
+        'Hejka! Ale ta budka ma niesamowity retro klimat, widzowie na streamie będą zachwyceni!',
+        'Szykuję nocny maraton grania, więc biorę cały zapas na biurko — płacę kartą!'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['vape_mango', 'chocolate_bar_100', 'energy_zero', 'coffee_latte', 'bar_choco', 'drink_cola'], 3),
       onServed(session, helpers) {
         if (helpers && helpers.applyRep) helpers.applyRep(3);
         if (helpers && helpers.toast) helpers.toast('Mika wrzuciła relację z Twojego kiosku! (+3 Renomy)', 'ok');
@@ -342,8 +397,10 @@
         eyeStyle: 'wide', nose: 'upturned', outfit: 'hoodie', outfitColor: OUTFIT_COLORS[3],
         glasses: 'none', headwear: 'baseball_cap', hatColor: '#1d4ed8', wrinkles: 0
       },
-      customGreeting: 'Eee... dzień dobry, poproszę coś mocniejszego z górnej półki albo z lodówki, tylko bez pytań!',
-      basketFactory: (session) => pickUnlockedBasket(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
+      introLines: [
+        'Eee... dzień dobry, spieszę się strasznie na spotkanie ze znajomymi...'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
       onRefused18(session, helpers) {
         session.moneyGr += 3000;
         session.dayStats.tipsGr += 3000;
@@ -374,8 +431,10 @@
         eyeStyle: 'narrow', nose: 'hooked', outfit: 'leather', outfitColor: OUTFIT_COLORS[6],
         glasses: 'aviators', faceMark: 'scar', headwear: 'fedora', hatColor: '#dc2626'
       },
-      customGreeting: 'Cicho, spokojnie — biorę ten drobiazg, rozmienisz mi grubszą stówkę z Banku Mecepy?',
-      basketFactory: (session) => pickUnlockedBasket(session, ['gum_mint', 'lighter', 'tissues', 'bar_nut'], 1),
+      introLines: [
+        'Cicho, bez hałasu... Rozmienisz mi grubszą stówkę z „Banku Mecepy”?'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['gum_mint', 'lighter', 'matches_box', 'tissues'], 1),
       onFakeCaught(session, helpers) {
         session.moneyGr += 5000;
         session.dayStats.tipsGr += 5000;
@@ -404,8 +463,10 @@
         eyeStyle: 'wide', nose: 'wide', outfit: 'tracksuit', outfitColor: OUTFIT_COLORS[1],
         glasses: 'none', headwear: 'beanie', hatColor: '#dc2626'
       },
-      customGreeting: 'Szefie, zaraz pierwszy gwizdek! Podaj zestaw na trybuny, będzie solidny napiwek!',
-      basketFactory: (session) => pickUnlockedBasket(session, ['malpka_cherry', 'malpka_pure', 'drink_cola', 'ticket_90', 'lighter'], 3)
+      introLines: [
+        'Szefie, zaraz pierwszy gwizdek na stadionie! Cała ekipa czeka pod blokiem!'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['chips_paprika', 'peanuts_salt', 'malpka_cherry', 'drink_cola', 'ticket_90', 'bag_plastic'], 3)
     });
 
     // 6. Szlachcic z Rodu Mecepych
@@ -429,8 +490,11 @@
         eyeStyle: 'normal', nose: 'long', outfit: 'suit', outfitColor: OUTFIT_COLORS[0],
         glasses: 'round_gold', headwear: 'none', wrinkles: 1
       },
-      customGreeting: 'Witam w imieniu Banku Mecepy! Zobaczymy, czy masz drobne do mojego królewskiego 500 zł!',
-      basketFactory: (session) => pickUnlockedBasket(session, ['scratch_10', 'magazine', 'coffee_black', 'cig_green', 'malpka_nut', 'bar_choco'], 4),
+      introLines: [
+        'Witam w imieniu szlachetnego Banku Mecepy! Piękny kiosk prowadzisz, mości sprzedawco.',
+        'Zobaczymy dziś, czy Twoja szuflada sprosta mojemu królewskiemu banknotowi 500 zł!'
+      ],
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['cig_cigarillo', 'scratch_10', 'magazine', 'coffee_black', 'malpka_nut', 'chocolate_bar_100'], 3),
       onServed(session, helpers) {
         if (helpers && helpers.applyRep) helpers.applyRep(5);
         if (helpers && helpers.toast) helpers.toast('Zygmunt Mecepy pod wrażeniem Twojej szuflady! (+5 Renomy)', 'ok');
@@ -481,7 +545,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATOR WYGLĄDU POSTACI (WYSOKIE ZRÓŻNICOWANIE + KONTROLA WIEKU)
+  // 3. GENERATOR WYGLĄDU POSTACI HD
   // =========================================================================
   function generateAppearance(opts = {}) {
     const gender = opts.gender || (chance(0.52) ? 'm' : 'f');
@@ -573,11 +637,10 @@
   }
 
   // =========================================================================
-  // 4. GENERATOR PŁATNOŚCI (BANK MECEPY + FAŁSZYWKI Z UV) I KOSZYKÓW
+  // 4. GENERATOR PŁATNOŚCI, ZAMÓWIEŃ (FUZZY + EXACT) I DIALOGÓW ETAPOWYCH
   // =========================================================================
   function makeSerial(prefix) {
-    const num = randInt(100000, 999999);
-    return `${prefix || 'MC'}${num}`;
+    return `${prefix || 'MC'}${randInt(100000, 999999)}`;
   }
 
   function buildCashPayment(totalGr, tier, allowFake = true, day = 1, opts = {}) {
@@ -587,12 +650,13 @@
     const minBankGr = Number(opts.forceMinBanknoteGr) || 0;
     const forceFake = Boolean(opts.forceFakeNote);
     const fakeBonus = Number(opts.fakeBonus) || 0;
+    const safeTotal = Math.max(100, Number(totalGr) || 500);
 
     let paidGr = 0;
     const payWithBig = Boolean(opts.paydayBoost) || minBankGr > 0 || chance(tier >= 3 ? 0.65 : 0.45);
 
-    if (minBankGr <= 0 && !forceFake && totalGr <= 1000 && chance(0.32)) {
-      const roundUpZl = Math.ceil(totalGr / 100) * 100;
+    if (minBankGr <= 0 && !forceFake && safeTotal <= 1000 && chance(0.30)) {
+      const roundUpZl = Math.ceil(safeTotal / 100) * 100;
       const extra = chance(0.5) ? 0 : pick([100, 200, 500]);
       paidGr = roundUpZl + extra;
       let rem = paidGr;
@@ -605,14 +669,14 @@
       }
       if (rem > 0) notes.push({ valueGr: 100, isCoin: true, isFake: false, defect: null });
     } else {
-      const floorGr = Math.max(totalGr, minBankGr);
+      const floorGr = Math.max(safeTotal, minBankGr);
       let chosenIdx = bankValues.findIndex((v) => v >= floorGr);
       if (chosenIdx < 0) chosenIdx = bankValues.length - 1;
       if (minBankGr <= 0 && payWithBig && chosenIdx < bankValues.length - 1) {
         if (chosenIdx < 4 || (tier >= 4 && chance(0.40)) || (opts.paydayBoost && chance(0.32))) chosenIdx += 1;
       }
 
-      if (bankValues[chosenIdx] >= totalGr) {
+      if (bankValues[chosenIdx] >= safeTotal) {
         const val = bankValues[chosenIdx];
         const bSpec = dane.BANKNOTE_MAP.get(val);
         notes.push({
@@ -620,7 +684,7 @@
           serial: makeSerial(bSpec && bSpec.serialPrefix)
         });
       } else {
-        let rem = totalGr;
+        let rem = safeTotal;
         for (let i = bankValues.length - 1; i >= 0 && rem > 0; i--) {
           while (rem >= bankValues[i]) {
             const val = bankValues[i];
@@ -660,26 +724,129 @@
     return { notes, paidGr, hasFake: notes.some((n) => n.isFake) };
   }
 
-  function buildNaturalOrderText(basket, dane) {
-    const prodMod = P();
-    const parts = basket.map((item) => {
-      const p = (prodMod && prodMod.getProductById(item.prodId)) || dane.PRODUCT_MAP.get(item.prodId);
-      if (!p) return 'produkt';
-      const label = (p.aliases && p.aliases.length > 0 && chance(0.45)) ? pick(p.aliases) : p.name;
-      return item.qty > 1 ? `${item.qty}× ${p.name}` : label;
-    });
+  /**
+   * Zwraca szablony luźnych próśb, które mają przynajmniej jeden odblokowany
+   * i dostępny (w magazynie) towar dający ocenę GREEN.
+   */
+  function getEligibleFuzzyTemplates(session, inStockProds) {
+    const dane = D();
+    const out = [];
+    const templates = dane.REQUEST_TEMPLATES || [];
+    for (let i = 0; i < templates.length; i++) {
+      const tpl = templates[i];
+      const probeReq = { kind: 'fuzzy', templateId: tpl.id };
+      const hasGreen = inStockProds.some((p) => dane.evaluateProductMatch(probeReq, p).grade === 'green');
+      if (hasGreen) out.push(tpl);
+    }
+    return out;
+  }
 
+  function buildOrderSentence(requests) {
+    const parts = requests.map((r) => {
+      const txt = r.spokenPhrase || r.spokenLabel || 'coś z półki';
+      return r.qty > 1 ? `${r.qty}× ${txt}` : txt;
+    });
     const openers = [
-      'Dzień dobry, poproszę',
-      'Hej, wezmę',
-      'Dzień dobry! Chciałbym',
-      'Witam, podaj mi proszę',
-      'Poproszę uprzejmie',
-      'Cześć, biorę'
+      'Poproszę',
+      'Wezmę dzisiaj',
+      'Chciałbym wziąć',
+      'Podaj mi proszę',
+      'Biorę od razu',
+      'Daj mi proszę'
     ];
     if (parts.length === 1) return `${pick(openers)} ${parts[0]}.`;
     const last = parts.pop();
     return `${pick(openers)} ${parts.join(', ')} oraz ${last}.`;
+  }
+
+  function buildSmallTalkLine(session, dayEvt, tier) {
+    if (session.weather === 'rain' && chance(0.55)) {
+      return pick([
+        'Dzień dobry! Ale dzisiaj leje, aż szyba zaparowała...',
+        'Bry! W taką ulewę dobrze mieć budkę pod nosem.',
+        'Cześć! Biegłem tu z przystanku w ten deszcz.'
+      ]);
+    }
+    if (dayEvt && dayEvt.id === 'match_day' && chance(0.55)) {
+      return pick([
+        'Hej! Słyszałeś? Dziś pełny stadion, pół osiedla idzie na mecz!',
+        'Dzień dobry! Przed meczem trzeba zrobić szybkie zaopatrzenie.'
+      ]);
+    }
+    if (dayEvt && dayEvt.id === 'payday' && chance(0.50)) {
+      return pick([
+        'Dzień dobry! Przyszła wypłata z Banku Mecepy, można poszaleć!',
+        'Witam! Dziś dzień wypłaty, pewnie kolejka nie maleje?'
+      ]);
+    }
+    if (tier === 3) {
+      return pick([
+        'Dzień dobry, mam krótką przerwę z biura.',
+        'Witam, wpadam szybciutko między spotkaniami.'
+      ]);
+    }
+    return pick([
+      'Dzień dobry! Jak tam dzisiaj ruch przy okienku?',
+      'Cześć! Świetnie, że macie tu otwarte.',
+      'Witam uprzejmie! Zerknę tylko co macie na półkach...',
+      'Hej, dobry! Co dzisiaj w radiu leci?'
+    ]);
+  }
+
+  function buildDialogSteps(session, visitType, requests, customSpec, dayEvt, tierObj, paymentMethod, parcelCode, scratchPrizeGr) {
+    const dane = D();
+    const steps = [];
+
+    // 1. Ewentualne kwestie wstępne (gość specjalny albo naturalny small-talk w ~55% wizyt)
+    if (customSpec && Array.isArray(customSpec.introLines) && customSpec.introLines.length > 0) {
+      for (let i = 0; i < customSpec.introLines.length; i++) {
+        steps.push({ text: customSpec.introLines[i], revealsOrder: false });
+      }
+    } else if (visitType === 'parcel') {
+      steps.push({
+        text: pick([
+          'Dzień dobry! Dostałem SMS-a, że moja Paczka w Kiosku czeka do odbioru.',
+          'Hej, przyszedłem odebrać przesyłkę z waszego regału.'
+        ]),
+        revealsOrder: false
+      });
+    } else if (chance(0.52)) {
+      steps.push({ text: buildSmallTalkLine(session, dayEvt, tierObj.tier), revealsOrder: false });
+    }
+
+    // 2. Główny krok z zamówieniem (ujawnia listę próśb!)
+    if (visitType === 'parcel') {
+      steps.push({
+        text: `Kod odbioru mojej paczki to ${parcelCode}. Wpisz go proszę na terminalu i znajdź pudełko!`,
+        revealsOrder: true
+      });
+    } else if (visitType === 'scratch_win') {
+      steps.push({
+        text: `Hej! Wygrałem w zdrapce ${dane.formatPln(scratchPrizeGr)}! Wypłacisz nagrodę z kasy?`,
+        revealsOrder: true
+      });
+    } else {
+      steps.push({
+        text: buildOrderSentence(requests),
+        revealsOrder: true
+      });
+
+      // 3. Opcjonalny 3. etap dialogu (uwaga o płatności lub skanerze — w ~32% wizyt)
+      if (!customSpec && chance(0.32)) {
+        const payNote = paymentMethod === 'card'
+          ? pick([
+              'Tylko zaznaczam — będę płacić zbliżeniowo kartą.',
+              'Zeskanuj wszystko spokojnie, zapłacę kartą.'
+            ])
+          : pick([
+              'Mam gotówkę z Banku Mecepy, tylko sprawdź czy będzie jak wydać.',
+              'Płacę gotówką, nie spieszy mi się.'
+            ]);
+        steps.push({ text: payNote, revealsOrder: true });
+      }
+    }
+
+    return steps;
   }
 
   function buildDobForAge(currentDate, ageYears, edgeCase = false) {
@@ -727,7 +894,6 @@
 
   function generateClient(session, opts = {}) {
     const dane = D();
-    const prodMod = P();
     const repTier = dane.getReputationTier(session.reputation);
     const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
     const hasTerminal5G = dane.hasUpgrade(session, 'eq_fast_terminal');
@@ -751,52 +917,60 @@
     let visitType = (customSpec && customSpec.visitType) || 'shopping';
 
     if (!customSpec && visitType === 'shopping' && !opts.forceShopping) {
-      if (waitingParcels.length > 0 && chance(0.20)) visitType = 'parcel';
+      if (waitingParcels.length > 0 && chance(session.day === 1 ? 0.16 : 0.22)) visitType = 'parcel';
       else if (canScratchWin && chance(0.11)) visitType = 'scratch_win';
     }
 
-    const basket = [];
+    // --- BUDOWANIE LISTY PRÓŚB (FUZZY BEZ PODPOWIEDZI SKU + EXACT) ---
+    const requests = [];
     let hasAge18Item = false;
-    let totalActualGr = 0;
 
     if (visitType === 'shopping') {
-      const allProds = prodMod ? prodMod.getAllProducts() : dane.PRODUCTS;
+      const allProds = getAllProductsSafe();
       const unlocked = allProds.filter((p) => dane.isProductUnlocked(session, p.id));
       const inStock = unlocked.filter((p) => (session.stock[p.id] || 0) > 0);
       const pool = inStock.length > 0 ? inStock : unlocked;
 
-      if (customSpec && typeof customSpec.basketFactory === 'function') {
-        const customItems = customSpec.basketFactory(session) || [];
-        customItems.forEach((it) => {
-          const prod = (prodMod && prodMod.getProductById(it.prodId)) || dane.PRODUCT_MAP.get(it.prodId);
-          if (prod) basket.push({ prodId: prod.id, qty: Math.max(1, it.qty || 1), givenQty: 0 });
-        });
+      if (customSpec && typeof customSpec.requestFactory === 'function') {
+        const customReqs = customSpec.requestFactory(session) || [];
+        customReqs.forEach((r) => requests.push(r));
       } else {
         const maxExtra = dayEvt.id === 'payday' ? 1 : 0;
         const count = randInt(tierObj.minItems, Math.min(tierObj.maxItems + maxExtra, Math.max(1, pool.length)));
-        const usedIds = new Set();
+        const fuzzyPool = getEligibleFuzzyTemplates(session, pool);
+        const usedTplIds = new Set();
+        const usedProdIds = new Set();
+
         for (let i = 0; i < count; i++) {
-          const avail = pool.filter((p) => !usedIds.has(p.id));
-          if (avail.length === 0) break;
-          avail.sort((a, b) => (tierObj.tier >= 3 ? (b.priceGr - a.priceGr) : (Math.random() - 0.5)));
-          const pickIdx = tierObj.tier >= 3 ? Math.floor(Math.random() * Math.min(avail.length, 6)) : Math.floor(Math.random() * avail.length);
-          const chosen = avail[pickIdx];
-          usedIds.add(chosen.id);
-          const maxStock = Math.max(1, session.stock[chosen.id] || 1);
-          const qty = (tierObj.tier >= 3 && maxStock >= 2 && chance(0.28)) ? 2 : 1;
-          basket.push({ prodId: chosen.id, qty, givenQty: 0 });
+          const wantFuzzy = fuzzyPool.length > 0 && chance(tierObj.fuzzyRate);
+          if (wantFuzzy) {
+            const availTpls = fuzzyPool.filter((t) => !usedTplIds.has(t.id));
+            if (availTpls.length > 0) {
+              const chosenTpl = pick(availTpls);
+              usedTplIds.add(chosenTpl.id);
+              requests.push(makeFuzzyRequest(chosenTpl, i + 1));
+              continue;
+            }
+          }
+
+          const availProds = pool.filter((p) => !usedProdIds.has(p.id));
+          if (availProds.length === 0) break;
+          availProds.sort((a, b) => (tierObj.tier >= 3 ? (b.priceGr - a.priceGr) : (Math.random() - 0.5)));
+          const pickIdx = tierObj.tier >= 3
+            ? Math.floor(Math.random() * Math.min(availProds.length, 7))
+            : Math.floor(Math.random() * availProds.length);
+          const chosenProd = availProds[pickIdx];
+          usedProdIds.add(chosenProd.id);
+          requests.push(makeExactRequest(chosenProd, i + 1));
         }
       }
 
-      basket.forEach((b) => {
-        const p = (prodMod && prodMod.getProductById(b.prodId)) || dane.PRODUCT_MAP.get(b.prodId);
-        if (p) {
-          if (p.age18) hasAge18Item = true;
-          totalActualGr += p.priceGr * b.qty;
-        }
+      requests.forEach((r) => {
+        if (r.age18) hasAge18Item = true;
       });
     }
 
+    // --- WIEK, KONTROLA 18+ I WYGLĄD ---
     let ageGroup = pick(['young', 'adult', 'adult', 'senior']);
     let ageYears = 30;
     let edgeDob = Boolean(customSpec && customSpec.forceEdgeMinor);
@@ -845,17 +1019,8 @@
 
     let parcelTarget = null;
     let scratchPrizeGr = 0;
-    let orderText = '';
-
-    if (visitType === 'parcel') {
-      parcelTarget = pick(waitingParcels);
-      orderText = `Dzień dobry, przyszedłem po Paczkę w Kiosku. Kod odbioru: ${parcelTarget.code}.`;
-    } else if (visitType === 'scratch_win') {
-      scratchPrizeGr = pick([1000, 2000, 5000]);
-      orderText = `Hej! Wygrałem w zdrapce ${dane.formatPln(scratchPrizeGr)}! Można odebrać nagrodę z kasy?`;
-    } else {
-      orderText = (customSpec && customSpec.customGreeting) || buildNaturalOrderText(basket, dane);
-    }
+    if (visitType === 'parcel') parcelTarget = pick(waitingParcels);
+    else if (visitType === 'scratch_win') scratchPrizeGr = pick([1000, 2000, 5000]);
 
     let paymentMethod = 'cash';
     if (visitType === 'shopping') {
@@ -863,16 +1028,23 @@
       else paymentMethod = chance(clamp(tierObj.cardChance + (dayEvt.cardBonus || 0), 0.08, 0.85)) ? 'card' : 'cash';
     }
 
-    const payData = visitType === 'shopping' && paymentMethod === 'cash'
-      ? buildCashPayment(totalActualGr, tierObj.tier, true, session.day, {
-          forceFakeNote: Boolean(customSpec && customSpec.forceFakeNote),
-          forceMinBanknoteGr: (customSpec && customSpec.forceMinBanknoteGr) || 0,
-          fakeBonus: dayEvt.fakeBonus || 0,
-          paydayBoost: dayEvt.id === 'payday'
-        })
-      : { notes: [], paidGr: 0, hasFake: false };
+    const dialogSteps = buildDialogSteps(
+      session, visitType, requests, customSpec, dayEvt, tierObj,
+      paymentMethod, parcelTarget ? parcelTarget.code : '', scratchPrizeGr
+    );
+    const startsRevealed = Boolean(dialogSteps[0] && dialogSteps[0].revealsOrder);
 
-    // Terminal 5G Bez Odmów (eq_fast_terminal) całkowicie eliminuje losowe odrzucenia karty!
+    // Rzadkie, naturalne zwroty akcji: rozmyślanie się (~12%) LUB dokładka „A jeszcze...” (~14%)
+    let canRethink = false;
+    let canAddOn = false;
+    if (visitType === 'shopping' && !customSpec) {
+      if (requests.length >= 2 && chance(0.12)) {
+        canRethink = true;
+      } else if (requests.length <= 3 && chance(0.14)) {
+        canAddOn = true;
+      }
+    }
+
     const cardFailsOnce = !hasTerminal5G && visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.10);
 
     return {
@@ -892,34 +1064,49 @@
       isAdult,
       hasAge18Item,
       appearance,
-      basket,
-      totalActualGr,
+      requests,
+      // Pola paczki v2.0 (kod trzeba wpisać na terminalu -> odsłania etykiety!)
       parcelId: parcelTarget ? parcelTarget.id : null,
       parcelCode: parcelTarget ? parcelTarget.code : null,
+      parcelVerified: false,
       scratchPrizeGr,
-      orderText,
-      currentSpeech: orderText,
+      // Dialog etapowy
+      dialogSteps,
+      dialogIndex: 0,
+      orderRevealed: startsRevealed,
+      currentSpeech: dialogSteps[0] ? dialogSteps[0].text : 'Dzień dobry!',
+      // Rzadkie zwroty akcji
+      canRethink,
+      rethinkTriggered: false,
+      pendingRemoveItemUid: null,
+      canAddOn,
+      addOnTriggered: false,
+      // Płatność (gotówka budowana po zeskanowaniu faktycznych produktów!)
       paymentMethod,
-      paymentNotes: payData.notes,
-      paidTotalGr: payData.paidGr,
-      hasFakeNote: payData.hasFake,
+      forceFakeNote: Boolean(customSpec && customSpec.forceFakeNote),
+      forceMinBanknoteGr: (customSpec && customSpec.forceMinBanknoteGr) || 0,
+      paymentNotes: [],
+      paidTotalGr: 0,
+      hasFakeNote: false,
       fakeChecked: false,
       cardFailsOnce,
       askedForId: false,
       idCardShown: false,
       minorBribeActive: false,
+      totalActualGr: 0,
       chargedGr: 0,
       expectedChangeGr: 0,
-      mistakes: 0, // Licznik błędów przy tym kliencie (zastępuje timer!)
+      mistakes: 0,
+      yellowMatches: 0,
       strictChange: customSpec && customSpec.strictChange !== undefined ? Boolean(customSpec.strictChange) : tierObj.strictChange,
       tipBaseGr: tierObj.tipBaseGr + ((customSpec && customSpec.tipBonusGr) || 0),
       mood: 'neutral',
-      state: 'entering',
+      state: 'entering', // 'entering' | 'dialog' | 'ordering' | 'charging' | 'paying' | 'leaving'
       enterProgress: 0,
       leaveProgress: 0,
       blinkTimer: randInt(2, 5),
       blinkDur: 0,
-      talkTimer: 2.2,
+      talkTimer: 2.0,
       handState: 'idle',
       _portraitUrl: null,
       onServedHook: customSpec && typeof customSpec.onServed === 'function' ? customSpec.onServed : null,
@@ -929,7 +1116,192 @@
   }
 
   // =========================================================================
-  // 5. RENDERER POSTACI 2D WYSOKIEJ SZCZEGÓŁOWOŚCI (WARSTWY + CIENIOWANIE HD)
+  // 5. LOGIKA DIALOGÓW ETAPOWYCH, DOPASOWANIA (ZIELONY/ŻÓŁTY/CZERWONY),
+  //    ROZMYŚLANIA SIĘ, DOKŁADEK I DYNAMICZNEJ PŁATNOŚCI
+  // =========================================================================
+  function advanceDialog(client) {
+    if (!client || !Array.isArray(client.dialogSteps) || client.dialogSteps.length === 0) {
+      return { done: true, revealedNow: false };
+    }
+    const prevRevealed = Boolean(client.orderRevealed);
+    if (client.dialogIndex < client.dialogSteps.length - 1) {
+      client.dialogIndex += 1;
+    }
+    const step = client.dialogSteps[client.dialogIndex];
+    if (step) {
+      client.currentSpeech = step.text;
+      client.talkTimer = 1.8;
+      if (step.revealsOrder) client.orderRevealed = true;
+    }
+    const done = client.dialogIndex >= client.dialogSteps.length - 1;
+    if (done) client.orderRevealed = true;
+    if (client.orderRevealed && client.state === 'dialog') {
+      client.state = 'ordering';
+    }
+    return {
+      done,
+      revealedNow: !prevRevealed && Boolean(client.orderRevealed),
+      step
+    };
+  }
+
+  function skipDialogToOrder(client) {
+    if (!client || !Array.isArray(client.dialogSteps)) return { done: true, revealedNow: false };
+    const prevRevealed = Boolean(client.orderRevealed);
+    let orderIdx = client.dialogSteps.findIndex((s) => s.revealsOrder);
+    if (orderIdx < 0) orderIdx = client.dialogSteps.length - 1;
+    client.dialogIndex = client.dialogSteps.length - 1;
+    client.orderRevealed = true;
+    client.currentSpeech = client.dialogSteps[orderIdx].text;
+    client.talkTimer = 1.4;
+    if (client.state === 'dialog') client.state = 'ordering';
+    return { done: true, revealedNow: !prevRevealed };
+  }
+
+  /**
+   * Dopasowuje podany produkt do otwartych próśb klienta (priorytet: GREEN -> YELLOW -> RED).
+   */
+  function matchProductToRequests(client, prod) {
+    const dane = D();
+    if (!client || !prod || !Array.isArray(client.requests)) {
+      return { grade: 'red', req: null, reason: 'Tego klient wcale nie chciał!' };
+    }
+
+    const openReqs = client.requests.filter((r) => r.status === 'pending' && r.fulfilled.length < r.qty);
+    let yellowCandidate = null;
+
+    for (let i = 0; i < openReqs.length; i++) {
+      const req = openReqs[i];
+      const ev = dane.evaluateProductMatch(req, prod);
+      if (ev.grade === 'green') {
+        return { grade: 'green', req, eval: ev };
+      }
+      if (ev.grade === 'yellow' && !yellowCandidate) {
+        yellowCandidate = { grade: 'yellow', req, eval: ev };
+      }
+    }
+
+    if (yellowCandidate) return yellowCandidate;
+    return { grade: 'red', req: null, reason: `Nie, ${prod.name.toLowerCase()} w ogóle nie zamawiałem!` };
+  }
+
+  function areAllRequestsFulfilled(client) {
+    if (!client || client.visitType !== 'shopping') return false;
+    const activeReqs = (client.requests || []).filter((r) => r.status !== 'cancelled');
+    if (activeReqs.length === 0) return false;
+    return activeReqs.every((r) => r.fulfilled.length >= r.qty);
+  }
+
+  /**
+   * Rzadkie rozmyślenie się klienta — wybiera jedną już położoną pozycję,
+   * z której klient rezygnuje (gracz musi ją wykasować na kasie/terminalu!).
+   */
+  function tryTriggerRethink(client, trayItems) {
+    if (!client || !client.canRethink || client.rethinkTriggered) return { triggered: false };
+    const activeReqs = (client.requests || []).filter((r) => r.status !== 'cancelled');
+    if (activeReqs.length < 2) return { triggered: false };
+
+    const candidates = (trayItems || []).filter((it) => it.kind === 'product' && it.trayUid);
+    if (candidates.length < 2) return { triggered: false };
+
+    client.rethinkTriggered = true;
+    const chosen = candidates[candidates.length - 1];
+    const prod = getProductByIdSafe(chosen.prodId);
+    const req = client.requests.find((r) => r.id === chosen.reqId);
+    if (req) req.status = 'cancelled';
+
+    client.pendingRemoveItemUid = chosen.trayUid;
+    client.currentSpeech = `Eee, wie pan co? Jednak rezygnuję z ${prod ? prod.name.toLowerCase() : 'tego produktu'} — wykasuj to z kasy i zdejmij z tacki!`;
+    client.talkTimer = 2.0;
+
+    return {
+      triggered: true,
+      trayUid: chosen.trayUid,
+      prod,
+      speech: client.currentSpeech
+    };
+  }
+
+  /**
+   * Rzadka dokładka „A jeszcze...” — tuż przed płatnością klient przypomina sobie
+   * o jeszcze jednej rzeczy (np. mocne czerwone papierosy albo reklamówka spod lady!).
+   */
+  function tryTriggerAddOn(client, session) {
+    if (!client || !client.canAddOn || client.addOnTriggered) return { triggered: false };
+    const dane = D();
+    const allProds = getAllProductsSafe();
+    const inStock = allProds.filter((p) => dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
+    if (inStock.length === 0) return { triggered: false };
+
+    // Chętnie dobiera drobiazgi, reklamówkę spod lady albo mocne fajki (jeśli klient jest dorosły!)
+    const preferredIds = ['bag_plastic', 'lighter', 'matches_box', 'gum_mint', 'bar_choco', 'wafer_classic'];
+    if (client.isAdult) preferredIds.push('cig_red', 'malpka_pure', 'scratch_5');
+
+    const alreadyIds = new Set(client.requests.map((r) => r.prodId).filter(Boolean));
+    let pool = inStock.filter((p) => preferredIds.indexOf(p.id) >= 0 && !alreadyIds.has(p.id));
+    if (pool.length === 0) pool = inStock.filter((p) => !alreadyIds.has(p.id));
+    if (pool.length === 0) return { triggered: false };
+
+    const chosen = pick(pool);
+    const nextSeq = (client.requests.length || 0) + 1;
+    const newReq = makeExactRequest(chosen, nextSeq);
+    newReq.isAddOn = true;
+
+    client.addOnTriggered = true;
+    client.requests.push(newReq);
+    if (chosen.age18) client.hasAge18Item = true;
+    client.state = 'ordering';
+    client.currentSpeech = `A! Jeszcze sobie przypomniałem — dorzucę ${newReq.spokenLabel}!`;
+    client.talkTimer = 1.9;
+
+    return {
+      triggered: true,
+      newReq,
+      prod: chosen,
+      speech: client.currentSpeech
+    };
+  }
+
+  /**
+   * Przelicza należność z faktycznie zeskanowanych produktów na tacce i
+   * generuje gotówkę klienta z Banku Mecepy (w razie płatności gotówką).
+   */
+  function prepareClientPayment(client, session, trayItems) {
+    const dane = D();
+    const dayEvt = getDayEventById((session && session.dayEvent) || 'normal');
+    let actualGr = 0;
+    let has18OnTray = false;
+
+    for (let i = 0; i < (trayItems || []).length; i++) {
+      const it = trayItems[i];
+      if (it.kind !== 'product') continue;
+      const p = getProductByIdSafe(it.prodId);
+      if (p) {
+        actualGr += p.priceGr;
+        if (p.age18) has18OnTray = true;
+      }
+    }
+
+    client.totalActualGr = actualGr;
+    if (has18OnTray) client.hasAge18Item = true;
+
+    const targetPayGr = client.minorBribeActive ? Math.round(actualGr * 1.35) : actualGr;
+    if (client.paymentMethod === 'cash') {
+      const pay = buildCashPayment(targetPayGr, client.tier, true, (session && session.day) || 1, {
+        forceFakeNote: Boolean(client.forceFakeNote),
+        forceMinBanknoteGr: client.forceMinBanknoteGr || 0,
+        fakeBonus: dayEvt.fakeBonus || 0,
+        paydayBoost: dayEvt.id === 'payday'
+      });
+      client.paymentNotes = pay.notes;
+      client.paidTotalGr = pay.paidGr;
+      client.hasFakeNote = pay.hasFake;
+    }
+    return actualGr;
+  }
+
+  // =========================================================================
+  // 6. RENDERER POSTACI 2D HD (WARSTWY + CIENIOWANIE + EMOCJE)
   // =========================================================================
   function drawOutfit(ctx, ap, sw, sh) {
     const oc = ap.outfitColor;
@@ -1247,6 +1619,9 @@
         ctx.moveTo(cx - side * 7, by + 3.5); ctx.lineTo(cx + side * 7, by - 2.5);
       } else if (mood === 'annoyed') {
         ctx.moveTo(cx - side * 7, by + 1.5); ctx.lineTo(cx + side * 7, by - 1.0);
+      } else if (mood === 'confused') {
+        const lift = side === 1 ? -3.5 : 1.5;
+        ctx.moveTo(cx - 7, by + lift); ctx.quadraticCurveTo(cx, by + lift - 2, cx + 7, by + lift);
       } else if (mood === 'happy') {
         ctx.moveTo(cx - 7, by - 1); ctx.quadraticCurveTo(cx, by - 4.5, cx + 7, by - 1);
       } else if (mood === 'nervous') {
@@ -1318,7 +1693,7 @@
       ctx.beginPath(); ctx.arc(0, my - 2, 10, 0.15, Math.PI - 0.15); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (mood === 'angry') {
       ctx.beginPath(); ctx.arc(0, my + 7, 9, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke();
-    } else if (mood === 'annoyed' || mood === 'nervous') {
+    } else if (mood === 'annoyed' || mood === 'nervous' || mood === 'confused') {
       ctx.beginPath(); ctx.moveTo(-8, my + 1); ctx.quadraticCurveTo(0, my - 2, 8, my + 2); ctx.stroke();
     } else {
       ctx.beginPath(); ctx.moveTo(-7.5, my); ctx.quadraticCurveTo(0, my + 3, 7.5, my); ctx.stroke();
@@ -1653,16 +2028,18 @@
 
     if (client.state === 'entering') {
       client.enterProgress = Math.min(1, (client.enterProgress || 0) + dt * 2.4);
-      if (client.enterProgress >= 1) client.state = 'ordering';
+      if (client.enterProgress >= 1) {
+        client.state = client.orderRevealed ? 'ordering' : 'dialog';
+      }
     } else if (client.state === 'leaving') {
       client.leaveProgress = Math.min(1, (client.leaveProgress || 0) + dt * 2.6);
     }
 
-    // Mina zależy od jakości obsługi (mistakes) i kontroli 18+, bez timera!
     if (client.state !== 'leaving' && client.mood !== 'happy') {
       const m = client.mistakes || 0;
       if (m >= 2) client.mood = 'angry';
       else if (m === 1) client.mood = 'annoyed';
+      else if (client.pendingRemoveItemUid) client.mood = 'confused';
       else if (!client.isAdult && client.hasAge18Item && client.askedForId) client.mood = 'nervous';
       else client.mood = 'neutral';
     }
@@ -1681,6 +2058,13 @@
     generateAppearance,
     buildCashPayment,
     generateClient,
+    advanceDialog,
+    skipDialogToOrder,
+    matchProductToRequests,
+    areAllRequestsFulfilled,
+    tryTriggerRethink,
+    tryTriggerAddOn,
+    prepareClientPayment,
     drawClient,
     getClientIdPortrait,
     drawQueueSilhouette,
