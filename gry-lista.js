@@ -47,6 +47,14 @@
       defaultArt: 'kolonia',
       desc: 'Rozbudowa kolonii, obrona twierdzy, zarządzanie zasobami i walka z adaptacyjnym AI.'
     },
+    symulatory: {
+      id: 'symulatory',
+      label: 'Symulatory',
+      short: 'Symulator',
+      color: '#22c55e',
+      defaultArt: 'kiosk',
+      desc: 'Obsługa klientów, zarządzanie sklepem, finansami, zaopatrzeniem i codziennym ruchem.'
+    },
     arcade: {
       id: 'arcade',
       label: 'Arcade',
@@ -158,6 +166,28 @@
         'Dbaj o żywność, łóżka i stanowiska pracy w czasie rzeczywistym oraz kop szyby pod ziemią, by rozpraszać mgłę odkrycia i wydobywać rudy.',
         'Podczas aktywnej fali budowanie i przebudowa są zablokowane — w kryzysie wzywaj najemników na czasowe kontrakty, a po wygranej fali użyj przycisku Napraw wszystko.',
         'Wrogowie stopniowo uczą się Twojej obrony w ramach jednej rozgrywki (nowa gra zeruje pamięć AI). Stan kolonii możesz eksportować i wczytywać z pliku .json.'
+      ]
+    },
+    {
+      id: 'kiosk',
+      nazwa: 'Kiosk Mecepy — Symulator Kiosku',
+      opis: 'Panoramiczny symulator 2D współczesnego kiosku w klimacie PRL: 36 produktów (prasa, lodówka, małpki, tytoń, e-pety, zdrapki), kontrola wieku 18+, banknoty Banku Mecepy z fałszywkami, kasa z numpadem i dynamiczna renoma.',
+      kategoria: 'symulatory',
+      trudnosc: 2,
+      czas: '5-30 min',
+      ilustracja: 'kiosk',
+      kolor: '#22c55e',
+      plik: 'gra-kiosk.js',
+      typ: 'module',
+      rekordTryb: 'high',
+      aktywna: true,
+      tagi: ['symulator', 'kiosk', 'sklep', 'prl', 'kasa', 'pieniadze', 'bank mecepy', '18+', 'dowod', 'falszywki', 'terminal', 'paczki', 'zdrapki', 'hurtownia'],
+      sterowanie: 'Mysz: przeciągaj towary, paczki i terminal (Drag & Drop z auto-obrotem przy krawędziach). Kamera: A/D lub strzałki, szybkie strefy Q (Prasa), W (Okienko), E (Lodówka). Kasa i terminal: Numpad + Enter. Klawisz I (Dowód 18+), M (Radio PRL), Esc (Opcje).',
+      zasady: [
+        'Przeciągaj zamówione towary z 3 skrzydeł kiosku na stalową tackę, nabijaj kwotę na kasie lub terminalu (działa Numpad + Enter) i wydawaj resztę w pełnej walucie Banku Mecepy.',
+        'Przy produktach 18+ kliknij „Poproś o dowód” (klawisz I) i porównaj datę urodzenia z zegarem LED — sprzedaż nieletniemu daje +35% ceny, ale obniża renomę i grozi mandatem.',
+        'Sprawdzaj podejrzane banknoty pod lupą (literówki w nazwie Banku Mecepy, podrobiony król, zły kolor, brak paska) oraz wydawaj Paczki w Kiosku po 4-cyfrowym kodzie.',
+        'Dbaj o dynamiczną Renomę, zamawiaj kartony w Zeszycie Hurtowni, rozkładaj towar na półki i kupuj licencje oraz sprzęt (skaner kodów, ekspres, szyld LED).'
       ]
     }
 
