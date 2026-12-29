@@ -1,16 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v2.0 — Etap B1/6)
-   Zakres v2.0:
-     - 48 produktów w 5 strefach: left, center, right, right_ext (dynamiczna),
-       under (widok pod ladą ↓ / S) z bogatymi tagami i poziomami słodyczy/mocy
-     - 18 ulepszeń w 4 gałęziach (towar, sprzet, logistyka, wizerunek)
-       z pełną wsteczną zgodnością wszystkich 13 ID z v1.1
-     - System luźnych próśb (REQUEST_TEMPLATES) i ewaluacja trafności:
-       zielony (idealne) / żółty (częściowe) / czerwony (nietrafione)
-     - Generator paczek z kodem docelowym + kodami-zmyłkami (zamazane etykiety)
-     - Pełna waluta Banku Mecepy (6 banknotów Rodu Mecepych + 9 monet)
-     - Autozapis localStorage z migracją v1/v2 -> v3 + eksport/import .json
+   Plik: gra-kiosk-dane.js (v2.1 — Krok 1/6)
+   Zmiany v2.1:
+     - Nowa pełna strefa najbardziej po lewo: `parcels` (12-slotowy regał 4×3)
+     - 3 osobne doły pod ladą: `under_left` (8 slotów L-01..L-08),
+       `under_center` (4 towary + kartony dostaw), `under_right` (8 slotów R-01..R-08)
+     - Dynamiczne generatory slotów dla prawego regału (`right_ext`) oraz
+       wszystkich 3 dołów pod ladą (`getDynamicUnderShelfSlots`)
+     - Pełna zgodność ze wszystkimi 48 produktami HD, 18 ulepszeniami,
+       systemem dopasowania (zielony/żółty/czerwony) i zapisami v1/v2/v3
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -21,16 +19,31 @@
   const SETTINGS_KEY = 'mecepy_kiosk_settings_v1';
   const RECORDS_KEY  = 'mecepy_kiosk_records_v1';
 
-  const DAY_DURATION_SEC = 240; // 4 min pełnego dnia (bez timera na klienta)
+  const DAY_DURATION_SEC = 240;
   const START_DATE = Object.freeze({ y: 2026, m: 12, d: 29 });
 
+  // 5 stref górnej panoramy (3700×660) + 3 doły pod ladą
   const ZONES = Object.freeze({
-    left:      { id: 'left',      label: 'Prasa & Paczki', camX: 400,  camY: 0 },
-    center:    { id: 'center',    label: 'Okienko & Lada', camX: 1200, camY: 0 },
-    right:     { id: 'right',     label: 'Lodówka & Kawa', camX: 2010, camY: 0 },
-    right_ext: { id: 'right_ext', label: 'Nowy Regał',     camX: 2740, camY: 0 },
-    under:     { id: 'under',     label: 'Pod Ladą',       camX: 1200, camY: 1 }
+    parcels:      { id: 'parcels',      label: 'Magazyn Paczek',    camX: 340,  camY: 0 },
+    left:         { id: 'left',         label: 'Prasa & Zdrapki',   camX: 1030, camY: 0 },
+    center:       { id: 'center',       label: 'Okienko & Lada',    camX: 1860, camY: 0 },
+    right:        { id: 'right',        label: 'Lodówka & Kawa',    camX: 2670, camY: 0 },
+    right_ext:    { id: 'right_ext',    label: 'Nowy Regał',        camX: 3380, camY: 0 },
+    under_left:   { id: 'under_left',   label: 'Pod Ladą (Lewo)',   camX: 910,  camY: 1 },
+    under_center: { id: 'under_center', label: 'Pod Ladą (Środek)', camX: 1860, camY: 1 },
+    under_right:  { id: 'under_right',  label: 'Pod Ladą (Prawo)',  camX: 2810, camY: 1 },
+    under:        { id: 'under_center', label: 'Pod Ladą (Środek)', camX: 1860, camY: 1 }
   });
+
+  function isUnderZone(zoneId) {
+    return zoneId === 'under' || zoneId === 'under_left' || zoneId === 'under_center' || zoneId === 'under_right';
+  }
+
+  function normalizeUnderZone(zoneId) {
+    if (zoneId === 'under_left') return 'under_left';
+    if (zoneId === 'under_right') return 'under_right';
+    return 'under_center';
+  }
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -41,7 +54,7 @@
   }
 
   // =========================================================================
-  // 1. FORMATOWANIE KWOT (GROSZE -> PLN) I PARSER NUMPADA / KODÓW PACZEK
+  // 1. FORMATOWANIE KWOT (GROSZE -> PLN) I PARSER NUMPADA
   // =========================================================================
   function formatPln(grosze) {
     const neg = grosze < 0;
@@ -170,7 +183,7 @@
   ]);
 
   // =========================================================================
-  // 3. KATALOG 48 PRODUKTÓW (5 STREF · TAGI · POZIOMY SŁODYCZY I MOCY)
+  // 3. KATALOG 48 PRODUKTÓW (TAGI · POZIOMY SŁODYCZY I MOCY · 3 DOŁY POD LADĄ)
   // =========================================================================
   const PRODUCTS = Object.freeze([
     // --- STREFA CENTRUM: PODAJNIKI PRZY LADZIE (row 2, col 0..8) ---
@@ -453,7 +466,7 @@
       aliases: ['paczkę chusteczek', 'chusteczki do nosa']
     },
 
-    // --- NOWA STREFA RIGHT_EXT: DYNAMICZNY REGAŁ PO PRAWEJ (PRZEKĄSKI, PREMIUM, HERBATA) ---
+    // --- STREFA RIGHT_EXT: DYNAMICZNY REGAŁ PO PRAWEJ ---
     {
       id: 'chips_paprika', name: 'Chipsy Paprykowe', shortName: 'Chipsy Pap.', cat: 'slone', zone: 'right_ext',
       shelfRow: 0, shelfCol: 0, priceGr: 749, packSize: 6, packCostGr: 2650, age18: false,
@@ -497,30 +510,30 @@
       aliases: ['gorącą herbatę z cytryną', 'herbatkę na rozgrzewkę']
     },
 
-    // --- NOWA STREFA UNDER: WIDOK POD LADĄ (↓ / S — TORBY, ZGRZEWKI, DOMOWE) ---
+    // --- STREFA UNDER_CENTER: ŚRODKOWY DÓŁ POD LADĄ (TORBY, ZAPAŁKI, ZGRZEWKI, KLEJ) ---
     {
-      id: 'bag_plastic', name: 'Reklamówka Kioskowa', shortName: 'Reklamówka', cat: 'pod_lada', zone: 'under',
+      id: 'bag_plastic', name: 'Reklamówka Kioskowa', shortName: 'Reklamówka', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 0, priceGr: 99, packSize: 20, packCostGr: 800, age18: false,
       unlockUpgrade: null, shape: 'bag', col1: '#e2e8f0', col2: '#16a34a', col3: '#475569',
       tags: ['torba', 'pod_lada', 'drobne', 'tanie'], sweetness: 0, strength: 0,
       aliases: ['reklamówkę', 'siatkę na zakupy']
     },
     {
-      id: 'matches_box', name: 'Zapałki PRL', shortName: 'Zapałki', cat: 'pod_lada', zone: 'under',
+      id: 'matches_box', name: 'Zapałki PRL', shortName: 'Zapałki', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 1, priceGr: 149, packSize: 15, packCostGr: 950, age18: false,
       unlockUpgrade: null, shape: 'matches', col1: '#fef08a', col2: '#b91c1c', col3: '#78350f',
       tags: ['ogien', 'akcesoria', 'drobne', 'pod_lada', 'tanie'], sweetness: 0, strength: 0,
       aliases: ['zapałki', 'pudełko zapałek']
     },
     {
-      id: 'water_pack', name: 'Zgrzewka Wody 6×', shortName: 'Zgrzewka', cat: 'pod_lada', zone: 'under',
+      id: 'water_pack', name: 'Zgrzewka Wody 6×', shortName: 'Zgrzewka', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 2, priceGr: 1699, packSize: 4, packCostGr: 4600, age18: false,
       unlockUpgrade: 'lic_under_bulk', shape: 'water_pack', col1: '#0284c7', col2: '#e0f2fe', col3: '#0c4a6e',
       tags: ['napoj', 'woda', 'zgrzewka', 'duze', 'pod_lada', 'zdrowe'], sweetness: 0, strength: 0,
       aliases: ['zgrzewkę wody', 'całą paczkę wody']
     },
     {
-      id: 'glue_super', name: 'Klej Błyskawiczny', shortName: 'Super Klej', cat: 'pod_lada', zone: 'under',
+      id: 'glue_super', name: 'Klej Błyskawiczny', shortName: 'Super Klej', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 3, priceGr: 649, packSize: 8, packCostGr: 2800, age18: false,
       unlockUpgrade: 'lic_under_bulk', shape: 'glue', col1: '#facc15', col2: '#dc2626', col3: '#1e293b',
       tags: ['domowe', 'akcesoria', 'naprawa', 'pod_lada'], sweetness: 0, strength: 0,
@@ -531,13 +544,8 @@
   const PRODUCT_MAP = new Map(PRODUCTS.map((p) => [p.id, p]));
 
   // =========================================================================
-  // 4. GENERATOR DYNAMICZNYCH PÓŁEK DLA PRAWEGO SEGMENTU (right_ext)
+  // 4. GENERATORY DYNAMICZNYCH PÓŁEK: PRAWY SEGMENT + 3 DOŁY POD LADĄ
   // =========================================================================
-  /**
-   * Wylicza pozycję na panoramie (startX = 2400) dla dowolnego produktu
-   * w strefie `right_ext` — automatycznie dokłada nowe półki/wiersze przy
-   * dodawaniu kolejnych produktów do gry!
-   */
   function getDynamicRightShelfSlots(allProducts = PRODUCTS) {
     const extProds = (allProducts || []).filter((p) => p && p.zone === 'right_ext');
     const colsPerRow = 3;
@@ -545,7 +553,7 @@
     const slotH = 92;
     const gapX = 22;
     const gapY = 26;
-    const originX = 2462;
+    const originX = 3122; // Przesunięte o +660px względem v2.0 (po dodaniu lewej ściany paczek)
     const originY = 104;
 
     const slotsMap = new Map();
@@ -566,7 +574,7 @@
       const r = p.shelfRow !== undefined ? p.shelfRow : Math.floor(i / colsPerRow);
       return Math.max(m, r);
     }, 1);
-    const totalRows = Math.max(3, maxRowUsed + 1); // Zawsze min. 3 rzędy (3. rząd pusty pod przyszłe towary!)
+    const totalRows = Math.max(3, maxRowUsed + 1);
 
     return {
       slotsMap,
@@ -579,11 +587,71 @@
       gapX,
       gapY,
       panelRect: {
-        x: 2436,
+        x: 3096,
         y: 74,
         w: colsPerRow * slotW + (colsPerRow - 1) * gapX + 52,
         h: 372
       }
+    };
+  }
+
+  /**
+   * Generator dynamicznych slotów dla 3 osobnych dołów pod ladą:
+   *  - `under_left`   (x: 420..1400): 2 rzędy × 4 sloty = 8 miejsc (L-01..L-08)
+   *  - `under_center` (x: 1450..2270): 1 górny rząd × 4 sloty + dolna strefa kartonów dostaw
+   *  - `under_right`  (x: 2320..3300): 2 rzędy × 4 sloty = 8 miejsc (R-01..R-08)
+   */
+  function getDynamicUnderShelfSlots(zoneId, allProducts = PRODUCTS) {
+    const z = normalizeUnderZone(zoneId);
+    const isCenter = z === 'under_center';
+
+    const bayRect = z === 'under_left'
+      ? { x: 420,  y: 72, w: 980, h: 564 }
+      : (z === 'under_right'
+          ? { x: 2320, y: 72, w: 980, h: 564 }
+          : { x: 1450, y: 72, w: 820, h: 564 });
+
+    const colsPerRow = 4;
+    const totalRows = isCenter ? 1 : 2;
+    const slotW = isCenter ? 176 : 210;
+    const slotH = isCenter ? 156 : 178;
+    const gapX = isCenter ? 16 : 22;
+    const gapY = 58;
+    const originX = bayRect.x + Math.round((bayRect.w - (colsPerRow * slotW + (colsPerRow - 1) * gapX)) * 0.5);
+    const originY = 124;
+
+    const prods = (allProducts || []).filter((p) => {
+      if (!p || !isUnderZone(p.zone)) return false;
+      return normalizeUnderZone(p.zone) === z;
+    });
+
+    const slotsMap = new Map();
+    prods.forEach((prod, idx) => {
+      const row = prod.shelfRow !== undefined ? prod.shelfRow : Math.floor(idx / colsPerRow);
+      const col = prod.shelfCol !== undefined ? prod.shelfCol : (idx % colsPerRow);
+      slotsMap.set(prod.id, {
+        x: originX + col * (slotW + gapX),
+        y: originY + row * (slotH + gapY),
+        w: slotW,
+        h: slotH,
+        row,
+        col
+      });
+    });
+
+    return {
+      zoneId: z,
+      prefix: z === 'under_left' ? 'L' : (z === 'under_right' ? 'R' : 'C'),
+      bayRect,
+      slotsMap,
+      totalRows,
+      colsPerRow,
+      originX,
+      originY,
+      slotW,
+      slotH,
+      gapX,
+      gapY
     };
   }
 
@@ -610,7 +678,7 @@
       excludeTags: ['vape', 'alkohol', 'napoj'],
       requireAge18: false,
       minSweetness: 2,
-      partialIfLowSweet: true // Wafelek (sweetness=1) da ŻÓŁTY przy "coś słodkiego"!
+      partialIfLowSweet: true
     },
     {
       id: 'sweet_light',
@@ -763,12 +831,6 @@
 
   const REQUEST_TEMPLATE_MAP = new Map(REQUEST_TEMPLATES.map((t) => [t.id, t]));
 
-  /**
-   * Zwraca ocenę trafności przedmiotu położonego dla pozycji zamówienia klienta:
-   *  - 'green': idealne dopasowanie
-   *  - 'yellow': częściowe dopasowanie (np. mało słodki wafelek zamiast batona, albo inny smak)
-   *  - 'red': nietrafione — klient wcale tego nie chciał!
-   */
   function evaluateProductMatch(reqItem, prod) {
     if (!reqItem || !prod) {
       return { grade: 'red', label: 'Nietrafione', repDelta: -1, reason: 'Tego klient wcale nie zamawiał!' };
@@ -777,7 +839,6 @@
     const pTags = Array.isArray(prod.tags) ? prod.tags : [];
     const hasTag = (t) => pTags.indexOf(t) >= 0;
 
-    // 1. Konkretna prośba (exact SKU)
     if (reqItem.kind === 'exact' || (!reqItem.kind && reqItem.prodId)) {
       if (prod.id === reqItem.prodId) {
         return { grade: 'green', label: 'Idealnie!', repDelta: 0, reason: 'Dokładnie to, o co prosił klient.' };
@@ -789,7 +850,6 @@
       return { grade: 'red', label: 'Zły towar!', repDelta: -1, reason: 'Tego klient wcale nie chciał!' };
     }
 
-    // 2. Luźna prośba (fuzzy tag request — zero zdradzania SKU!)
     const tpl = reqItem.templateId ? REQUEST_TEMPLATE_MAP.get(reqItem.templateId) : reqItem;
     const exactTags = (tpl && tpl.exactTags) || reqItem.exactTags || [];
     const partialTags = (tpl && tpl.partialTags) || reqItem.partialTags || [];
@@ -823,7 +883,7 @@
   }
 
   // =========================================================================
-  // 6. DRZEWKO 18 ULEPSZEŃ W 4 GAŁĘZIACH (WSTECZNIE ZGODNE Z v1.1!)
+  // 6. DRZEWKO 18 ULEPSZEŃ W 4 GAŁĘZIACH
   // =========================================================================
   const UPGRADE_CATEGORIES = Object.freeze([
     { id: 'towar',     label: 'Licencje i Towar' },
@@ -833,7 +893,6 @@
   ]);
 
   const UPGRADES = Object.freeze([
-    // --- GAŁĄŹ 1: LICENCJE I ASORTYMENT (8) ---
     {
       id: 'lic_cigs_plus', cat: 'towar', name: 'Rozszerzony Tytoń (18+)',
       costGr: 14000, icon: 'box',
@@ -842,7 +901,7 @@
     {
       id: 'lic_under_bulk', cat: 'towar', name: 'Magazyn Pod Ladą',
       costGr: 15000, icon: 'box',
-      desc: 'Odblokowuje pod ladą [S]: Zgrzewkę Wody 6× (16,99 zł) i Klej Błyskawiczny (6,49 zł).'
+      desc: 'Odblokowuje w środkowym dole [S]: Zgrzewkę Wody 6× (16,99 zł) i Klej Błyskawiczny (6,49 zł).'
     },
     {
       id: 'lic_press_scratch', cat: 'towar', name: 'Zdrapki (18+) i Pełna Prasa',
@@ -875,7 +934,6 @@
       desc: 'Stawia ekspres po prawej — Kawa Czarna (8,99 zł), Latte (10,99 zł) i Herbata z Cytryną (7,49 zł).'
     },
 
-    // --- GAŁĄŹ 2: SPRZĘT I ERGONOMIA (5) ---
     {
       id: 'eq_wide_scanner', cat: 'sprzet', name: 'Skaner Szerokokątny Pro',
       costGr: 11000, icon: 'scan',
@@ -902,23 +960,21 @@
       desc: 'Po fizycznym zeskanowaniu towarów pozwala jednym klikiem (Spacja) przepisać sumę na kasę/terminal.'
     },
 
-    // --- GAŁĄŹ 3: LOGISTYKA I PACZKI (2) ---
     {
       id: 'eq_fast_restock', cat: 'logistyka', name: 'Karta Hurtownika (-10%) + Wykładanie',
       costGr: 13500, icon: 'truck',
       desc: 'Stały rabat -10% w Hurtowni oraz rozkładanie całego kartonu towaru jednym kliknięciem.'
     },
     {
-      id: 'eq_parcels_pro', cat: 'logistyka', name: 'Regał Paczek PRO (10 slotów)',
+      id: 'eq_parcels_pro', cat: 'logistyka', name: 'Magazyn Paczek PRO (12 slotów)',
       costGr: 16500, icon: 'parcel',
-      desc: 'Więcej paczek w Kiosku, wyraźniejsze podświetlenie po wpisaniu kodu i prowizja 6,50 zł.'
+      desc: 'Rozbudowuje lewy regał paczek do 12 miejsc, podświetla paczkę po wpisaniu kodu i daje prowizję 6,50 zł.'
     },
 
-    // --- GAŁĄŹ 4: WIZERUNEK I RUCH (3) ---
     {
       id: 'eq_pricelist', cat: 'wizerunek', name: 'Ekran dla Klienta + Paragon',
       costGr: 9500, icon: 'list',
-      desc: 'Wyświetla listę zeskanowanych pozycji na kasie i podnosi napiwki o +15%.'
+      desc: 'Wyświetla ceny zeskanowanych pozycji na kasie i podnosi napiwki o +15%.'
     },
     {
       id: 'eq_hydro_glass', cat: 'wizerunek', name: 'Powłoka Hydrofobowa Szyby',
@@ -1012,10 +1068,10 @@
   }
 
   // =========================================================================
-  // 8. POMOCNICY PACZEK (ZAMAZANE ETYKIETY + LOSOWE ZMYŁKI), DATY I ULEPSZEŃ
+  // 8. PACZKI (8 / 12 SLOTÓW NA PEŁNYM LEWYM REGALE), DATY I ULEPSZENIA
   // =========================================================================
   function getParcelSlotCap(session) {
-    return hasUpgrade(session, 'eq_parcels_pro') ? 10 : 6;
+    return hasUpgrade(session, 'eq_parcels_pro') ? 12 : 8;
   }
 
   function getWindowDirtGainMult(session) {
@@ -1045,7 +1101,7 @@
       out.push({
         id: `prc_${session.nextParcelId++}`,
         code: makeRandomParcelCode(used),
-        decoyCode: '', // Losowany dopiero przy aktywnym odbiorze paczki!
+        decoyCode: '',
         color: pColors[i % pColors.length],
         pickedUp: false,
         verified: false
@@ -1097,7 +1153,7 @@
   }
 
   // =========================================================================
-  // 9. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v1/v2 -> v3)
+  // 9. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW
   // =========================================================================
   const DEFAULT_SETTINGS = Object.freeze({
     radioEnabled: true,
@@ -1207,7 +1263,7 @@
     });
 
     const session = {
-      version: 3,
+      version: 4,
       day: 1,
       date: Object.assign({}, START_DATE),
       dayEvent: 'normal',
@@ -1239,7 +1295,6 @@
       }
     };
 
-    // Już od 1. dnia na lewym regale stoją paczki (z zamazanymi etykietami!)
     session.parcels = generateParcelsForDay(session);
     return session;
   }
@@ -1253,7 +1308,6 @@
     session.moneyGr -= u.costGr;
     session.upgrades.push(upgId);
 
-    // Przy zakupie licencji towarowej dodajemy po 4 sztuki startowe każdego nowego towaru
     const allProds = (window.KioskProdukty && typeof window.KioskProdukty.getAllProducts === 'function')
       ? window.KioskProdukty.getAllProducts()
       : PRODUCTS;
@@ -1263,7 +1317,6 @@
       }
     });
 
-    // Jeśli powiększono Regał Paczek PRO — od razu dokładamy brakujące sloty
     if (upgId === 'eq_parcels_pro') {
       const cap = getParcelSlotCap(session);
       const used = new Set(session.parcels.map((x) => x.code));
@@ -1342,7 +1395,6 @@
     session.windowDirt = clamp((session.windowDirt || 0) + dirtGain, 0, 1);
     session.shutterJammed = session.day >= 2 && Math.random() < 0.24;
 
-    // Nowa partia paczek z zamazanymi etykietami na każdy dzień
     session.parcels = generateParcelsForDay(session);
 
     saveAutosave(session);
@@ -1352,7 +1404,7 @@
   function serializeSession(session) {
     return {
       signature: SAVE_SIG,
-      schemaVersion: 3,
+      schemaVersion: 4,
       savedAt: new Date().toISOString(),
       day: session.day,
       date: session.date,
@@ -1390,7 +1442,6 @@
     base.upgrades = Array.isArray(raw.upgrades) ? raw.upgrades.slice() : [];
     base.stock = Object.assign(base.stock, raw.stock || {});
 
-    // Migracja v1/v2 -> v3: uzupełnienie zapasu nowych startowych towarów
     PRODUCTS.forEach((p) => {
       if (base.stock[p.id] === undefined) {
         base.stock[p.id] = p.unlockUpgrade === null ? Math.min(8, p.packSize) : 0;
@@ -1398,11 +1449,28 @@
     });
 
     base.deliveries = Array.isArray(raw.deliveries) ? raw.deliveries.slice() : [];
-    base.parcels = Array.isArray(raw.parcels) && raw.parcels.length > 0
-      ? raw.parcels.map((p) => Object.assign({ decoyCode: '', verified: false, pickedUp: false }, p))
-      : generateParcelsForDay(base);
-    base.nextDeliveryId = Math.max(1, Number(raw.nextDeliveryId) || 1);
-    base.nextParcelId = Math.max(1, Number(raw.nextParcelId) || 1);
+    if (Array.isArray(raw.parcels) && raw.parcels.filter((p) => !p.pickedUp).length > 0) {
+      base.parcels = raw.parcels.map((p) => Object.assign({ decoyCode: '', verified: false, pickedUp: false }, p));
+      // Migracja ze starszych wersji (np. 2 lub 6 paczek) -> uzupełniamy regał do bieżącej pojemności
+      const cap = getParcelSlotCap(base);
+      const used = new Set(base.parcels.map((x) => x.code));
+      const pColors = ['#b5835a', '#9c6f44', '#c6996c', '#8a613b'];
+      while (base.parcels.filter((x) => !x.pickedUp).length < cap) {
+        base.parcels.push({
+          id: `prc_${base.nextParcelId++}`,
+          code: makeRandomParcelCode(used),
+          decoyCode: '',
+          color: pick(pColors),
+          pickedUp: false,
+          verified: false
+        });
+      }
+    } else {
+      base.parcels = generateParcelsForDay(base);
+    }
+
+    base.nextDeliveryId = Math.max(base.nextParcelId, Number(raw.nextDeliveryId) || 1);
+    base.nextParcelId = Math.max(base.nextParcelId, Number(raw.nextParcelId) || 1);
     if (raw.totalStats) base.totalStats = Object.assign(base.totalStats, raw.totalStats);
     return { ok: true, session: base };
   }
@@ -1476,6 +1544,8 @@
     DAY_DURATION_SEC,
     START_DATE,
     ZONES,
+    isUnderZone,
+    normalizeUnderZone,
     BANKNOTES,
     BANKNOTE_MAP,
     COINS,
@@ -1500,6 +1570,7 @@
     evaluateChargedPrice,
     evaluateChange,
     getDynamicRightShelfSlots,
+    getDynamicUnderShelfSlots,
     getParcelSlotCap,
     getWindowDirtGainMult,
     getScannerHitboxBonus,
