@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Biblioteka Ilustracji Wektorowych SVG (100% SVG, ZERO EMOJI)
-   Okładki kartridży (w tym Średniowieczna Kolonia Króla), pełna talia kart
-   z układem symboli, medale, trofea, ikony.
+   Okładki kartridży (w tym Średniowieczna Kolonia Króla i Kiosk Mecepy),
+   pełna talia kart z układem symboli, medale, trofea, ikony.
    Eksport globalny: window.GameArt
    ========================================================================== */
 (function () {
@@ -288,6 +288,90 @@
         `;
       }
 
+      case 'kiosk':
+      case 'symulatory': {
+        const gSky = uid('ksks');
+        const gWin = uid('kskw');
+        const gLed = uid('kskl');
+        return `
+          <svg viewBox="0 0 220 140" aria-hidden="true">
+            <defs>
+              <linearGradient id="${gSky}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0b1526"/>
+                <stop offset="65%" stop-color="#19283c"/>
+                <stop offset="100%" stop-color="#121720"/>
+              </linearGradient>
+              <radialGradient id="${gWin}" cx="50%" cy="42%" r="60%">
+                <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.92"/>
+                <stop offset="62%" stop-color="#fde68a" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
+              </radialGradient>
+              <radialGradient id="${gLed}" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="${acc}" stop-opacity="0.45"/>
+                <stop offset="100%" stop-color="${acc}" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <!-- Ramka sceny -->
+            <rect x="14" y="12" width="192" height="116" rx="13" fill="url(#${gSky})" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+            <!-- Blok z wielkiej płyty w tle -->
+            <rect x="22" y="24" width="42" height="84" fill="#1e293b" opacity="0.72"/>
+            <g fill="#fde68a" opacity="0.65">
+              <rect x="27" y="31" width="6" height="5"/><rect x="41" y="31" width="6" height="5"/>
+              <rect x="27" y="44" width="6" height="5"/><rect x="52" y="44" width="6" height="5"/>
+              <rect x="38" y="57" width="6" height="5"/>
+            </g>
+            <rect x="164" y="34" width="34" height="74" fill="#1e293b" opacity="0.65"/>
+            <g fill="#fde68a" opacity="0.55">
+              <rect x="170" y="42" width="6" height="5"/><rect x="184" y="54" width="6" height="5"/>
+            </g>
+            <!-- Chodnik z płyt -->
+            <rect x="15" y="106" width="190" height="21" rx="4" fill="#1e2530"/>
+            <line x1="15" y1="106" x2="205" y2="106" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+            <!-- Poświata szyldu LED -->
+            <ellipse cx="110" cy="40" rx="68" ry="20" fill="url(#${gLed})"/>
+            <!-- Zielona stalowa budka kiosku Ruch -->
+            <rect x="46" y="42" width="128" height="66" rx="4" fill="#183d2e" stroke="#2f6e53" stroke-width="1.6"/>
+            <!-- Daszek z falistą listwą -->
+            <rect x="40" y="34" width="140" height="10" rx="3" fill="#0f291e" stroke="#4ade80" stroke-opacity="0.45" stroke-width="1.1"/>
+            <!-- Szyld KIOSK MECEPY -->
+            <rect x="64" y="22" width="92" height="14" rx="3" fill="#091118" stroke="${acc}" stroke-width="1.3"/>
+            <text x="110" y="31.5" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-size="8" font-weight="800" letter-spacing="0.08em" fill="#fef08a">KIOSK MECEPY</text>
+            <!-- Lewa gablota z prasą -->
+            <rect x="52" y="50" width="24" height="36" rx="2" fill="#0f232c" stroke="rgba(186,230,253,0.45)" stroke-width="1"/>
+            <rect x="55" y="54" width="8" height="11" rx="1" fill="#e2e8f0"/>
+            <rect x="65" y="54" width="8" height="11" rx="1" fill="#facc15"/>
+            <rect x="55" y="68" width="18" height="8" rx="1" fill="#16a34a"/>
+            <!-- Centralne rozświetlone okienko wydawcze -->
+            <rect x="81" y="48" width="58" height="40" rx="2.5" fill="url(#${gWin})" stroke="#0b1f16" stroke-width="1.6"/>
+            <!-- Górna półka z paczkami papierosów w środku -->
+            <rect x="86" y="52" width="7" height="9" rx="1" fill="#dc2626"/>
+            <rect x="95" y="52" width="7" height="9" rx="1" fill="#2563eb"/>
+            <rect x="104" y="52" width="7" height="9" rx="1" fill="#16a34a"/>
+            <!-- Naklejka 18+ na szybie -->
+            <rect x="122" y="51" width="14" height="9" rx="1.5" fill="#dc2626" stroke="#ffffff" stroke-width="0.7"/>
+            <text x="129" y="58" text-anchor="middle" font-family="Space Grotesk,sans-serif" font-size="5.8" font-weight="800" fill="#ffffff">18+</text>
+            <!-- Otwór podawczy + metalowy parapet/tacka -->
+            <rect x="95" y="74" width="30" height="13" rx="2" fill="#0d171c" opacity="0.82"/>
+            <rect x="78" y="86" width="64" height="5" rx="2" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+            <!-- Prawa witryna lodówki (chłodny błękit) -->
+            <rect x="144" y="50" width="24" height="36" rx="2" fill="#0c2d48" stroke="#7dd3fc" stroke-opacity="0.65" stroke-width="1"/>
+            <rect x="148" y="55" width="4" height="10" rx="1" fill="#fef08a"/>
+            <rect x="154" y="55" width="4" height="10" rx="1" fill="#fb7185"/>
+            <rect x="160" y="55" width="4" height="10" rx="1" fill="#38bdf8"/>
+            <rect x="148" y="69" width="5" height="11" rx="1" fill="#dc2626"/>
+            <rect x="155" y="69" width="5" height="11" rx="1" fill="#22c55e"/>
+            <!-- Dolne panele kiosku + mały banknot Banku Mecepy na pierwszym planie -->
+            <rect x="52" y="94" width="116" height="10" rx="1.5" fill="#112b20" stroke="rgba(255,255,255,0.08)"/>
+            <g transform="translate(152 94) rotate(-8)">
+              <rect x="0" y="0" width="36" height="19" rx="2.5" fill="#a5d4bf" stroke="#103b2a" stroke-width="1.1"/>
+              <rect x="24" y="0.5" width="11.5" height="18" rx="1.5" fill="#267355"/>
+              <circle cx="14" cy="9.5" r="5" fill="#fef9c3" stroke="#267355" stroke-width="0.8"/>
+              <text x="30" y="12.5" text-anchor="middle" font-family="Space Grotesk,sans-serif" font-size="6.5" font-weight="800" fill="#ffffff">100</text>
+            </g>
+          </svg>
+        `;
+      }
+
       case '2048':
       case 'liczbowe':
         return `
@@ -527,6 +611,7 @@
     flag:     '<path d="M4 22V4"/><path d="M4 5h12l-2.5 4.5L16 14H4"/>',
     mine:     '<circle cx="12" cy="12" r="4.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/>',
     castle:   '<path d="M4 21V8h3V5h2v3h6V5h2v3h3v13H4z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>',
+    kiosk:    '<path d="M3 9h18l-1.5-4h-15L3 9Z"/><rect x="4" y="9" width="16" height="11" rx="1"/><rect x="8" y="12" width="8" height="5" rx="0.5"/><line x1="2" y1="20" x2="22" y2="20"/>',
     soundOn:  '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
     soundOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
     crown:    '<path d="M3 18L5 8l5 4 2-6 2 6 5-4 2 10H3Z"/>',
