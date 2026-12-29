@@ -1,7 +1,7 @@
 /* ==========================================================================
    MECEPY GRY — Główny Kontroler Konsoli (app.js)
    Biblioteka kartridży, dynamiczny loader gra-*.js (GitHub Pages + file://),
-   wznawianie partii, ruletka, system 28 rang (rangi.js), 104 odznaki z tajnymi
+   wznawianie partii, ruletka, system 28 rang (rangi.js), 124 odznaki z tajnymi
    osiągnięciami (odznaki.js), backup JSON, diagnostyka GameEngine v2.0
    oraz Deep Theme Bridge z ../motywy.js.
    Zero emoji · Płaska struktura · Eksport globalny: window.MecepyGry
@@ -12,7 +12,7 @@
   const THEME_DISABLED_KEY = 'mecepy_themes_disabled';
   const MANUAL_SEASON_KEY = 'mecepy_manual_season';
   const SECRET_CLICKS_NEEDED = 5;
-  const ASSET_VER = '5';
+  const ASSET_VER = '7';
 
   const SEASON_ACCENTS = Object.freeze({
     winter:     { color: '#60a5fa', label: 'Motyw: Zima' },
@@ -56,7 +56,7 @@
     },
     statsUI: {
       filter: 'all', // 'all' | 'unlocked' | 'locked' | 'secret'
-      scope: 'all'   // 'all' | 'universal' | 'pasjans' | 'saper' | '2048'
+      scope: 'all'   // 'all' | 'universal' | 'pasjans' | 'saper' | '2048' | 'kolonia' | 'kiosk'
     },
     rulesTargetId: null
   };
@@ -131,6 +131,31 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /**
+   * Sprawdza, czy aktywny kartridż gry ma otwarty własny wewnętrzny modal/okno
+   * lub przechwytuje klawisz Escape (np. Dowód 18+, Lupa UV, Hurtownia w Kiosku).
+   * Zapobiega podwójnej reakcji (zamknięcie modalu + jednoczesna pauza konsoli).
+   */
+  function hasActiveGameOverlay() {
+    const eng = engine();
+    if (!eng || !eng.Stage.isActive()) return false;
+
+    const meta = eng.Stage.getActiveMeta();
+    const mod = meta ? eng.getModule(meta.id) : null;
+    if (mod && typeof mod.hasOpenModal === 'function') {
+      try { if (mod.hasOpenModal()) return true; } catch (_e) {}
+    }
+
+    const board = $('#stageBoard');
+    if (!board) return false;
+    const gameOverlays = board.querySelectorAll('.ksk-modal-bg, [data-game-modal="open"], .kol-modal-bg');
+    for (let i = 0; i < gameOverlays.length; i++) {
+      const el = gameOverlays[i];
+      if (el && el.style.display !== 'none' && el.offsetParent !== null) return true;
+    }
+    return false;
   }
 
   // =========================================================================
@@ -653,7 +678,7 @@
       ? 'Silnik MECEPY GRY, audio Web Audio API, obsługa kart, siatek 2D i motywów są gotowe. Pierwsze gry solo pojawią się tutaj po dodaniu plików gra-*.js do rejestru gry-lista.js.'
       : (isEmpty
           ? 'Brak gier spełniających obecne filtry, ale biblioteka jest stale rozbudowywana o kolejne tytuły solo.'
-          : 'Biblioteka rośnie na bieżąco — kolejne klasyki karciane, logiczne i zręcznościowe są już w planach.');
+          : 'Biblioteka rośnie na bieżąco — kolejne klasyki karciane, logiczne, strategiczne i symulatory są już w planach.');
 
     const soonSvg = art() ? art().renderCover('soon', 'var(--mg-accent,#f97316)') : '';
 
@@ -877,7 +902,7 @@
   }
 
   // =========================================================================
-  // 7. WIDOK STATYSTYK: RANGA GLOBALNA, UNIWERSALNE REKORDY I 104 ODZNAKI
+  // 7. WIDOK STATYSTYK: RANGA GLOBALNA, UNIWERSALNE REKORDY I 124 ODZNAKI
   // =========================================================================
   function renderStatsView() {
     const eng = engine();
@@ -1263,7 +1288,6 @@
     });
     window.addEventListener('hashchange', checkInitialHash);
 
-    // Delegacja kliknięć w całym dokumencie
     document.addEventListener('click', (e) => {
       const navBtn = e.target.closest('.mg-rail-btn[data-view], .mg-mobile-nav button[data-view]');
       if (navBtn) { switchView(navBtn.dataset.view); return; }
@@ -1377,7 +1401,6 @@
       });
     }
 
-    // Przełączniki w doku
     if ($('#btnSoundToggle')) {
       $('#btnSoundToggle').addEventListener('click', () => {
         const sound = sfx();
@@ -1408,7 +1431,6 @@
       });
     }
 
-    // Szuflada ustawień + ukryty wybór motywów
     if ($('#btnToggleSettings')) {
       $('#btnToggleSettings').addEventListener('click', () => {
         const panel = $('#railSettingsPanel');
@@ -1466,7 +1488,6 @@
       });
     }
 
-    // Kopia zapasowa, diagnostyka i reset
     if ($('#btnExportBackup')) $('#btnExportBackup').addEventListener('click', exportBackup);
     if ($('#btnStatsExport')) $('#btnStatsExport').addEventListener('click', exportBackup);
     if ($('#btnImportBackup') && $('#backupFileInput')) {
@@ -1493,7 +1514,6 @@
       });
     }
 
-    // Filtry Biblioteki
     if ($('#btnRandomGame')) $('#btnRandomGame').addEventListener('click', runGameRoulette);
     if ($('#libSearch')) {
       $('#libSearch').addEventListener('input', (e) => {
@@ -1536,7 +1556,6 @@
       });
     }
 
-    // Sterowanie Sceną Gry
     if ($('#btnStageBack')) $('#btnStageBack').addEventListener('click', exitStageToLibrary);
     if ($('#btnOverlayExit')) $('#btnOverlayExit').addEventListener('click', exitStageToLibrary);
     if ($('#btnEndBack')) $('#btnEndBack').addEventListener('click', exitStageToLibrary);
@@ -1560,7 +1579,6 @@
       });
     }
 
-    // Modale
     if ($('#btnCloseRulesModal')) $('#btnCloseRulesModal').addEventListener('click', closeAllModals);
     if ($('#btnCloseDiagModal')) $('#btnCloseDiagModal').addEventListener('click', closeAllModals);
     if ($('#btnCloseRankLadder')) $('#btnCloseRankLadder').addEventListener('click', closeAllModals);
@@ -1591,6 +1609,10 @@
           closeAllModals();
           return;
         }
+        // Pozwól grze zamknąć własne okno (np. Dowód 18+, Lupa, Hurtownia) bez pauzy konsoli
+        if (state.view === 'stage' && hasActiveGameOverlay()) {
+          return;
+        }
         if (state.view === 'stage' && engine() && engine().Stage.isActive() && !engine().Stage.isEnded()) {
           engine().Stage.isPaused() ? engine().Stage.resume() : engine().Stage.pause();
           return;
@@ -1612,6 +1634,7 @@
       }
 
       if (state.view === 'stage' && engine() && engine().Stage.isActive()) {
+        if (hasActiveGameOverlay()) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isTyping) {
           e.preventDefault();
           engine().Stage.undo();
