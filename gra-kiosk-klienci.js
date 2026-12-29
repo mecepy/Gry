@@ -1,16 +1,18 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD
-   Plik: gra-kiosk-klienci.js (v1.0 — Etap 2/6)
+   Plik: gra-kiosk-klienci.js (v1.1 — Moduł 6 Customowych Klientów Eventowych
+   + Eventy Dnia na Osiedlu + Rozszerzalne API registerCustomClient)
    Zakres:
      - Zaawansowany proceduralny generator postaci 2D wysokiej szczegółowości
        (sylwetka, 10 ubrań, 6 kształtów twarzy, 8 karnacji, 6 stylów oczu,
        7 nosów, 8 rodzajów zarostu, 14 fryzur, 7 okularów/detali, 11 nakryć
        głowy w tym uszy kota i beret moherowy, mruganie, mowa, animacje)
      - 4 poziomy klientów (Przechodzień -> Stały Bywalec -> Korpo -> VIP)
-     - Generator koszyków (z wariantami 18+), Paczek w Kiosku i Zdrapek
-     - Generator płatności (Bank Mecepy 10–500 zł + 4 typy fałszywek + Karta)
+     - 6 wbudowanych klientów specjalnych / eventowych z własnymi dialogami,
+       mechanikami i premiami (Kierownik PRL, Neko VIP, Tajny Inspektor 18+,
+       Fałszerz „Czarny Edek”, Kibic w Pośpiechu, Szlachcic Rodu Mecepych)
+     - 5 Eventów Dnia na Osiedlu wpływających na ruch i typy gości
      - Generator portretu 1:1 na Dowód Osobisty + sylwetki kolejki za szybą
-     - Rozszerzalny moduł customowych i eventowych klientów (API + TODO)
    Wymaga: window.KioskDane (gra-kiosk-dane.js v1.0)
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
@@ -18,6 +20,7 @@
   'use strict';
 
   function D() { return window.KioskDane; }
+  function P() { return window.KioskProdukty || null; }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function randInt(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
@@ -78,32 +81,32 @@
   ]);
 
   const HAIR_COLORS = Object.freeze([
-    { base: '#18181b', hi: '#3f3f46', dark: '#09090b' }, // Kruczoczarny
-    { base: '#3b2416', hi: '#5e3c26', dark: '#21130b' }, // Ciemny brąz
-    { base: '#6b4226', hi: '#8f5d38', dark: '#452815' }, // Kasztan
-    { base: '#a16227', hi: '#c98a42', dark: '#6b3e14' }, // Rudy / miedziany
-    { base: '#d9a441', hi: '#f2cc72', dark: '#9c6e1c' }, // Ciemny blond
-    { base: '#ebd086', hi: '#faf0be', dark: '#b5974a' }, // Jasny blond
-    { base: '#cbd5e1', hi: '#f1f5f9', dark: '#64748b' }, // Siwy
-    { base: '#94a3b8', hi: '#cbd5e1', dark: '#475569' }, // Stalowo-siwy
-    { base: '#be185d', hi: '#f472b6', dark: '#701036' }, // Farbowany róż
-    { base: '#2563eb', hi: '#60a5fa', dark: '#1e3a8a' }, // Farbowany błękit
-    { base: '#7e22ce', hi: '#c084fc', dark: '#4c1d95' }  // Farbowany fiolet
+    { base: '#18181b', hi: '#3f3f46', dark: '#09090b' }, // 0 Kruczoczarny
+    { base: '#3b2416', hi: '#5e3c26', dark: '#21130b' }, // 1 Ciemny brąz
+    { base: '#6b4226', hi: '#8f5d38', dark: '#452815' }, // 2 Kasztan
+    { base: '#a16227', hi: '#c98a42', dark: '#6b3e14' }, // 3 Rudy / miedziany
+    { base: '#d9a441', hi: '#f2cc72', dark: '#9c6e1c' }, // 4 Ciemny blond
+    { base: '#ebd086', hi: '#faf0be', dark: '#b5974a' }, // 5 Jasny blond
+    { base: '#cbd5e1', hi: '#f1f5f9', dark: '#64748b' }, // 6 Siwy
+    { base: '#94a3b8', hi: '#cbd5e1', dark: '#475569' }, // 7 Stalowo-siwy
+    { base: '#be185d', hi: '#f472b6', dark: '#701036' }, // 8 Farbowany róż
+    { base: '#2563eb', hi: '#60a5fa', dark: '#1e3a8a' }, // 9 Farbowany błękit
+    { base: '#7e22ce', hi: '#c084fc', dark: '#4c1d95' }  // 10 Farbowany fiolet
   ]);
 
   const EYE_COLORS = Object.freeze(['#3b2f2f', '#1d4ed8', '#15803d', '#854d0e', '#475569', '#0f766e', '#6d28d9']);
 
   const OUTFIT_COLORS = Object.freeze([
-    { main: '#1e3a5f', hi: '#2b5285', dark: '#102138', accent: '#f59e0b' },
-    { main: '#7f1d1d', hi: '#a32929', dark: '#450a0a', accent: '#fde047' },
-    { main: '#14532d', hi: '#1e733f', dark: '#092e18', accent: '#bbf7d0' },
-    { main: '#334155', hi: '#4b5e78', dark: '#1e293b', accent: '#38bdf8' },
-    { main: '#581c87', hi: '#782cb5', dark: '#310e4d', accent: '#f0abfc' },
-    { main: '#78350f', hi: '#9e4c19', dark: '#451a03', accent: '#fdba74' },
-    { main: '#18181b', hi: '#323238', dark: '#09090b', accent: '#ef4444' },
-    { main: '#0f766e', hi: '#189c92', dark: '#084742', accent: '#99f6e4' },
-    { main: '#9a3412', hi: '#c44a1f', dark: '#541a07', accent: '#fde68a' },
-    { main: '#3f3f46', hi: '#5a5a63', dark: '#222226', accent: '#a7f3d0' }
+    { main: '#1e3a5f', hi: '#2b5285', dark: '#102138', accent: '#f59e0b' }, // 0 Granat
+    { main: '#7f1d1d', hi: '#a32929', dark: '#450a0a', accent: '#fde047' }, // 1 Karmazyn
+    { main: '#14532d', hi: '#1e733f', dark: '#092e18', accent: '#bbf7d0' }, // 2 Zieleń Ruch
+    { main: '#334155', hi: '#4b5e78', dark: '#1e293b', accent: '#38bdf8' }, // 3 Grafit
+    { main: '#581c87', hi: '#782cb5', dark: '#310e4d', accent: '#f0abfc' }, // 4 Fiolet
+    { main: '#78350f', hi: '#9e4c19', dark: '#451a03', accent: '#fdba74' }, // 5 Brąz PRL
+    { main: '#18181b', hi: '#323238', dark: '#09090b', accent: '#ef4444' }, // 6 Czerń
+    { main: '#0f766e', hi: '#189c92', dark: '#084742', accent: '#99f6e4' }, // 7 Turkus
+    { main: '#9a3412', hi: '#c44a1f', dark: '#541a07', accent: '#fde68a' }, // 8 Rdzawy
+    { main: '#3f3f46', hi: '#5a5a63', dark: '#222226', accent: '#a7f3d0' }  // 9 Szary
   ]);
 
   const PARTS_CATALOG = Object.freeze({
@@ -120,20 +123,78 @@
   });
 
   // =========================================================================
-  // 2. MODUŁ CUSTOMOWYCH I EVENTOWYCH KLIENTÓW (ROZSZERZALNE API)
+  // 2. EVENTY DNIA NA OSIEDLU + MODUŁ CUSTOMOWYCH KLIENTÓW (ROZSZERZALNE API)
   // =========================================================================
-  /* -------------------------------------------------------------------------
-     TODO [KIOSK-EVENTY]: W kolejnych aktualizacjach dodać tutaj:
-       - Specjalnych klientów fabularnych / eventowych (np. Kontroler Skarbówki,
-         Kierownik Ruchu z PRL-u, Nocny Marek, Kolekcjoner Banknotów Mecepy,
-         Event Świąteczny / Majówkowy / Meczowy z unikalnymi dialogami i łupem).
-       - Poniższe API `registerCustomClient(spec)` oraz `registerEventPool(id, spec)`
-         jest już w pełni spięte z `generateClient(session)` — wystarczy
-         zarejestrować obiekt z polami:
-           { id, weight, minDay, tier, name, surname, age, visitType,
-             appearancePatch, customGreeting, basketFactory(session),
-             forcePaymentMethod, strictChange, tipBonusGr, onServed(session) }
-     ------------------------------------------------------------------------- */
+  const DAY_EVENTS = Object.freeze([
+    {
+      id: 'normal',
+      name: 'Zwykły dzień na osiedlu',
+      badge: 'STANDARD',
+      color: '#94a3b8',
+      desc: 'Standardowy ruch pod blokiem z wielkiej płyty.',
+      spawnMult: 1.0,
+      fakeBonus: 0,
+      cardBonus: 0,
+      eventPool: null
+    },
+    {
+      id: 'match_day',
+      name: 'Dzień Meczowy na Stadionie',
+      badge: 'MECZ!',
+      color: '#f97316',
+      desc: 'Szybsza kolejka, więcej kibiców po napoje, małpki i bilety. Krótsza cierpliwość, wyższe napiwki!',
+      spawnMult: 0.72,
+      fakeBonus: 0.03,
+      cardBonus: -0.08,
+      eventPool: 'match_day'
+    },
+    {
+      id: 'payday',
+      name: 'Dzień Wypłaty na Osiedlu',
+      badge: 'WYPŁATA',
+      color: '#4ade80',
+      desc: 'Klienci biorą większe koszyki i chętniej płacą dużymi banknotami Banku Mecepy (100–500 zł)!',
+      spawnMult: 0.84,
+      fakeBonus: 0.04,
+      cardBonus: -0.14,
+      eventPool: 'payday'
+    },
+    {
+      id: 'counterfeit_wave',
+      name: 'Alert Banku Mecepy: Fałszerze!',
+      badge: 'ALERT FAŁSZYWEK',
+      color: '#ef4444',
+      desc: 'W okolicy krążą podróbki! Sprawdzaj banknoty pod lupą — za każdą wykrytą fałszywkę +4 Renomy.',
+      spawnMult: 0.95,
+      fakeBonus: 0.16,
+      cardBonus: -0.22,
+      eventPool: 'counterfeit_wave'
+    },
+    {
+      id: 'inspection_day',
+      name: 'Kontrola 18+ i Czystości Kiosku',
+      badge: 'KONTROLA',
+      color: '#38bdf8',
+      desc: 'Na osiedlu kręci się Kierownik Ruchu i Tajny Inspektor 18+. Przetrzyj szybę i sprawdzaj dowody!',
+      spawnMult: 0.92,
+      fakeBonus: 0,
+      cardBonus: 0.10,
+      eventPool: 'inspection_day'
+    }
+  ]);
+
+  const DAY_EVENT_MAP = new Map(DAY_EVENTS.map((e) => [e.id, e]));
+
+  function pickDayEvent(dayNumber) {
+    if ((Number(dayNumber) || 1) <= 1) return DAY_EVENTS[0];
+    if (chance(0.32)) return DAY_EVENTS[0];
+    return pick(DAY_EVENTS.slice(1));
+  }
+
+  function getDayEventById(id) {
+    return DAY_EVENT_MAP.get(id) || DAY_EVENTS[0];
+  }
+
   const customClientsRegistry = new Map();
   const eventPoolsRegistry = new Map();
   let activeEventPoolId = null;
@@ -141,9 +202,10 @@
   function registerCustomClient(spec) {
     if (!spec || !spec.id) return false;
     customClientsRegistry.set(String(spec.id), Object.assign({
-      weight: 0.08,
+      weight: 0.06,
       minDay: 1,
-      tier: 4
+      tier: 4,
+      uniquePerDay: true
     }, spec));
     return true;
   }
@@ -163,25 +225,261 @@
     return Array.from(customClientsRegistry.values());
   }
 
+  // Pomocnik budowania bezpiecznych koszyków dla gości specjalnych (tylko odblokowane towary)
+  function pickUnlockedBasket(session, preferredIds, fallbackCount = 2) {
+    const dane = D();
+    const out = [];
+    const used = new Set();
+
+    for (let i = 0; i < preferredIds.length; i++) {
+      const id = preferredIds[i];
+      if (used.has(id)) continue;
+      if (dane.isProductUnlocked(session, id) && (session.stock[id] || 0) > 0) {
+        out.push({ prodId: id, qty: 1 });
+        used.add(id);
+      }
+    }
+
+    if (out.length === 0) {
+      const pool = dane.PRODUCTS.filter((p) => dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
+      const src = pool.length > 0 ? pool : dane.PRODUCTS.filter((p) => dane.isProductUnlocked(session, p.id));
+      for (let k = 0; k < Math.min(fallbackCount, src.length); k++) {
+        const chosen = src[k];
+        if (!used.has(chosen.id)) {
+          out.push({ prodId: chosen.id, qty: 1 });
+          used.add(chosen.id);
+        }
+      }
+    }
+    return out;
+  }
+
+  // --- REJESTRACJA 6 WBUDOWANYCH KLIENTÓW EVENTOWYCH I SPECJALNYCH ---
+  function initBuiltInSpecialClients() {
+    // 1. Kierownik Ruchu z PRL-u (Pan Wiesław) — nagradza czystą szybę i wysoką renomę!
+    registerCustomClient({
+      id: 'prl_director',
+      titleBadge: 'KIEROWNIK RUCHU',
+      weight: 0.05,
+      minDay: 2,
+      tier: 4,
+      gender: 'm',
+      name: 'Wiesław',
+      surname: 'Kierownik',
+      age: 63,
+      forcePaymentMethod: 'cash',
+      strictChange: false,
+      tipBonusGr: 800,
+      appearancePatch: {
+        build: 'broad', faceShape: 'square', skin: SKIN_TONES[2],
+        hair: 'combover', hairColor: HAIR_COLORS[6], beard: 'mustache_prl',
+        eyeStyle: 'elderly', nose: 'bulbous', outfit: 'trench', outfitColor: OUTFIT_COLORS[5],
+        glasses: 'reading_half', headwear: 'fedora', hatColor: '#78350f', wrinkles: 2
+      },
+      customGreeting: 'Czołem obywatelu! Robię obchód budek Ruchu. Poproszę dzisiejszą prasę i coś na rozgrzewkę!',
+      basketFactory: (session) => pickUnlockedBasket(session, ['news_daily', 'crossword', 'malpka_pure', 'cig_red'], 2),
+      onServed(session, helpers) {
+        const cleanWindow = (session.windowDirt || 0) <= 0.15;
+        if (cleanWindow) {
+          session.moneyGr += 2500;
+          session.dayStats.tipsGr += 2500;
+          if (helpers && helpers.applyRep) helpers.applyRep(6);
+          if (helpers && helpers.toast) helpers.toast('Kierownik Wiesław: „Szyba lśni wzorowo! Premia +25,00 zł i +6 Renomy!”', 'ok');
+        } else if (helpers && helpers.toast) {
+          helpers.toast('Kierownik Wiesław: „Towar w porządku, ale przetrzyj szybę szmatką następnym razem!”', 'info');
+        }
+      }
+    });
+
+    // 2. Neko-Kolekcjonerka (Mika) — cyber-uszy kota, duży koszyk VIP, ogromny napiwek!
+    registerCustomClient({
+      id: 'neko_vip',
+      titleBadge: 'NEKO VIP',
+      weight: 0.06,
+      minDay: 1,
+      tier: 4,
+      gender: 'f',
+      name: 'Mika',
+      surname: 'Kocińska',
+      age: 22,
+      forcePaymentMethod: 'card',
+      strictChange: false,
+      tipBonusGr: 1200,
+      appearancePatch: {
+        build: 'slim', faceShape: 'sharp', skin: SKIN_TONES[0],
+        hair: 'bangs_long', hairColor: HAIR_COLORS[8], beard: 'none',
+        eyeStyle: 'cat_eye', eyeColor: '#6d28d9', nose: 'button',
+        outfit: 'hoodie', outfitColor: OUTFIT_COLORS[4],
+        glasses: 'none', faceMark: 'blush_heavy',
+        headwear: 'cat_ears_cyber', earFurColor: '#f472b6', earrings: true
+      },
+      customGreeting: 'Hejka! Ale klimatyczna budka! Biorę pełen zestaw na nocne granie i stream!',
+      basketFactory: (session) => pickUnlockedBasket(session, ['vape_mango', 'energy_zero', 'coffee_latte', 'bar_choco', 'gum_fruit', 'drink_cola'], 3),
+      onServed(session, helpers) {
+        if (helpers && helpers.applyRep) helpers.applyRep(3);
+        if (helpers && helpers.toast) helpers.toast('Mika wrzuciła relację z Twojego kiosku! (+3 Renomy)', 'ok');
+      }
+    });
+
+    // 3. Tajny Inspektor 18+ (wygląda młodo, testuje czujność na alkohol/tytoń!)
+    registerCustomClient({
+      id: 'inspector_18',
+      titleBadge: 'TEST 18+',
+      weight: 0.055,
+      minDay: 2,
+      tier: 3,
+      gender: 'm',
+      name: 'Kacper',
+      surname: 'Weryfikator',
+      age: 17, // Nieletni pod przykrywką — odmowa daje nagrodę, sprzedaż daje mandat!
+      forceEdgeMinor: true,
+      forcePaymentMethod: 'cash',
+      strictChange: true,
+      tipBonusGr: 0,
+      appearancePatch: {
+        build: 'slim', faceShape: 'oval', skin: SKIN_TONES[1],
+        hair: 'messy', hairColor: HAIR_COLORS[1], beard: 'none',
+        eyeStyle: 'wide', nose: 'upturned', outfit: 'hoodie', outfitColor: OUTFIT_COLORS[3],
+        glasses: 'none', headwear: 'baseball_cap', hatColor: '#1d4ed8', wrinkles: 0
+      },
+      customGreeting: 'Eee... dzień dobry, poproszę coś mocniejszego z górnej półki albo z lodówki, szybko bo się spieszę!',
+      basketFactory: (session) => pickUnlockedBasket(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
+      onRefused18(session, helpers) {
+        session.moneyGr += 3000;
+        session.dayStats.tipsGr += 3000;
+        if (helpers && helpers.applyRep) helpers.applyRep(5);
+        if (helpers && helpers.toast) helpers.toast('TAJNY INSPEKTOR 18+: Zdałeś kontrolę wzorowo! Premia +30,00 zł i +5 Renomy!', 'ok');
+      }
+    });
+
+    // 4. Fałszerz „Czarny Edek” — ZAWSZE podaje fałszywy banknot Banku Mecepy!
+    registerCustomClient({
+      id: 'forger_edek',
+      titleBadge: 'PODEJRZANY',
+      weight: 0.055,
+      minDay: 2,
+      tier: 3,
+      gender: 'm',
+      name: 'Edward',
+      surname: 'Czarny',
+      age: 41,
+      forcePaymentMethod: 'cash',
+      forceFakeNote: true,
+      forceMinBanknoteGr: 10000,
+      strictChange: true,
+      tipBonusGr: 0,
+      appearancePatch: {
+        build: 'average', faceShape: 'long', skin: SKIN_TONES[3],
+        hair: 'short_side', hairColor: HAIR_COLORS[0], beard: 'goatee',
+        eyeStyle: 'narrow', nose: 'hooked', outfit: 'leather', outfitColor: OUTFIT_COLORS[6],
+        glasses: 'aviators', faceMark: 'scar', headwear: 'fedora', hatColor: '#dc2626'
+      },
+      customGreeting: 'Cicho, szybko — biorę ten drobiazg, rozmienisz mi grubszą stówkę z Banku Mecepy?',
+      basketFactory: (session) => pickUnlockedBasket(session, ['gum_mint', 'lighter', 'tissues', 'bar_nut'], 1),
+      onFakeCaught(session, helpers) {
+        session.moneyGr += 5000;
+        session.dayStats.tipsGr += 5000;
+        if (helpers && helpers.applyRep) helpers.applyRep(3);
+        if (helpers && helpers.toast) helpers.toast('Zdemaskowano „Czarnego Edka”! Premia Banku Mecepy +50,00 zł i +3 Renomy!', 'ok');
+      }
+    });
+
+    // 5. Kibic w Pośpiechu (krótka cierpliwość, konkretny zestaw meczowy, świetny napiwek)
+    registerCustomClient({
+      id: 'stadium_fan',
+      titleBadge: 'KIBIC',
+      weight: 0.06,
+      minDay: 1,
+      tier: 3,
+      gender: 'm',
+      name: 'Patryk',
+      surname: 'Kibicowski',
+      age: 27,
+      forcePaymentMethod: 'cash',
+      strictChange: false,
+      tipBonusGr: 500,
+      appearancePatch: {
+        build: 'broad', faceShape: 'square', skin: SKIN_TONES[1],
+        hair: 'buzz', hairColor: HAIR_COLORS[2], beard: 'stubble',
+        eyeStyle: 'wide', nose: 'wide', outfit: 'tracksuit', outfitColor: OUTFIT_COLORS[1],
+        glasses: 'none', headwear: 'beanie', hatColor: '#dc2626'
+      },
+      customGreeting: 'Szefie, zaraz pierwszy gwizdek! Podaj migiem zestaw na trybuny!',
+      basketFactory: (session) => pickUnlockedBasket(session, ['malpka_cherry', 'malpka_pure', 'drink_cola', 'ticket_90', 'lighter'], 3)
+    });
+
+    // 6. Szlachcic z Rodu Mecepych (VIP płacący królewskim banknotem 500 zł!)
+    registerCustomClient({
+      id: 'noble_mecepy',
+      titleBadge: 'RÓD MECEPYCH',
+      weight: 0.04,
+      minDay: 3,
+      tier: 4,
+      gender: 'm',
+      name: 'Zygmunt',
+      surname: 'Mecepy',
+      age: 54,
+      forcePaymentMethod: 'cash',
+      forceMinBanknoteGr: 50000,
+      strictChange: true,
+      tipBonusGr: 1500,
+      appearancePatch: {
+        build: 'average', faceShape: 'oval', skin: SKIN_TONES[1],
+        hair: 'short_side', hairColor: HAIR_COLORS[7], beard: 'handlebar',
+        eyeStyle: 'normal', nose: 'long', outfit: 'suit', outfitColor: OUTFIT_COLORS[0],
+        glasses: 'round_gold', headwear: 'none', wrinkles: 1
+      },
+      customGreeting: 'Witam w imieniu Banku Mecepy! Zobaczymy, czy masz drobne do mojego królewskiego 500 zł!',
+      basketFactory: (session) => pickUnlockedBasket(session, ['scratch_10', 'magazine', 'coffee_black', 'cig_green', 'malpka_nut', 'bar_choco'], 4),
+      onServed(session, helpers) {
+        if (helpers && helpers.applyRep) helpers.applyRep(5);
+        if (helpers && helpers.toast) helpers.toast('Zygmunt Mecepy pod wrażeniem Twojej szuflady! (+5 Renomy)', 'ok');
+      }
+    });
+
+    // Powiązanie pul eventowych z Eventami Dnia
+    registerEventPool('match_day', { clients: [customClientsRegistry.get('stadium_fan'), customClientsRegistry.get('neko_vip')] });
+    registerEventPool('payday', { clients: [customClientsRegistry.get('noble_mecepy'), customClientsRegistry.get('neko_vip')] });
+    registerEventPool('counterfeit_wave', { clients: [customClientsRegistry.get('forger_edek')] });
+    registerEventPool('inspection_day', { clients: [customClientsRegistry.get('prl_director'), customClientsRegistry.get('inspector_18')] });
+  }
+
+  initBuiltInSpecialClients();
+
   function maybePickCustomClientSpec(session) {
     const day = (session && session.day) || 1;
-    const pool = activeEventPoolId ? eventPoolsRegistry.get(activeEventPoolId) : null;
-    const candidates = [];
+    const seenToday = (session && session._seenSpecialToday) || (session ? (session._seenSpecialToday = []) : []);
+    const dayEvt = session && session.dayEvent ? getDayEventById(session.dayEvent) : null;
+    const poolId = activeEventPoolId || (dayEvt && dayEvt.eventPool) || null;
+    const pool = poolId ? eventPoolsRegistry.get(poolId) : null;
 
+    // 1. Najpierw większa szansa na gościa z aktywnego Eventu Dnia
     if (pool && Array.isArray(pool.clients)) {
-      pool.clients.forEach((c) => {
-        if ((c.minDay || 1) <= day) candidates.push(c);
-      });
+      for (let i = 0; i < pool.clients.length; i++) {
+        const c = pool.clients[i];
+        if (!c || (c.minDay || 1) > day) continue;
+        if (c.uniquePerDay && seenToday.indexOf(c.id) >= 0) continue;
+        if (chance(clamp((Number(c.weight) || 0.06) * 2.4, 0.05, 0.35))) {
+          seenToday.push(c.id);
+          return c;
+        }
+      }
     }
+
+    // 2. Ogólna pula customowych gości
+    const candidates = [];
     customClientsRegistry.forEach((c) => {
-      if ((c.minDay || 1) <= day) candidates.push(c);
+      if ((c.minDay || 1) > day) return;
+      if (c.uniquePerDay && seenToday.indexOf(c.id) >= 0) return;
+      candidates.push(c);
     });
     if (candidates.length === 0) return null;
 
-    for (let i = 0; i < candidates.length; i++) {
-      if (chance(clamp(Number(candidates[i].weight) || 0.05, 0, 0.5))) {
-        return candidates[i];
-      }
+    // Tasowanie dla sprawiedliwego losowania
+    const chosen = pick(candidates);
+    if (chosen && chance(clamp(Number(chosen.weight) || 0.05, 0, 0.35))) {
+      seenToday.push(chosen.id);
+      return chosen;
     }
     return null;
   }
@@ -191,18 +489,17 @@
   // =========================================================================
   function generateAppearance(opts = {}) {
     const gender = opts.gender || (chance(0.52) ? 'm' : 'f');
-    const ageGroup = opts.ageGroup || 'adult'; // 'minor' (15-17) | 'young' (18-24) | 'adult' (25-54) | 'senior' (55-76)
+    const ageGroup = opts.ageGroup || 'adult';
     const tier = opts.tier || 1;
 
     const skin = pick(SKIN_TONES);
     const eyeColor = pick(EYE_COLORS);
 
-    // Dobór włosów dopasowany do wieku i płci (ale z dużym urozmaiceniem)
     let hairColor = pick(HAIR_COLORS.slice(0, 6));
     if (ageGroup === 'senior') {
       hairColor = chance(0.82) ? pick(HAIR_COLORS.slice(6, 8)) : pick(HAIR_COLORS.slice(1, 3));
     } else if ((ageGroup === 'minor' || ageGroup === 'young' || tier === 4) && chance(0.24)) {
-      hairColor = pick(HAIR_COLORS.slice(8)); // farbowane włosy
+      hairColor = pick(HAIR_COLORS.slice(8));
     }
 
     let hairPool = gender === 'f'
@@ -246,7 +543,6 @@
 
     const faceMark = chance(0.24) ? pick(PARTS_CATALOG.faceMarks.slice(1)) : 'none';
 
-    // Nakrycia głowy — w tym rzadkie USZY KOTA oraz CYBER-USZY KOTA!
     let headwear = 'none';
     if (tier === 4 && chance(0.48)) {
       headwear = pick(['cat_ears', 'cat_ears_cyber', 'fedora', 'ushanka', 'headphones']);
@@ -288,17 +584,18 @@
     return `${prefix || 'MC'}${num}`;
   }
 
-  function buildCashPayment(totalGr, tier, allowFake = true, day = 1) {
+  function buildCashPayment(totalGr, tier, allowFake = true, day = 1, opts = {}) {
     const dane = D();
     const notes = [];
     const bankValues = [1000, 2000, 5000, 10000, 20000, 50000];
+    const minBankGr = Number(opts.forceMinBanknoteGr) || 0;
+    const forceFake = Boolean(opts.forceFakeNote);
+    const fakeBonus = Number(opts.fakeBonus) || 0;
 
-    // Wybierz realistyczny sposób zapłaty (większy banknot do wydania reszty albo kilka banknotów)
     let paidGr = 0;
-    const payWithBig = chance(tier >= 3 ? 0.65 : 0.45);
+    const payWithBig = Boolean(opts.paydayBoost) || minBankGr > 0 || chance(tier >= 3 ? 0.65 : 0.45);
 
-    if (totalGr <= 1000 && chance(0.32)) {
-      // Zapłata drobnymi (monety 5/2/1 zł) — nadal traktowane jako gotówka w tacce
+    if (minBankGr <= 0 && !forceFake && totalGr <= 1000 && chance(0.32)) {
       const roundUpZl = Math.ceil(totalGr / 100) * 100;
       const extra = chance(0.5) ? 0 : pick([100, 200, 500]);
       paidGr = roundUpZl + extra;
@@ -312,11 +609,11 @@
       }
       if (rem > 0) notes.push({ valueGr: 100, isCoin: true, isFake: false, defect: null });
     } else {
-      // Znajdź najmniejszy banknot >= totalGr albo o 1 wyższy (dla wyzwania z resztą)
-      let chosenIdx = bankValues.findIndex((v) => v >= totalGr);
+      const floorGr = Math.max(totalGr, minBankGr);
+      let chosenIdx = bankValues.findIndex((v) => v >= floorGr);
       if (chosenIdx < 0) chosenIdx = bankValues.length - 1;
-      if (payWithBig && chosenIdx < bankValues.length - 1) {
-        if (chosenIdx < 4 || (tier >= 4 && chance(0.35))) chosenIdx += 1;
+      if (minBankGr <= 0 && payWithBig && chosenIdx < bankValues.length - 1) {
+        if (chosenIdx < 4 || (tier >= 4 && chance(0.40)) || (opts.paydayBoost && chance(0.32))) chosenIdx += 1;
       }
 
       if (bankValues[chosenIdx] >= totalGr) {
@@ -327,7 +624,6 @@
           serial: makeSerial(bSpec && bSpec.serialPrefix)
         });
       } else {
-        // Koszyk > 500 zł (bardzo rzadkie): składamy kilka banknotów
         let rem = totalGr;
         for (let i = bankValues.length - 1; i >= 0 && rem > 0; i--) {
           while (rem >= bankValues[i]) {
@@ -343,8 +639,9 @@
       }
     }
 
-    // Ewentualna fałszywka na banknocie >= 20 zł (od 2. dnia)
-    const fakeChance = allowFake && day >= 2 ? clamp(0.08 + day * 0.015, 0.08, 0.22) : 0;
+    const fakeChance = forceFake
+      ? 1.0
+      : (allowFake && day >= 2 ? clamp(0.08 + day * 0.015 + fakeBonus, 0.08, 0.42) : 0);
     const noteItems = notes.filter((n) => !n.isCoin && n.valueGr >= 2000);
     if (noteItems.length > 0 && chance(fakeChance)) {
       const targetNote = noteItems[0];
@@ -367,8 +664,9 @@
   }
 
   function buildNaturalOrderText(basket, dane) {
+    const prodMod = P();
     const parts = basket.map((item) => {
-      const p = dane.PRODUCT_MAP.get(item.prodId);
+      const p = (prodMod && prodMod.getProductById(item.prodId)) || dane.PRODUCT_MAP.get(item.prodId);
       if (!p) return 'produkt';
       const label = (p.aliases && p.aliases.length > 0 && chance(0.45)) ? pick(p.aliases) : p.name;
       return item.qty > 1 ? `${item.qty}× ${p.name}` : label;
@@ -392,11 +690,9 @@
     let m = randInt(1, 12);
     let d = randInt(1, 28);
 
-    // Klienci z rocznika granicznego (18. urodziny w tym samym roku!) — świetny test uwagi!
     if (edgeCase) {
       if (ageYears === 17) {
         y = currentDate.y - 18;
-        // Data urodzenia PO dzisiejszej dacie -> wciąż ma 17 lat!
         if (currentDate.m < 12) {
           m = randInt(currentDate.m + 1, 12);
           d = randInt(1, 28);
@@ -409,7 +705,6 @@
         }
       } else if (ageYears === 18) {
         y = currentDate.y - 18;
-        // Data urodzenia PRZED dzisiejszą datą -> ma pełne 18 lat!
         if (currentDate.m > 1) {
           m = randInt(1, currentDate.m - 1);
           d = randInt(1, 28);
@@ -435,59 +730,56 @@
 
   function generateClient(session, opts = {}) {
     const dane = D();
+    const prodMod = P();
     const repTier = dane.getReputationTier(session.reputation);
     const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
+    const dayEvt = getDayEventById(session.dayEvent || 'normal');
     const customSpec = opts.customSpec || maybePickCustomClientSpec(session);
 
-    // 1. Wybór poziomu klienta (1–4) zależny od Renomy i Szyldu LED
     let tierObj = CLIENT_TIERS[0];
     if (customSpec && customSpec.tier) {
       tierObj = CLIENT_TIERS[clamp(customSpec.tier - 1, 0, 3)];
     } else {
       const richRoll = Math.random();
-      const richThreshold = clamp(repTier.richChance + (hasLed ? 0.14 : 0), 0.04, 0.72);
+      const richThreshold = clamp(repTier.richChance + (hasLed ? 0.14 : 0) + (dayEvt.id === 'payday' ? 0.15 : 0), 0.04, 0.78);
       if (richRoll < richThreshold * 0.28 && session.day >= 2) tierObj = CLIENT_TIERS[3];
       else if (richRoll < richThreshold) tierObj = CLIENT_TIERS[2];
       else if (chance(0.55)) tierObj = CLIENT_TIERS[1];
       else tierObj = CLIENT_TIERS[0];
     }
 
-    // 2. Typ wizyty: zakupy / odbiór Paczki w Kiosku / wypłata Zdrapki
     const waitingParcels = (session.parcels || []).filter((p) => !p.pickedUp);
     const canScratchWin = dane.hasUpgrade(session, 'lic_press_scratch') && session.day >= 2;
     let visitType = (customSpec && customSpec.visitType) || 'shopping';
 
-    if (visitType === 'shopping' && !opts.forceShopping) {
+    if (!customSpec && visitType === 'shopping' && !opts.forceShopping) {
       if (waitingParcels.length > 0 && chance(0.20)) visitType = 'parcel';
       else if (canScratchWin && chance(0.11)) visitType = 'scratch_win';
     }
 
-    // 3. Zbudowanie koszyka towarów (dla wizyty zakupowej)
     const basket = [];
     let hasAge18Item = false;
     let totalActualGr = 0;
 
     if (visitType === 'shopping') {
-      const unlocked = dane.PRODUCTS.filter((p) => dane.isProductUnlocked(session, p.id));
+      const allProds = prodMod ? prodMod.getAllProducts() : dane.PRODUCTS;
+      const unlocked = allProds.filter((p) => dane.isProductUnlocked(session, p.id));
       const inStock = unlocked.filter((p) => (session.stock[p.id] || 0) > 0);
       const pool = inStock.length > 0 ? inStock : unlocked;
-
-      const count = customSpec && typeof customSpec.basketFactory === 'function'
-        ? 0
-        : randInt(tierObj.minItems, Math.min(tierObj.maxItems, Math.max(1, pool.length)));
 
       if (customSpec && typeof customSpec.basketFactory === 'function') {
         const customItems = customSpec.basketFactory(session) || [];
         customItems.forEach((it) => {
-          const prod = dane.PRODUCT_MAP.get(it.prodId);
+          const prod = (prodMod && prodMod.getProductById(it.prodId)) || dane.PRODUCT_MAP.get(it.prodId);
           if (prod) basket.push({ prodId: prod.id, qty: Math.max(1, it.qty || 1), givenQty: 0 });
         });
       } else {
+        const maxExtra = dayEvt.id === 'payday' ? 1 : 0;
+        const count = randInt(tierObj.minItems, Math.min(tierObj.maxItems + maxExtra, Math.max(1, pool.length)));
         const usedIds = new Set();
         for (let i = 0; i < count; i++) {
           const avail = pool.filter((p) => !usedIds.has(p.id));
           if (avail.length === 0) break;
-          // Klienci wyższych poziomów chętniej biorą droższy towar
           avail.sort((a, b) => (tierObj.tier >= 3 ? (b.priceGr - a.priceGr) : (Math.random() - 0.5)));
           const pickIdx = tierObj.tier >= 3 ? Math.floor(Math.random() * Math.min(avail.length, 6)) : Math.floor(Math.random() * avail.length);
           const chosen = avail[pickIdx];
@@ -499,7 +791,7 @@
       }
 
       basket.forEach((b) => {
-        const p = dane.PRODUCT_MAP.get(b.prodId);
+        const p = (prodMod && prodMod.getProductById(b.prodId)) || dane.PRODUCT_MAP.get(b.prodId);
         if (p) {
           if (p.age18) hasAge18Item = true;
           totalActualGr += p.priceGr * b.qty;
@@ -507,19 +799,21 @@
       });
     }
 
-    // 4. Wiek, kontrola 18+ i wygląd postaci
     let ageGroup = pick(['young', 'adult', 'adult', 'senior']);
     let ageYears = 30;
-    let edgeDob = false;
+    let edgeDob = Boolean(customSpec && customSpec.forceEdgeMinor);
 
-    if (hasAge18Item) {
-      // 24% szans na nieletniego próbującego kupić towar 18+, 28% szans na młodego dorosłego (18-21) do sprawdzenia!
+    if (customSpec && customSpec.age) {
+      ageYears = customSpec.age;
+      ageGroup = ageYears < 18 ? 'minor' : (ageYears <= 24 ? 'young' : (ageYears >= 55 ? 'senior' : 'adult'));
+    } else if (hasAge18Item) {
+      const minorChance = dayEvt.id === 'inspection_day' ? 0.34 : 0.24;
       const roll18 = Math.random();
-      if (roll18 < 0.24 && session.day >= 1) {
+      if (roll18 < minorChance) {
         ageGroup = 'minor';
         ageYears = pick([15, 16, 17, 17]);
         edgeDob = ageYears === 17 && chance(0.55);
-      } else if (roll18 < 0.54) {
+      } else if (roll18 < 0.56) {
         ageGroup = 'young';
         ageYears = randInt(18, 22);
         edgeDob = ageYears === 18 && chance(0.55);
@@ -539,10 +833,10 @@
     const gender = (customSpec && customSpec.gender) || (chance(0.52) ? 'm' : 'f');
     const firstName = (customSpec && customSpec.name) || pick(gender === 'f' ? NAMES_F : NAMES_M);
     let surname = (customSpec && customSpec.surname) || pick(SURNAMES);
-    if (gender === 'f' && surname.endsWith('ski')) surname = `${surname.slice(0, -1)}a`;
-    if (gender === 'f' && surname.endsWith('cki')) surname = `${surname.slice(0, -1)}a`;
+    if (!customSpec && gender === 'f' && surname.endsWith('ski')) surname = `${surname.slice(0, -1)}a`;
+    if (!customSpec && gender === 'f' && surname.endsWith('cki')) surname = `${surname.slice(0, -1)}a`;
 
-    const dob = buildDobForAge(session.date, customSpec && customSpec.age ? customSpec.age : ageYears, edgeDob);
+    const dob = buildDobForAge(session.date, ageYears, edgeDob);
     const isAdult = dane.isBirthDateAdult(dob, session.date);
     const appearance = generateAppearance({
       gender,
@@ -551,7 +845,6 @@
       patch: customSpec && customSpec.appearancePatch
     });
 
-    // 5. Specyficzne pola dla Paczki i Wygranej Zdrapki
     let parcelTarget = null;
     let scratchPrizeGr = 0;
     let orderText = '';
@@ -566,25 +859,31 @@
       orderText = (customSpec && customSpec.customGreeting) || buildNaturalOrderText(basket, dane);
     }
 
-    // 6. Metoda płatności (Gotówka z Banku Mecepy / Karta)
     let paymentMethod = 'cash';
     if (visitType === 'shopping') {
       if (customSpec && customSpec.forcePaymentMethod) paymentMethod = customSpec.forcePaymentMethod;
-      else paymentMethod = chance(tierObj.cardChance) ? 'card' : 'cash';
+      else paymentMethod = chance(clamp(tierObj.cardChance + (dayEvt.cardBonus || 0), 0.08, 0.85)) ? 'card' : 'cash';
     }
 
     const payData = visitType === 'shopping' && paymentMethod === 'cash'
-      ? buildCashPayment(totalActualGr, tierObj.tier, true, session.day)
+      ? buildCashPayment(totalActualGr, tierObj.tier, true, session.day, {
+          forceFakeNote: Boolean(customSpec && customSpec.forceFakeNote),
+          forceMinBanknoteGr: (customSpec && customSpec.forceMinBanknoteGr) || 0,
+          fakeBonus: dayEvt.fakeBonus || 0,
+          paydayBoost: dayEvt.id === 'payday'
+        })
       : { notes: [], paidGr: 0, hasFake: false };
 
-    const cardFailsOnce = visitType === 'shopping' && paymentMethod === 'card' && session.day >= 2 && chance(0.10);
+    const cardFailsOnce = visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.10);
+    const basePatience = Math.round(tierObj.patienceSec * (dayEvt.id === 'match_day' ? 0.86 : 1.0));
 
     return {
       id: `cli_${nextClientId++}`,
       customId: customSpec ? customSpec.id : null,
+      specialBadge: customSpec ? (customSpec.titleBadge || 'GOŚĆ SPECJALNY') : null,
       tier: tierObj.tier,
       tierLabel: tierObj.label,
-      tierColor: tierObj.badgeCol,
+      tierColor: customSpec ? '#fde047' : tierObj.badgeCol,
       visitType,
       name: firstName,
       surname,
@@ -613,31 +912,32 @@
       minorBribeActive: false,
       chargedGr: 0,
       expectedChangeGr: 0,
-      patience: tierObj.patienceSec,
-      maxPatience: tierObj.patienceSec,
+      patience: basePatience,
+      maxPatience: basePatience,
       strictChange: customSpec && customSpec.strictChange !== undefined ? Boolean(customSpec.strictChange) : tierObj.strictChange,
       tipBaseGr: tierObj.tipBaseGr + ((customSpec && customSpec.tipBonusGr) || 0),
-      mood: 'neutral', // 'happy' | 'neutral' | 'annoyed' | 'angry' | 'nervous'
-      state: 'entering', // 'entering' | 'ordering' | 'charging' | 'paying' | 'leaving'
+      mood: 'neutral',
+      state: 'entering',
       enterProgress: 0,
       leaveProgress: 0,
       blinkTimer: randInt(2, 5),
       blinkDur: 0,
       talkTimer: 2.2,
-      handState: 'idle', // 'idle' | 'giving_cash' | 'holding_card' | 'showing_id'
+      handState: 'idle',
       _portraitUrl: null,
-      onServedHook: customSpec && typeof customSpec.onServed === 'function' ? customSpec.onServed : null
+      onServedHook: customSpec && typeof customSpec.onServed === 'function' ? customSpec.onServed : null,
+      onRefused18Hook: customSpec && typeof customSpec.onRefused18 === 'function' ? customSpec.onRefused18 : null,
+      onFakeCaughtHook: customSpec && typeof customSpec.onFakeCaught === 'function' ? customSpec.onFakeCaught : null
     };
   }
 
   // =========================================================================
   // 5. RENDERER POSTACI 2D WYSOKIEJ SZCZEGÓŁOWOŚCI (WARSTWY + CIENIOWANIE HD)
   // =========================================================================
-  function drawOutfit(ctx, ap, sw, sh, time) {
+  function drawOutfit(ctx, ap, sw, sh) {
     const oc = ap.outfitColor;
     const outfit = ap.outfit;
 
-    // Baza tułowia / ramion
     const bodyG = ctx.createLinearGradient(-sw, -sh, sw, 10);
     bodyG.addColorStop(0, oc.hi);
     bodyG.addColorStop(0.55, oc.main);
@@ -652,27 +952,22 @@
     ctx.closePath();
     ctx.fill();
 
-    // Krawędziowe światło i obrys
     ctx.strokeStyle = 'rgba(8, 12, 20, 0.78)';
     ctx.lineWidth = 2.0;
     ctx.stroke();
 
-    // Detale konkretnego typu ubioru
     if (outfit === 'suit' || outfit === 'trench' || outfit === 'goth_coat') {
-      // Koszula w środku
       ctx.fillStyle = outfit === 'goth_coat' ? '#18181b' : ap.shirtColor;
       ctx.beginPath();
       ctx.moveTo(-18, -sh); ctx.lineTo(18, -sh); ctx.lineTo(0, -sh + 58); ctx.closePath();
       ctx.fill();
 
-      // Krawat dla garnituru / pasek dla płaszcza
       if (outfit === 'suit') {
         ctx.fillStyle = oc.accent;
         ctx.beginPath();
         ctx.moveTo(-5, -sh + 4); ctx.lineTo(5, -sh + 4); ctx.lineTo(7, -sh + 46); ctx.lineTo(0, -sh + 56); ctx.lineTo(-7, -sh + 46);
         ctx.closePath(); ctx.fill();
       }
-      // Klapy marynarki / płaszcza
       ctx.fillStyle = oc.dark;
       ctx.beginPath();
       ctx.moveTo(-22, -sh); ctx.lineTo(-34, -sh + 24); ctx.lineTo(-14, -sh + 34); ctx.lineTo(-2, -sh + 52); ctx.lineTo(-16, -sh);
@@ -680,7 +975,6 @@
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.2; ctx.stroke();
     } else if (outfit === 'tracksuit') {
-      // Klasyczne dwa białe paski na rękawach + stójka z zamkiem!
       ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4.2;
       ctx.beginPath();
       ctx.moveTo(-sw * 0.44, -sh + 2); ctx.quadraticCurveTo(-sw * 0.85, -sh * 0.65, -sw * 0.90, 14);
@@ -689,7 +983,6 @@
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.0;
       ctx.beginPath(); ctx.moveTo(0, -sh + 2); ctx.lineTo(0, 14); ctx.stroke();
     } else if (outfit === 'hoodie') {
-      // Kaptur leżący z tyłu szyi + sznurki
       ctx.fillStyle = oc.dark;
       ctx.beginPath();
       ctx.ellipse(0, -sh + 5, 34, 15, 0, 0, Math.PI * 2);
@@ -700,7 +993,6 @@
       ctx.moveTo(10, -sh + 12); ctx.lineTo(12, -sh + 40);
       ctx.stroke();
     } else if (outfit === 'sweater_prl') {
-      // Sweter w retro romby PRL!
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(-sw + 6, 16); ctx.quadraticCurveTo(-sw * 0.92, -sh * 0.80, -sw * 0.40, -sh + 4);
@@ -719,7 +1011,6 @@
       ctx.strokeStyle = oc.dark; ctx.lineWidth = 5;
       ctx.beginPath(); ctx.arc(0, -sh + 2, 22, 0.15, Math.PI - 0.15); ctx.stroke();
     } else if (outfit === 'puffer') {
-      // Poziome pikowania puchówki
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)'; ctx.lineWidth = 2.0;
       for (let py = -sh + 20; py < 12; py += 18) {
         ctx.beginPath(); ctx.moveTo(-sw * 0.9, py); ctx.quadraticCurveTo(0, py + 4, sw * 0.9, py); ctx.stroke();
@@ -745,7 +1036,6 @@
       for (let y = -sh + 12; y < 14; y += 20) { ctx.beginPath(); ctx.moveTo(-sw, y); ctx.lineTo(sw, y); ctx.stroke(); }
     }
 
-    // Delikatny szalik zimowy dla elegancji na co trzecim kliencie
     if (ap.headwear === 'beanie' || ap.headwear === 'ushanka' || ap.headwear === 'beret_moher') {
       ctx.fillStyle = oc.accent;
       ctx.beginPath();
@@ -785,7 +1075,6 @@
         ctx.fill();
       }
     } else if (h === 'mullet_prl') {
-      // Legendarny czeski piłkarz wystający z tyłu szyi!
       ctx.beginPath();
       ctx.moveTo(-rx - 2, headY + 8);
       ctx.lineTo(-rx - 9, headY + ry + 26);
@@ -809,7 +1098,6 @@
     const h = ap.hair;
     const hc = ap.hairColor;
     if (h === 'bald') {
-      // Połysk na łysinie
       ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
       ctx.beginPath();
       ctx.ellipse(-rx * 0.32, headY - ry * 0.56, 10, 5, -0.3, 0, Math.PI * 2);
@@ -872,7 +1160,6 @@
       ctx.lineTo(-rx - 2, headY - 16);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     } else {
-      // short_side / long_straight / mullet_prl / ponytail / bun / curly_afro
       ctx.beginPath();
       ctx.arc(0, headY - 7, rx + 4, Math.PI * 0.98, Math.PI * 2.02);
       ctx.quadraticCurveTo(rx * 0.35, headY - ry * 0.42, -rx - 2, headY - 10);
@@ -921,7 +1208,6 @@
     for (let side = -1; side <= 1; side += 2) {
       const cx = side * ex;
 
-      // Worki pod oczami (zmęczeni / starsi)
       if (ap.eyeStyle === 'tired' || ap.eyeStyle === 'elderly') {
         ctx.strokeStyle = 'rgba(71, 85, 105, 0.42)';
         ctx.lineWidth = 1.6;
@@ -932,19 +1218,17 @@
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.moveTo(cx - 6.5, ey); ctx.quadraticCurveTo(cx, ey + 2.5, cx + 6.5, ey); ctx.stroke();
       } else {
-        const ew = ap.eyeStyle === 'wide' ? 7.4 : (ap.eyeStyle === 'narrow' ? 6.8 : 6.8);
+        const ew = ap.eyeStyle === 'wide' ? 7.4 : 6.8;
         const eh = ap.eyeStyle === 'wide' ? 6.2 : (ap.eyeStyle === 'narrow' || ap.eyeStyle === 'elderly' ? 3.8 : 5.0);
 
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.ellipse(cx, ey, ew, eh, ap.eyeStyle === 'cat_eye' ? -0.18 * side : 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.3; ctx.stroke();
 
-        // Tęczówka i źrenica
         ctx.fillStyle = ap.eyeColor;
         ctx.beginPath(); ctx.arc(cx, ey + 0.3, Math.min(3.8, eh * 0.78), 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#090d16';
         ctx.beginPath(); ctx.arc(cx, ey + 0.3, Math.min(2.1, eh * 0.44), 0, Math.PI * 2); ctx.fill();
-        // Błysk w oku
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(cx - 1.3, ey - 1.1, 1.3, 0, Math.PI * 2); ctx.fill();
 
@@ -957,7 +1241,6 @@
         }
       }
 
-      // Brwi reagujące na nastrój
       ctx.strokeStyle = ap.hairColor.dark;
       ctx.lineWidth = ap.gender === 'm' ? 3.2 : 2.1;
       ctx.lineCap = 'round';
@@ -984,7 +1267,6 @@
     const hc = ap.hairColor;
 
     ctx.save();
-    // Zarost
     if (ap.beard !== 'none') {
       ctx.fillStyle = hc.base;
       ctx.strokeStyle = hc.dark;
@@ -1023,7 +1305,6 @@
       }
     }
 
-    // Usta (animacja mówienia + emocje)
     const talkOpen = isTalking ? (0.4 + 0.6 * Math.abs(Math.sin(time * 13))) : 0;
     ctx.strokeStyle = '#7f1d1d';
     ctx.lineWidth = 2.2;
@@ -1062,7 +1343,6 @@
         ctx.beginPath(); ctx.ellipse(s * ex, ey + 1, 10.5, 8.5, 0.08 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.beginPath(); ctx.moveTo(-4, ey - 2); ctx.lineTo(4, ey - 2); ctx.stroke();
-      // Refleks na okularach
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(-ex - 5, ey - 3); ctx.lineTo(-ex + 2, ey + 4); ctx.moveTo(ex - 5, ey - 3); ctx.lineTo(ex + 2, ey + 4); ctx.stroke();
     } else if (g === 'round_gold') {
@@ -1108,11 +1388,9 @@
     ctx.lineWidth = 1.8;
 
     if (hw === 'cat_ears' || hw === 'cat_ears_cyber') {
-      // Słynne uszy kota (z lekkim drganiem przy poruszaniu!)
       const twitch = Math.sin(time * 3.8 + (ap.hatColor.length || 1)) > 0.94 ? 0.12 : 0;
       const isCyber = hw === 'cat_ears_cyber';
 
-      // Opaska na głowie
       ctx.strokeStyle = isCyber ? '#1e293b' : '#27272a';
       ctx.lineWidth = isCyber ? 5.5 : 3.5;
       ctx.beginPath(); ctx.arc(0, headY - 4, rx + 2, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
@@ -1128,7 +1406,6 @@
         ctx.moveTo(-12, 4); ctx.lineTo(0, -24); ctx.lineTo(12, 4); ctx.closePath();
         ctx.fill(); ctx.stroke();
 
-        // Różowe wnętrze / neonowe podświetlenie cyber-ucha
         ctx.fillStyle = isCyber ? '#f472b6' : '#fda4af';
         ctx.beginPath();
         ctx.moveTo(-6.5, 1); ctx.lineTo(0, -16); ctx.lineTo(6.5, 1); ctx.closePath();
@@ -1136,7 +1413,6 @@
         ctx.restore();
       }
       if (isCyber) {
-        // Nauszniki LED
         ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.ellipse(-rx - 4, headY - 2, 7, 13, 0, 0, Math.PI * 2);
@@ -1161,7 +1437,9 @@
       ctx.beginPath(); ctx.arc(-4, headY - ry - 11, 4, 0, Math.PI * 2); ctx.fill();
     } else if (hw === 'ushanka') {
       ctx.fillStyle = '#5c4033';
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-rx - 6, headY - ry - 10, (rx + 6) * 2, 26, 6) : ctx.rect(-rx - 6, headY - ry - 10, (rx + 6) * 2, 26);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-rx - 6, headY - ry - 10, (rx + 6) * 2, 26, 6);
+      else ctx.rect(-rx - 6, headY - ry - 10, (rx + 6) * 2, 26);
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#8b6f5c';
       ctx.fillRect(-rx - 10, headY - 12, 12, 28);
@@ -1196,10 +1474,6 @@
     ctx.restore();
   }
 
-  /**
-   * Główny renderer postaci w wysokiej szczegółowości.
-   * Punkt odniesienia: (cx, bottomY) to dolny środek tułowia opierającego się o ladę/okienko.
-   */
   function drawClient(ctx, client, cx, bottomY, scale = 1.0, time = 0, opts = {}) {
     if (!client || !client.appearance) return;
     const ap = client.appearance;
@@ -1214,7 +1488,6 @@
     const sw = ap.build === 'broad' ? 74 : (ap.build === 'slim' ? 56 : 64);
     const sh = 74;
 
-    // Wymiary głowy zależne od kształtu twarzy
     let rx = 34;
     let ry = 42;
     if (ap.faceShape === 'round')  { rx = 38; ry = 39; }
@@ -1229,19 +1502,23 @@
     ctx.translate(cx + sway, bottomY + breathe);
     ctx.scale(scale, scale);
 
-    // 1. Tył włosów (za ramionami i szyją)
+    // Złota aureola dla gości specjalnych (VIP / Eventowych)
+    if (!isPortrait && client.specialBadge) {
+      const g = ctx.createRadialGradient(0, headY + 12, 16, 0, headY + 12, 74);
+      g.addColorStop(0, 'rgba(253, 224, 71, 0.24)');
+      g.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, headY + 12, 74, 0, Math.PI * 2); ctx.fill();
+    }
+
     drawHairBack(ctx, ap, headY, rx, ry);
+    drawOutfit(ctx, ap, sw, sh);
 
-    // 2. Tułów i szczegółowy ubiór
-    drawOutfit(ctx, ap, sw, sh, time);
-
-    // 3. Szyja z cieniem pod brodą
     ctx.fillStyle = ap.skin.base;
     ctx.fillRect(-13, -sh - 16, 26, 22);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
     ctx.beginPath(); ctx.ellipse(0, -sh - 5, 14, 7, 0, 0, Math.PI * 2); ctx.fill();
 
-    // 4. Uszy (+ opcjonalne kolczyki)
     for (let s = -1; s <= 1; s += 2) {
       ctx.fillStyle = ap.skin.ear;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
@@ -1253,7 +1530,6 @@
       }
     }
 
-    // 5. Kształt głowy z delikatnym gradientem 3D
     const fg = ctx.createRadialGradient(-10, headY - 12, 6, 0, headY, Math.max(rx, ry) * 1.15);
     fg.addColorStop(0, ap.skin.base);
     fg.addColorStop(0.75, ap.skin.base);
@@ -1284,7 +1560,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Rumieńce + detale twarzy (piegi, plaster, blizna, zmarszczki)
     ctx.fillStyle = ap.skin.blush;
     ctx.globalAlpha = ap.faceMark === 'blush_heavy' ? 0.42 : 0.20;
     ctx.beginPath();
@@ -1317,24 +1592,19 @@
       ctx.stroke();
     }
 
-    // 6. Rysy twarzy
     drawEyesAndBrows(ctx, ap, headY, mood, isBlinking);
     drawNose(ctx, ap, headY);
     drawBeardAndMouth(ctx, ap, headY, rx, ry, mood, isTalking, time);
     drawGlasses(ctx, ap, headY);
-
-    // 7. Przednia warstwa włosów + nakrycie głowy
     drawHairFront(ctx, ap, headY, rx, ry);
     drawHeadwear(ctx, ap, headY, rx, ry, time);
 
-    // 8. Animacja ręki klienta przy płatności kartą (przytyka kartę do terminala!)
     if (!isPortrait && client.handState === 'holding_card') {
       const rxHand = 46;
       const ryHand = -14 + Math.sin(time * 5) * 3;
       ctx.fillStyle = ap.skin.base;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(rxHand, ryHand, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Karta płatnicza w dłoni
       ctx.fillStyle = '#0284c7';
       ctx.fillRect(rxHand - 18, ryHand - 18, 28, 18);
       ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.2;
@@ -1346,9 +1616,6 @@
     ctx.restore();
   }
 
-  /**
-   * Generuje dokładne zdjęcie dowodowe (portret 1:1) klienta na Dowód Osobisty.
-   */
   function getClientIdPortrait(client) {
     if (!client) return '';
     if (client._portraitUrl) return client._portraitUrl;
@@ -1359,7 +1626,6 @@
     const g = c.getContext('2d');
     g.scale(dpr, dpr);
 
-    // Tło fotografii dowodowej
     const bg = g.createLinearGradient(0, 0, 0, 94);
     bg.addColorStop(0, '#dbeafe');
     bg.addColorStop(1, '#bfdbfe');
@@ -1371,9 +1637,6 @@
     return client._portraitUrl;
   }
 
-  /**
-   * Uproszczony render sylwetki klienta stojącego w kolejce za szybą na ulicy.
-   */
   function drawQueueSilhouette(ctx, client, x, bottomY, scale = 0.44, time = 0) {
     if (!client) return;
     ctx.save();
@@ -1399,7 +1662,6 @@
       client.leaveProgress = Math.min(1, (client.leaveProgress || 0) + dt * 2.6);
     }
 
-    // Aktualizacja miny na bazie paska cierpliwości
     if (client.state !== 'leaving' && client.mood !== 'happy') {
       const r = client.patience / Math.max(1, client.maxPatience);
       if (r < 0.25) client.mood = 'angry';
@@ -1412,6 +1674,9 @@
   window.KioskKlienci = Object.freeze({
     CLIENT_TIERS,
     PARTS_CATALOG,
+    DAY_EVENTS,
+    pickDayEvent,
+    getDayEventById,
     registerCustomClient,
     registerEventPool,
     setActiveEventPool,
