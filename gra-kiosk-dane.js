@@ -1,14 +1,17 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v2.1 — Krok 1/6)
-   Zmiany v2.1:
-     - Nowa pełna strefa najbardziej po lewo: `parcels` (12-slotowy regał 4×3)
-     - 3 osobne doły pod ladą: `under_left` (8 slotów L-01..L-08),
-       `under_center` (4 towary + kartony dostaw), `under_right` (8 slotów R-01..R-08)
-     - Dynamiczne generatory slotów dla prawego regału (`right_ext`) oraz
-       wszystkich 3 dołów pod ladą (`getDynamicUnderShelfSlots`)
-     - Pełna zgodność ze wszystkimi 48 produktami HD, 18 ulepszeniami,
-       systemem dopasowania (zielony/żółty/czerwony) i zapisami v1/v2/v3
+   Plik: gra-kiosk-dane.js (v2.2 — Krok 1/6)
+   Zmiany v2.2:
+     - Naturalny, mocno losowy rytm klientów (rollNextSpawnDelay: fale 6–16s,
+       standard 18–48s oraz długie okresy ciszy 60–120s pod przycisk przewijania)
+     - Wydłużony dzień do 420s (7 min), zbalansowany pod dłuższe przerwy
+     - Ślady obiegu dla oryginalnych banknotów (BANKNOTE_WEAR_TYPES: naderwany
+       róg, mocne zagięcie, plamka po kawie) pod system alertu „Sprawdź banknot”
+     - Nowe ustawienia: edgePanHover (stałe przesuwanie kamery myszką przy
+       lewej/prawej krawędzi) oraz radioVolume (niezależna głośność Radia PRL)
+     - Obsługa stanu oświetlenia wnętrza (lightsOverride: auto / WŁ / WYŁ)
+     - Pełna zgodność ze wszystkimi 48 produktami, 18 ulepszeniami, 5 strefami
+       górnymi (z Magazynem Paczek po lewej) i 3 dołami pod ladą
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -19,7 +22,7 @@
   const SETTINGS_KEY = 'mecepy_kiosk_settings_v1';
   const RECORDS_KEY  = 'mecepy_kiosk_records_v1';
 
-  const DAY_DURATION_SEC = 240;
+  const DAY_DURATION_SEC = 420; // 7 min pełnego dnia (dopasowane pod losowe przerwy 60–120s)
   const START_DATE = Object.freeze({ y: 2026, m: 12, d: 29 });
 
   // 5 stref górnej panoramy (3700×660) + 3 doły pod ladą
@@ -85,7 +88,7 @@
   }
 
   // =========================================================================
-  // 2. WALUTA: BANK MECEPY — 6 BANKNOTÓW (RÓD MECEPYCH) + 9 MONET + FAŁSZYWKI
+  // 2. WALUTA: BANK MECEPY — 6 BANKNOTÓW + 9 MONET + FAŁSZYWKI + ZUŻYCIE OBIEGOWE
   // =========================================================================
   const BANKNOTES = Object.freeze([
     {
@@ -181,6 +184,30 @@
       hint: 'Brak pionowego paska zabezpieczającego i rozmazany numer seryjny.'
     }
   ]);
+
+  // Ślady obiegu na w 100% ORYGINALNYCH banknotach (do zaakceptowania po sprawdzeniu!)
+  const BANKNOTE_WEAR_TYPES = Object.freeze([
+    {
+      id: 'torn_corner',
+      label: 'Lekko naderwany róg',
+      alertReason: 'Banknot ma naderwany brzeg — sprawdź pod lupą, czy mimo uszkodzenia jest oryginalny.',
+      uvNote: 'DETEKTOR UV: Banknot jest w 100% ORYGINALNY (jedynie lekko naderwany w obiegu — można przyjąć!).'
+    },
+    {
+      id: 'heavy_crease',
+      label: 'Mocne zagięcie z obiegu',
+      alertReason: 'Banknot jest mocno zmięty i przełamany — rzuć okiem pod lupą na zabezpieczenia.',
+      uvNote: 'DETEKTOR UV: Banknot jest w 100% ORYGINALNY (zwykłe zagięcie obiegowe — można przyjąć!).'
+    },
+    {
+      id: 'coffee_stain',
+      label: 'Stara plamka z obiegu',
+      alertReason: 'Widać przybrudzenie na papierze — upewnij się pod lupą, czy to oryginał Banku Mecepy.',
+      uvNote: 'DETEKTOR UV: Banknot jest w 100% ORYGINALNY (zwykła plamka z obiegu — można przyjąć!).'
+    }
+  ]);
+
+  const BANKNOTE_WEAR_MAP = new Map(BANKNOTE_WEAR_TYPES.map((w) => [w.id, w]));
 
   // =========================================================================
   // 3. KATALOG 48 PRODUKTÓW (TAGI · POZIOMY SŁODYCZY I MOCY · 3 DOŁY POD LADĄ)
@@ -510,7 +537,7 @@
       aliases: ['gorącą herbatę z cytryną', 'herbatkę na rozgrzewkę']
     },
 
-    // --- STREFA UNDER_CENTER: ŚRODKOWY DÓŁ POD LADĄ (TORBY, ZAPAŁKI, ZGRZEWKI, KLEJ) ---
+    // --- STREFA UNDER_CENTER: ŚRODKOWY DÓŁ POD LADĄ ---
     {
       id: 'bag_plastic', name: 'Reklamówka Kioskowa', shortName: 'Reklamówka', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 0, priceGr: 99, packSize: 20, packCostGr: 800, age18: false,
@@ -553,7 +580,7 @@
     const slotH = 92;
     const gapX = 22;
     const gapY = 26;
-    const originX = 3122; // Przesunięte o +660px względem v2.0 (po dodaniu lewej ściany paczek)
+    const originX = 3122;
     const originY = 104;
 
     const slotsMap = new Map();
@@ -595,12 +622,6 @@
     };
   }
 
-  /**
-   * Generator dynamicznych slotów dla 3 osobnych dołów pod ladą:
-   *  - `under_left`   (x: 420..1400): 2 rzędy × 4 sloty = 8 miejsc (L-01..L-08)
-   *  - `under_center` (x: 1450..2270): 1 górny rząd × 4 sloty + dolna strefa kartonów dostaw
-   *  - `under_right`  (x: 2320..3300): 2 rzędy × 4 sloty = 8 miejsc (R-01..R-08)
-   */
   function getDynamicUnderShelfSlots(zoneId, allProducts = PRODUCTS) {
     const z = normalizeUnderZone(zoneId);
     const isCenter = z === 'under_center';
@@ -656,7 +677,7 @@
   }
 
   // =========================================================================
-  // 5. LUŹNE PROŚBY KLIENTÓW (BEZ PODPOWIEDZI SKU) + KOLOROWA OCENA DOPASOWANIA
+  // 5. LUŹNE PROŚBY KLIENTÓW + KOLOROWA OCENA DOPASOWANIA
   // =========================================================================
   const REQUEST_TEMPLATES = Object.freeze([
     {
@@ -952,7 +973,7 @@
     {
       id: 'eq_uv_lamp', cat: 'sprzet', name: 'Lampa UV Banku Mecepy',
       costGr: 19000, icon: 'spark',
-      desc: 'W Lupie uruchamia raport UV wykrywający fałszywki i daje +1 ekstra Renomy za podróbkę.'
+      desc: 'W Lupie uruchamia raport UV odróżniający fałszywki od naderwanych oryginałów i daje +1 ekstra Renomy.'
     },
     {
       id: 'eq_scanner', cat: 'sprzet', name: 'Integracja Skaner → Kasa',
@@ -991,13 +1012,13 @@
   const UPGRADE_MAP = new Map(UPGRADES.map((u) => [u.id, u]));
 
   // =========================================================================
-  // 7. DYNAMICZNA RENOMA (0–100) + SERIE BEZBŁĘDNYCH OBSŁUG
+  // 7. DYNAMICZNA RENOMA (0–100) + NATURALNY, LOSOWY RYTM KLIENTÓW (DO 2 MIN)
   // =========================================================================
   const REPUTATION_TIERS = Object.freeze([
-    { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMin: 7.0, spawnMax: 10.5, tipMult: 0.40, richChance: 0.04 },
-    { id: 'mid',   min: 25, max: 44,  label: 'Średnia opinia',  color: '#f59e0b', spawnMin: 4.4, spawnMax: 6.4,  tipMult: 0.75, richChance: 0.14 },
-    { id: 'good',  min: 45, max: 74,  label: 'Solidny kiosk',   color: '#22c55e', spawnMin: 2.3, spawnMax: 3.8,  tipMult: 1.00, richChance: 0.28 },
-    { id: 'elite', min: 75, max: 100, label: 'Kultowy kiosk',   color: '#38bdf8', spawnMin: 0.9, spawnMax: 2.0,  tipMult: 1.45, richChance: 0.50 }
+    { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMult: 1.45, tipMult: 0.40, richChance: 0.04 },
+    { id: 'mid',   min: 25, max: 44,  label: 'Średnia opinia',  color: '#f59e0b', spawnMult: 1.18, tipMult: 0.75, richChance: 0.14 },
+    { id: 'good',  min: 45, max: 74,  label: 'Solidny kiosk',   color: '#22c55e', spawnMult: 1.00, tipMult: 1.00, richChance: 0.28 },
+    { id: 'elite', min: 75, max: 100, label: 'Kultowy kiosk',   color: '#38bdf8', spawnMult: 0.80, tipMult: 1.45, richChance: 0.50 }
   ]);
 
   function getReputationTier(rep) {
@@ -1006,6 +1027,28 @@
       if (r >= REPUTATION_TIERS[i].min && r <= REPUTATION_TIERS[i].max) return REPUTATION_TIERS[i];
     }
     return REPUTATION_TIERS[2];
+  }
+
+  /**
+   * Naturalny generator przerw między klientami (v2.2):
+   *  - 24% szans: krótkie podejście / mała fala (7–17 s)
+   *  - 44% szans: spokojny, normalny odstęp (20–50 s)
+   *  - 32% szans: dłuższa cisza w kiosku (60–120 s — czas na porządki,
+   *    Hurtownię, radio albo kliknięcie „Przewiń ciszę ▸▸”!)
+   */
+  function rollNextSpawnDelay(session, eventMult = 1.0) {
+    const repTier = getReputationTier((session && session.reputation) || 50);
+    const mult = (repTier.spawnMult || 1.0) * (Number(eventMult) || 1.0);
+    const r = Math.random();
+    let baseSec;
+    if (r < 0.24) {
+      baseSec = 7 + Math.random() * 10;      // 7–17 s
+    } else if (r < 0.68) {
+      baseSec = 20 + Math.random() * 30;     // 20–50 s
+    } else {
+      baseSec = 60 + Math.random() * 60;     // 60–120 s (1–2 minuty ciszy!)
+    }
+    return clamp(baseSec * mult, 5, 130);
   }
 
   function getStreakBonusInfo(streak) {
@@ -1159,7 +1202,9 @@
     radioEnabled: true,
     radioStation: 0,
     masterVolume: 0.72,
+    radioVolume: 0.56,
     edgePanning: true,
+    edgePanHover: true,
     showPriceTags: true,
     graphicsQuality: 'ultra'
   });
@@ -1169,8 +1214,10 @@
       const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       const m = Object.assign({}, DEFAULT_SETTINGS, raw && typeof raw === 'object' ? raw : {});
       m.masterVolume = clamp(Number(m.masterVolume) || 0.72, 0, 1);
+      m.radioVolume = clamp(m.radioVolume !== undefined ? Number(m.radioVolume) : 0.56, 0, 1);
       m.radioEnabled = m.radioEnabled !== false;
       m.edgePanning = m.edgePanning !== false;
+      m.edgePanHover = m.edgePanHover !== false;
       m.showPriceTags = m.showPriceTags !== false;
       m.graphicsQuality = (m.graphicsQuality === 'medium' || m.graphicsQuality === 'low') ? m.graphicsQuality : 'ultra';
       return m;
@@ -1263,7 +1310,7 @@
     });
 
     const session = {
-      version: 4,
+      version: 5,
       day: 1,
       date: Object.assign({}, START_DATE),
       dayEvent: 'normal',
@@ -1278,6 +1325,7 @@
       windowDirt: 0.08,
       shutterJammed: false,
       weather: 'clear',
+      lightsOverride: null, // null = auto o zmierzchu/ulewie, true = WŁ, false = WYŁ
       upgrades: [],
       stock,
       deliveries: [],
@@ -1381,6 +1429,8 @@
     session.date = advanceDate(session.date, 1);
     session.phase = 'open';
     session.dayTimeSec = 0;
+    session.dayDurationSec = DAY_DURATION_SEC;
+    session.lightsOverride = null; // Nowy dzień wraca do automatu światła
     session._seenSpecialToday = [];
     session.dayStats = createEmptyDayStats();
 
@@ -1404,7 +1454,7 @@
   function serializeSession(session) {
     return {
       signature: SAVE_SIG,
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: new Date().toISOString(),
       day: session.day,
       date: session.date,
@@ -1415,6 +1465,7 @@
       bestStreak: session.bestStreak || 0,
       windowDirt: session.windowDirt,
       weather: session.weather,
+      lightsOverride: session.lightsOverride === undefined ? null : session.lightsOverride,
       upgrades: session.upgrades.slice(),
       stock: Object.assign({}, session.stock),
       deliveries: session.deliveries.slice(),
@@ -1439,6 +1490,7 @@
     base.bestStreak = Math.max(base.streak, Number(raw.bestStreak) || 0);
     base.windowDirt = clamp(Number(raw.windowDirt) || 0, 0, 1);
     base.weather = raw.weather || 'clear';
+    base.lightsOverride = raw.lightsOverride === true ? true : (raw.lightsOverride === false ? false : null);
     base.upgrades = Array.isArray(raw.upgrades) ? raw.upgrades.slice() : [];
     base.stock = Object.assign(base.stock, raw.stock || {});
 
@@ -1451,7 +1503,6 @@
     base.deliveries = Array.isArray(raw.deliveries) ? raw.deliveries.slice() : [];
     if (Array.isArray(raw.parcels) && raw.parcels.filter((p) => !p.pickedUp).length > 0) {
       base.parcels = raw.parcels.map((p) => Object.assign({ decoyCode: '', verified: false, pickedUp: false }, p));
-      // Migracja ze starszych wersji (np. 2 lub 6 paczek) -> uzupełniamy regał do bieżącej pojemności
       const cap = getParcelSlotCap(base);
       const used = new Set(base.parcels.map((x) => x.code));
       const pColors = ['#b5835a', '#9c6f44', '#c6996c', '#8a613b'];
@@ -1469,7 +1520,7 @@
       base.parcels = generateParcelsForDay(base);
     }
 
-    base.nextDeliveryId = Math.max(base.nextParcelId, Number(raw.nextDeliveryId) || 1);
+    base.nextDeliveryId = Math.max(base.nextDeliveryId, Number(raw.nextDeliveryId) || 1);
     base.nextParcelId = Math.max(base.nextParcelId, Number(raw.nextParcelId) || 1);
     if (raw.totalStats) base.totalStats = Object.assign(base.totalStats, raw.totalStats);
     return { ok: true, session: base };
@@ -1552,6 +1603,8 @@
     COIN_MAP,
     ALL_DENOMS,
     FAKE_DEFECTS,
+    BANKNOTE_WEAR_TYPES,
+    BANKNOTE_WEAR_MAP,
     PRODUCTS,
     PRODUCT_MAP,
     REQUEST_TEMPLATES,
@@ -1565,6 +1618,7 @@
     formatPlnShort,
     parsePlnInputToGr,
     getReputationTier,
+    rollNextSpawnDelay,
     getStreakBonusInfo,
     evaluateProductMatch,
     evaluateChargedPrice,
