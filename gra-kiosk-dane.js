@@ -1,15 +1,13 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v1.0 — Etap 1/6)
-   Zakres:
-     - 36 produktów w 3 strefach (Lada/Tytoń/Vape 18+, Prasa/Zdrapki,
-       Lodówka/Małpki 18+/Napoje/Kawa) z realistycznymi końcówkami (.99/.49/.29)
-     - Pełna waluta emitowana przez BANK MECEPY: 6 banknotów z królami
-       Rodu Mecepych (10–500 zł) + 9 monet (1 gr – 5 zł) + 4 typy fałszywek
-     - Dynamiczna Renoma (0–100 pkt) z 4 progami wpływającymi na tempo kolejki
-     - Logika zawyżania cen, wydawania reszty (z tolerancją grosika) i 18+
-     - Drzewko ulepszeń (półki/licencje + sprzęt kasowy + wystrój)
-     - Autozapis localStorage + eksport/import .json
+   Plik: gra-kiosk-dane.js (v1.1 — Etap 1/5)
+   Zmiany v1.1:
+     - Przebudowane drzewko 13 ulepszeń (Skaner wbudowany od 1. dnia,
+       Integracja Skaner->Kasa, Lampa UV Banku Mecepy, Karta Hurtownika -10%,
+       Ekran dla Klienta +15% napiwków, Terminal 5G bez odmów)
+     - Usunięty limit czasu na klienta — Renoma oparta na jakości, dokładności
+       i Serii Bezbłędnych Obsług (Combo)
+     - Obsługa Eventów Dnia i pełna zgodność z własnymi produktami z KioskProdukty
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -133,21 +131,25 @@
       id: 'typo',
       label: 'Literówka w nazwie banku',
       bankTexts: ['BANK MECEPI', 'BNAK MECEPY', 'BANK MACEPY', 'BANK MECEPYCH'],
+      uvNote: 'DETEKTOR UV: Nieprawidłowa nazwa emitenta w nagłówku banknotu!',
       hint: 'Sprawdź napis emitenta u góry banknotu — powinno być dokładnie „BANK MECEPY”.'
     },
     {
       id: 'portrait',
       label: 'Podrobiony portret króla',
-      hint: 'Król z Rodu Mecepych na tym banknocie ma dorysowane okulary albo dziwną minę.'
+      uvNote: 'DETEKTOR UV: Anomalia w medalionie portretu króla Rodu Mecepych!',
+      hint: 'Król z Rodu Mecepych na tym banknocie ma dorysowane okulary, brak korony albo dziwną minę.'
     },
     {
       id: 'wrong_color',
       label: 'Błędny kolor nominału',
+      uvNote: 'DETEKTOR UV: Pigment papieru nie zgadza się z wydrukowanym nominałem!',
       hint: 'Ten banknot ma paletę barw innego nominału niż wpisana liczba!'
     },
     {
       id: 'no_strip',
       label: 'Brak paska zabezpieczającego',
+      uvNote: 'DETEKTOR UV: Brak fluorescencyjnej nitki zabezpieczającej i słaby druk numeru!',
       hint: 'Brak pionowego paska zabezpieczającego i rozmazany numer seryjny.'
     }
   ]);
@@ -390,9 +392,10 @@
   const PRODUCT_MAP = new Map(PRODUCTS.map((p) => [p.id, p]));
 
   // =========================================================================
-  // 4. DRZEWKO ULEPSZEŃ KIOSKU (LICENCJE TOWAROWE + SPRZĘT + WYSTRÓJ)
+  // 4. PRZEBUDOWANE DRZEWKO 13 ULEPSZEŃ (POD SKANER OD 1. DNIA I BRAK TIMERA)
   // =========================================================================
   const UPGRADES = Object.freeze([
+    // --- LICENCJE TOWAROWE ---
     {
       id: 'lic_cigs_plus', cat: 'towar', name: 'Rozszerzony Tytoń (18+)',
       costGr: 14000, icon: 'box',
@@ -418,31 +421,40 @@
       costGr: 34000, icon: 'coffee',
       desc: 'Stawia ekspres po prawej stronie — Kawa Czarna (8,99 zł) i Latte (10,99 zł) z wysoką marżą.'
     },
+
+    // --- SPRZĘT KASOWY (PRZEBUDOWANY POD v1.1) ---
     {
-      id: 'eq_pricelist', cat: 'sprzet', name: 'Podręczny Cennik przy Kasie',
+      id: 'eq_pricelist', cat: 'sprzet', name: 'Ekran dla Klienta + Paragon',
       costGr: 9500, icon: 'list',
-      desc: 'Pokazuje przy kasie listę produktów leżących na tacce wraz z ich cenami jednostkowymi.'
+      desc: 'Rozpisuje ceny każdego zeskanowanego towaru przy kasie i zwiększa napiwki o +15% za bezbłędną obsługę.'
     },
     {
-      id: 'eq_change_helper', cat: 'sprzet', name: 'Kasa z Podpowiedzią Reszty',
-      costGr: 15000, icon: 'calc',
+      id: 'eq_fast_restock', cat: 'sprzet', name: 'Karta Hurtownika (-10%) + Wykładanie',
+      costGr: 13500, icon: 'truck',
+      desc: 'Daje stałe -10% rabatu w Hurtowni oraz rozkłada cały karton towaru jednym kliknięciem.'
+    },
+    {
+      id: 'eq_change_helper', cat: 'sprzet', name: 'Kalkulator Reszty LCD',
+      costGr: 14500, icon: 'calc',
       desc: 'Wyświetlacz kasy dokładnie wylicza wymaganą resztę do wydania w złotówkach i groszach.'
     },
     {
-      id: 'eq_scanner', cat: 'sprzet', name: 'Skaner Kodów Kreskowych',
-      costGr: 26000, icon: 'scan',
-      desc: 'Automatycznie sumuje wartość produktów położonych na tacce jednym kliknięciem przycisku SKAN.'
-    },
-    {
-      id: 'eq_fast_terminal', cat: 'sprzet', name: 'Terminal 5G + Auto-Kwota',
+      id: 'eq_fast_terminal', cat: 'sprzet', name: 'Terminal 5G Bez Odmów',
       costGr: 17500, icon: 'card',
-      desc: 'Autoryzacja karty trwa 2× krócej i rzadziej zrywa połączenie. Przycisk KASA kopiuje kwotę.'
+      desc: 'Autoryzacja karty trwa 2× krócej, całkowicie usuwa losowe odrzucenia karty i dodaje przycisk skrótu.'
     },
     {
-      id: 'eq_fast_restock', cat: 'sprzet', name: 'Pomocnik Wykładania Dostaw',
-      costGr: 13500, icon: 'truck',
-      desc: 'Dodaje przycisk „Rozłóż cały karton” przy dostawach pod ladą, oszczędzając czas po godzinach.'
+      id: 'eq_uv_lamp', cat: 'sprzet', name: 'Lampa UV Banku Mecepy',
+      costGr: 19000, icon: 'spark',
+      desc: 'W Lupie banknotu uruchamia skaner UV wskazujący wady fałszywek oraz daje +1 ekstra Renomy za każdą wykrytą podróbkę.'
     },
+    {
+      id: 'eq_scanner', cat: 'sprzet', name: 'Integracja Skaner → Kasa',
+      costGr: 24000, icon: 'scan',
+      desc: 'Łączy wbudowany skaner z kasą i terminalem: jeden klik (lub klawisz Spacja) automatycznie przepisuje sumę!'
+    },
+
+    // --- WYSTRÓJ I USŁUGI ---
     {
       id: 'eq_led_sign', cat: 'wystroj', name: 'Szyld LED „KIOSK MECEPY”',
       costGr: 24000, icon: 'neon',
@@ -458,13 +470,13 @@
   const UPGRADE_MAP = new Map(UPGRADES.map((u) => [u.id, u]));
 
   // =========================================================================
-  // 5. DYNAMICZNA RENOMA (0–100) + ZASADY NABIJANIA CEN I KONTROLI 18+
+  // 5. DYNAMICZNA RENOMA (0–100) + SERIE BEZBŁĘDNYCH OBSŁUG (BEZ TIMERA)
   // =========================================================================
   const REPUTATION_TIERS = Object.freeze([
-    { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMin: 7.0, spawnMax: 10.5, tipMult: 0.35, richChance: 0.03 },
-    { id: 'mid',   min: 25, max: 44,  label: 'Średnia opinia',  color: '#f59e0b', spawnMin: 4.4, spawnMax: 6.4,  tipMult: 0.72, richChance: 0.12 },
-    { id: 'good',  min: 45, max: 74,  label: 'Solidny kiosk',   color: '#22c55e', spawnMin: 2.3, spawnMax: 3.8,  tipMult: 1.00, richChance: 0.25 },
-    { id: 'elite', min: 75, max: 100, label: 'Kultowy kiosk',   color: '#38bdf8', spawnMin: 0.9, spawnMax: 2.0,  tipMult: 1.45, richChance: 0.48 }
+    { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMin: 7.0, spawnMax: 10.5, tipMult: 0.40, richChance: 0.04 },
+    { id: 'mid',   min: 25, max: 44,  label: 'Średnia opinia',  color: '#f59e0b', spawnMin: 4.4, spawnMax: 6.4,  tipMult: 0.75, richChance: 0.14 },
+    { id: 'good',  min: 45, max: 74,  label: 'Solidny kiosk',   color: '#22c55e', spawnMin: 2.3, spawnMax: 3.8,  tipMult: 1.00, richChance: 0.28 },
+    { id: 'elite', min: 75, max: 100, label: 'Kultowy kiosk',   color: '#38bdf8', spawnMin: 0.9, spawnMax: 2.0,  tipMult: 1.45, richChance: 0.50 }
   ]);
 
   function getReputationTier(rep) {
@@ -475,24 +487,34 @@
     return REPUTATION_TIERS[2];
   }
 
+  function getStreakBonusInfo(streak) {
+    const s = Math.max(0, Math.floor(Number(streak) || 0));
+    const tipBoostPct = Math.min(40, s * 10); // +10% za każdą czystą obsługę, maks. +40%
+    return {
+      streak: s,
+      tipMult: 1 + tipBoostPct / 100,
+      tipBoostPct
+    };
+  }
+
   /**
-   * Ocenia kwotę nabitą przez gracza na kasie lub terminalu:
-   *  - dokładnie / mniej -> zaakceptowane, +renoma (przy zbyt niskiej tracisz własną kasę)
-   *  - lekko za dużo (<= 15% i <= 3,00 zł) -> klient płaci, ale Renoma spada (-4..-8)
-   *  - za dużo (> 15% lub > 3,00 zł) -> klient odrzuca rachunek, spada cierpliwość i Renoma
+   * Ocenia kwotę nabitą na kasie lub terminalu (bez limitu czasu):
+   *  - dokładnie / mniej -> zaakceptowane, +1 Renomy
+   *  - lekko za dużo (<= 15% i <= 3,00 zł) -> klient płaci, ale Renoma spada (-4..-8) i zeruje Serię
+   *  - za dużo (> 15% lub > 3,00 zł) -> klient odrzuca rachunek (-5 Renomy, zeruje Serię), poprawiasz kwotę
    */
   function evaluateChargedPrice(actualGr, chargedGr, isMinorBonus = false) {
     const targetGr = isMinorBonus ? Math.round(actualGr * 1.35) : actualGr;
     const diff = chargedGr - targetGr;
 
     if (chargedGr <= 0) {
-      return { status: 'invalid', accepted: false, repDelta: 0, patienceDelta: -5, remark: 'Najpierw nabij kwotę na kasie!' };
+      return { status: 'invalid', accepted: false, repDelta: 0, breaksStreak: false, remark: 'Najpierw nabij kwotę ze skanera na kasę!' };
     }
     if (diff === 0) {
-      return { status: 'exact', accepted: true, repDelta: 2, patienceDelta: 0, remark: 'Wszystko się zgadza.' };
+      return { status: 'exact', accepted: true, repDelta: 1, breaksStreak: false, remark: 'Wszystko się zgadza co do grosza.' };
     }
     if (diff < 0) {
-      return { status: 'under', accepted: true, repDelta: 1, patienceDelta: 4, remark: 'O, jaka miła promocja!' };
+      return { status: 'under', accepted: true, repDelta: 1, breaksStreak: false, remark: 'O, jaka miła promocja! Biorę!' };
     }
 
     const maxSlightOver = Math.min(300, Math.max(150, Math.round(targetGr * 0.15)));
@@ -502,7 +524,7 @@
         status: 'slight_over',
         accepted: true,
         repDelta: repPen,
-        patienceDelta: -8,
+        breaksStreak: true,
         remark: diff <= 100 ? 'Drogo tu ostatnio...' : 'Chyba pan zaokrąglił w górę...'
       };
     }
@@ -511,30 +533,27 @@
       status: 'rejected',
       accepted: false,
       repDelta: -5,
-      patienceDelta: -26,
-      remark: `Że ile?! To kosztuje ${formatPln(targetGr)}, nie ${formatPln(chargedGr)}!`
+      breaksStreak: true,
+      remark: `Że ile?! Na skanerze jest ${formatPln(targetGr)}, nie ${formatPln(chargedGr)}!`
     };
   }
 
-  /**
-   * Ocenia wydaną resztę w gotówce (z opcją „winny grosika” dla wyluzowanych klientów).
-   */
   function evaluateChange(expectedChangeGr, givenChangeGr, clientStrict = false) {
-    const diff = givenChangeGr - expectedChangeGr; // < 0: za mało wydano, > 0: za dużo wydano
+    const diff = givenChangeGr - expectedChangeGr;
     if (diff === 0) {
-      return { ok: true, status: 'exact', repDelta: 1, remark: 'Dzięki, co do grosza!' };
+      return { ok: true, status: 'exact', repDelta: 1, breaksStreak: false, remark: 'Dzięki, co do grosza!' };
     }
     if (diff > 0) {
-      return { ok: true, status: 'overpaid', repDelta: 1, lossGr: diff, remark: 'O, reszty aż za dużo, dzięki!' };
+      return { ok: true, status: 'overpaid', repDelta: 1, breaksStreak: false, lossGr: diff, remark: 'O, reszty aż za dużo, dzięki!' };
     }
     const shortBy = -diff;
     if (!clientStrict && shortBy <= 2) {
-      return { ok: true, status: 'grosik_ok', repDelta: 0, remark: 'A, grosika mogę darować!' };
+      return { ok: true, status: 'grosik_ok', repDelta: 0, breaksStreak: false, remark: 'A, grosika mogę darować!' };
     }
     if (shortBy <= 100) {
-      return { ok: false, status: 'short_retry', repDelta: -3, patienceDelta: -18, remark: `Brakuje jeszcze ${formatPln(shortBy)} reszty!` };
+      return { ok: false, status: 'short_retry', repDelta: -3, breaksStreak: true, remark: `Brakuje jeszcze ${formatPln(shortBy)} reszty!` };
     }
-    return { ok: false, status: 'short_angry', repDelta: -6, patienceDelta: -30, remark: `Panie! Gdzie moje ${formatPln(shortBy)} reszty?!` };
+    return { ok: false, status: 'short_angry', repDelta: -6, breaksStreak: true, remark: `Panie! Gdzie moje ${formatPln(shortBy)} reszty?!` };
   }
 
   function advanceDate(dateObj, addDays = 1) {
@@ -596,17 +615,26 @@
       return {
         bestDay: Math.max(1, Number(raw.bestDay) || 1),
         bestMoneyGr: Math.max(0, Number(raw.bestMoneyGr) || 0),
+        bestStreak: Math.max(0, Number(raw.bestStreak) || 0),
         totalServed: Math.max(0, Number(raw.totalServed) || 0),
         totalFakesCaught: Math.max(0, Number(raw.totalFakesCaught) || 0),
         totalMinorsStopped: Math.max(0, Number(raw.totalMinorsStopped) || 0)
       };
     } catch (_e) {
-      return { bestDay: 1, bestMoneyGr: 0, totalServed: 0, totalFakesCaught: 0, totalMinorsStopped: 0 };
+      return { bestDay: 1, bestMoneyGr: 0, bestStreak: 0, totalServed: 0, totalFakesCaught: 0, totalMinorsStopped: 0 };
     }
   }
 
   function saveRecords(rec) {
     try { localStorage.setItem(RECORDS_KEY, JSON.stringify(rec)); } catch (_e) {}
+  }
+
+  function findProductDef(prodId) {
+    if (window.KioskProdukty && typeof window.KioskProdukty.getProductById === 'function') {
+      const p = window.KioskProdukty.getProductById(prodId);
+      if (p) return p;
+    }
+    return PRODUCT_MAP.get(prodId) || null;
   }
 
   function hasUpgrade(session, upgId) {
@@ -615,15 +643,23 @@
   }
 
   function isProductUnlocked(session, prodId) {
-    const p = PRODUCT_MAP.get(prodId);
+    const p = findProductDef(prodId);
     if (!p) return false;
     return hasUpgrade(session, p.unlockUpgrade);
+  }
+
+  function getWholesalePackCostGr(session, prodOrId) {
+    const p = typeof prodOrId === 'string' ? findProductDef(prodOrId) : prodOrId;
+    if (!p) return 0;
+    const mult = hasUpgrade(session, 'eq_fast_restock') ? 0.90 : 1.0;
+    return Math.round(p.packCostGr * mult);
   }
 
   function createEmptyDayStats() {
     return {
       served: 0,
-      walkedOut: 0,
+      perfectServed: 0,
+      dismissedNoStock: 0,
       revenueGr: 0,
       tipsGr: 0,
       wholesaleSpentGr: 0,
@@ -640,28 +676,36 @@
 
   function createSession() {
     const stock = {};
-    PRODUCTS.forEach((p) => {
+    const allProds = (window.KioskProdukty && typeof window.KioskProdukty.getAllProducts === 'function')
+      ? window.KioskProdukty.getAllProducts()
+      : PRODUCTS;
+    allProds.forEach((p) => {
       stock[p.id] = p.unlockUpgrade === null ? Math.min(8, p.packSize) : 0;
     });
 
-    const session = {
-      version: 1,
+    return {
+      version: 2,
       day: 1,
       date: Object.assign({}, START_DATE),
-      phase: 'open', // 'open' | 'report'
+      dayEvent: 'normal',
+      phase: 'open',
       dayTimeSec: 0,
       dayDurationSec: DAY_DURATION_SEC,
-      moneyGr: 16500, // 165,00 zł kapitału startowego
-      reputation: 52, // Start w zielonej strefie
+      moneyGr: 16500,
+      reputation: 52,
+      streak: 0,
+      bestStreak: 0,
+      cleanWindowBonusTick: 0,
       windowDirt: 0.08,
       shutterJammed: false,
-      weather: 'clear', // 'clear' | 'cloudy' | 'rain'
+      weather: 'clear',
       upgrades: [],
       stock,
-      deliveries: [], // [{ id, prodId, count }] — kartony pod ladą
-      parcels: [],    // [{ id, code, ownerHint, color, size }] — paczki pod nogami
+      deliveries: [],
+      parcels: [],
       nextDeliveryId: 1,
       nextParcelId: 1,
+      _seenSpecialToday: [],
       dayStats: createEmptyDayStats(),
       totalStats: {
         served: 0,
@@ -671,8 +715,6 @@
         parcelsGiven: 0
       }
     };
-
-    return session;
   }
 
   function buyUpgrade(session, upgId) {
@@ -684,8 +726,10 @@
     session.moneyGr -= u.costGr;
     session.upgrades.push(upgId);
 
-    // Przy odblokowaniu nowej półki dodajemy startowy zestaw towaru gratis (po 4 szt.)
-    PRODUCTS.forEach((p) => {
+    const allProds = (window.KioskProdukty && typeof window.KioskProdukty.getAllProducts === 'function')
+      ? window.KioskProdukty.getAllProducts()
+      : PRODUCTS;
+    allProds.forEach((p) => {
       if (p.unlockUpgrade === upgId) {
         session.stock[p.id] = (session.stock[p.id] || 0) + 4;
       }
@@ -695,17 +739,19 @@
   }
 
   function orderWholesalePack(session, prodId) {
-    const p = PRODUCT_MAP.get(prodId);
+    const p = findProductDef(prodId);
     if (!p) return { ok: false, reason: 'Nieznany produkt.' };
     if (!isProductUnlocked(session, prodId)) return { ok: false, reason: 'Najpierw odblokuj odpowiednią licencję/półkę.' };
     if (session.deliveries.length >= 6) return { ok: false, reason: 'Pod ladą nie zmieści się więcej kartonów (maks. 6) — najpierw je rozpakuj!' };
-    if (session.moneyGr < p.packCostGr) return { ok: false, reason: `Za mało gotówki (potrzeba ${formatPln(p.packCostGr)}).` };
 
-    session.moneyGr -= p.packCostGr;
-    session.dayStats.wholesaleSpentGr += p.packCostGr;
+    const finalCostGr = getWholesalePackCostGr(session, p);
+    if (session.moneyGr < finalCostGr) return { ok: false, reason: `Za mało gotówki (potrzeba ${formatPln(finalCostGr)}).` };
+
+    session.moneyGr -= finalCostGr;
+    session.dayStats.wholesaleSpentGr += finalCostGr;
     const box = { id: `box_${session.nextDeliveryId++}`, prodId: p.id, count: p.packSize };
     session.deliveries.push(box);
-    return { ok: true, box, product: p };
+    return { ok: true, box, product: p, costGr: finalCostGr };
   }
 
   function unpackDeliveryBox(session, boxId, amount = 1) {
@@ -724,12 +770,12 @@
     const rec = loadRecords();
     rec.bestDay = Math.max(rec.bestDay, session.day);
     rec.bestMoneyGr = Math.max(rec.bestMoneyGr, session.moneyGr);
+    rec.bestStreak = Math.max(rec.bestStreak || 0, session.bestStreak || 0, session.streak || 0);
     rec.totalServed += session.dayStats.served;
     rec.totalFakesCaught += session.dayStats.fakesCaught;
     rec.totalMinorsStopped += session.dayStats.minorsStopped;
     saveRecords(rec);
 
-    // Czynsz dzienny (skromny na starcie, rośnie łagodnie z rozbudową)
     const rentGr = 2200 + session.upgrades.length * 450;
     session.moneyGr = Math.max(0, session.moneyGr - rentGr);
 
@@ -737,15 +783,22 @@
     session.date = advanceDate(session.date, 1);
     session.phase = 'open';
     session.dayTimeSec = 0;
+    session._seenSpecialToday = [];
     session.dayStats = createEmptyDayStats();
 
-    // Losowanie pogody i lekkiego zabrudzenia szyby
+    // Losowanie Eventu Dnia
+    const pickedEvt = (window.KioskKlienci && typeof window.KioskKlienci.pickDayEvent === 'function')
+      ? window.KioskKlienci.pickDayEvent(session.day)
+      : { id: 'normal' };
+    session.dayEvent = pickedEvt.id || 'normal';
+
+    // Pogoda i zabrudzenie szyby
     const r = Math.random();
     session.weather = r < 0.28 ? 'rain' : (r < 0.62 ? 'cloudy' : 'clear');
     session.windowDirt = clamp((session.windowDirt || 0) + (session.weather === 'rain' ? 0.24 : 0.14), 0, 1);
     session.shutterJammed = session.day >= 2 && Math.random() < 0.25;
 
-    // Dostawa paczek do odbioru „Paczka w Kiosku” od 2. dnia
+    // Paczki w Kiosku od 2. dnia
     session.parcels = [];
     if (session.day >= 2) {
       const pCount = hasUpgrade(session, 'eq_parcels_pro') ? 4 : 2;
@@ -762,7 +815,7 @@
     }
 
     saveAutosave(session);
-    return { rentGr };
+    return { rentGr, dayEvent: session.dayEvent };
   }
 
   function serializeSession(session) {
@@ -771,8 +824,11 @@
       savedAt: new Date().toISOString(),
       day: session.day,
       date: session.date,
+      dayEvent: session.dayEvent || 'normal',
       moneyGr: session.moneyGr,
       reputation: session.reputation,
+      streak: session.streak || 0,
+      bestStreak: session.bestStreak || 0,
       windowDirt: session.windowDirt,
       weather: session.weather,
       upgrades: session.upgrades.slice(),
@@ -792,8 +848,11 @@
     const base = createSession();
     base.day = Math.max(1, Number(raw.day) || 1);
     base.date = raw.date && raw.date.y ? Object.assign({}, raw.date) : Object.assign({}, START_DATE);
+    base.dayEvent = raw.dayEvent || 'normal';
     base.moneyGr = Math.max(0, Number(raw.moneyGr) || 0);
     base.reputation = clamp(Number(raw.reputation) || 50, 0, 100);
+    base.streak = Math.max(0, Number(raw.streak) || 0);
+    base.bestStreak = Math.max(base.streak, Number(raw.bestStreak) || 0);
     base.windowDirt = clamp(Number(raw.windowDirt) || 0, 0, 1);
     base.weather = raw.weather || 'clear';
     base.upgrades = Array.isArray(raw.upgrades) ? raw.upgrades.slice() : [];
@@ -890,6 +949,7 @@
     formatPlnShort,
     parsePlnInputToGr,
     getReputationTier,
+    getStreakBonusInfo,
     evaluateChargedPrice,
     evaluateChange,
     advanceDate,
@@ -901,6 +961,7 @@
     saveRecords,
     hasUpgrade,
     isProductUnlocked,
+    getWholesalePackCostGr,
     createSession,
     buyUpgrade,
     orderWholesalePack,
