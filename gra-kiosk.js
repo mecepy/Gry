@@ -978,3 +978,1812 @@
     return '';
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
+// =========================================================================
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY
+  // =========================================================================
+  function createController(ctx, initialSavedData) {
+    const dane = window.KioskDane;
+    const kli = window.KioskKlienci;
+    const prodMod = window.KioskProdukty;
+    const gfx = window.KioskGrafika;
+
+    injectStyles();
+
+    const shell = document.createElement('div');
+    shell.className = 'ksk-shell';
+    ctx.board.innerHTML = '';
+    ctx.board.appendChild(shell);
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.style.display = 'none';
+    shell.appendChild(fileInput);
+
+    let destroyed = false;
+    let screen = 'menu'; // 'menu' | 'play'
+    let settings = dane.loadSettings();
+    let session = dane.createSession();
+
+    const audio = createKioskAudio(() => (ctx.sound ? ctx.sound.isEnabled() : true));
+    audio.setVolume(settings.masterVolume);
+    audio.setRadioEnabled(settings.radioEnabled);
+    audio.setStation(settings.radioStation || 0);
+
+    const unlockAudio = () => audio.unlock();
+    ctx.on(shell, 'pointerdown', unlockAudio);
+    ctx.on(document, 'keydown', unlockAudio);
+
+    // Stan bieżącej sesji na scenie (przekazywany co klatkę do gfx.renderScene)
+    const state = {
+      cameraX: 1200,
+      targetCamX: 1200,
+      edgePanDir: 0,
+      queue: [],
+      activeClient: null,
+      spawnTimer: 1.4,
+      trayItems: [],
+      dragging: null,
+      hoverProductId: null,
+      hoverZone: null,
+      radioOn: settings.radioEnabled,
+      radioStation: settings.radioStation || 0,
+      registerFocused: false,
+      registerDisplay: '0,00',
+      drawerOpen: false,
+      posInputStr: '',
+      changeTray: [],
+      terminalStatus: 'idle', // 'idle' | 'ready' | 'processing' | 'approved' | 'declined'
+      terminalDisplay: '0,00',
+      terminalProcessTimer: 0,
+      modalType: null, // null | 'id' | 'magnifier' | 'shop' | 'upgrades' | 'report' | 'settings'
+      modalData: null,
+      shopTab: 'all',
+      upgTab: 'towar'
+    };
+
+    const keysDown = new Set();
+    let pointerScreen = { x: 0, y: 0, inside: false };
+    let canvasApi = null;
+    let loop = null;
+    let resizeObs = null;
+    let elapsedTime = 0;
+    let uiSyncAcc = 0;
+    let autosaveAcc = 0;
+
+    // Uchwyty DOM
+    let menuScrimEl = null;
+    let hudTopEl = null;
+    let clientBarEl = null;
+    let posDockEl = null;
+    let modalBgEl = null;
+
+    // -----------------------------------------------------------------------
+    // 4A. POMOCNICY RENOMY, ZDARZEŃ I MODALI
+    // -----------------------------------------------------------------------
+    function applyReputation(delta) {
+      session.reputation = dane.clamp((Number(session.reputation) || 50) + delta, 0, 100);
+      syncHudTop();
+    }
+
+    function returnTrayItemsToStock() {
+      for (let i = 0; i < state.trayItems.length; i++) {
+        const it = state.trayItems[i];
+        if (it.kind === 'product' && it.prodId) {
+          session.stock[it.prodId] = (session.stock[it.prodId] || 0) + 1;
+        }
+      }
+      state.trayItems = [];
+    }
+
+    function resetPosState() {
+      state.posInputStr = '';
+      state.registerDisplay = '0,00';
+      state.terminalDisplay = '0,00';
+      state.terminalStatus = 'idle';
+      state.terminalProcessTimer = 0;
+      state.drawerOpen = false;
+      state.changeTray = [];
+      state.registerFocused = false;
+    }
+
+    function setPosInputFromString(str) {
+      state.posInputStr = str;
+      const gr = dane.parsePlnInputToGr(str);
+      const formatted = dane.formatPlnShort(gr);
+      state.registerDisplay = formatted;
+      if (state.activeClient && state.activeClient.paymentMethod === 'card' && state.terminalStatus !== 'processing') {
+        state.terminalDisplay = formatted;
+      }
+      syncPosDock();
+    }
+
+    function appendPosKey(key) {
+      if (!state.activeClient || state.activeClient.visitType !== 'shopping') return;
+      if (state.activeClient.state === 'paying' || state.terminalStatus === 'ready' || state.terminalStatus === 'processing') return;
+
+      audio.playKey();
+      let cur = state.posInputStr || '';
+      if (key === 'C') {
+        setPosInputFromString('');
+        return;
+      }
+      if (key === '⌫') {
+        setPosInputFromString(cur.slice(0, -1));
+        return;
+      }
+      if (key === ',' || key === '.') {
+        if (cur.indexOf(',') >= 0) return;
+        setPosInputFromString((cur || '0') + ',');
+        return;
+      }
+      if (/^[0-9]$/.test(key)) {
+        const commaIdx = cur.indexOf(',');
+        if (commaIdx >= 0 && cur.length - commaIdx - 1 >= 2) return; // maks. 2 cyfry po przecinku
+        if (cur.length >= 7) return;
+        if (cur === '0' && key === '0') return;
+        if (cur === '0' && key !== '0') cur = '';
+        setPosInputFromString(cur + key);
+      }
+    }
+
+    function scanTraySumToPos() {
+      if (!state.activeClient || state.activeClient.visitType !== 'shopping') return;
+      let sumGr = 0;
+      for (let i = 0; i < state.trayItems.length; i++) {
+        const it = state.trayItems[i];
+        const p = prodMod.getProductById(it.prodId);
+        if (p) sumGr += p.priceGr;
+      }
+      if (state.activeClient.minorBribeActive) {
+        sumGr = Math.round(sumGr * 1.35);
+      }
+      audio.playScan();
+      setPosInputFromString(dane.formatPlnShort(sumGr));
+      ctx.toast(`Zeskanowano tackę: ${dane.formatPln(sumGr)}`, 'info');
+    }
+
+    function closeModal() {
+      state.modalType = null;
+      state.modalData = null;
+      if (modalBgEl) {
+        modalBgEl.style.display = 'none';
+        modalBgEl.innerHTML = '';
+      }
+    }
+
+    function openModal(type, data = null) {
+      state.modalType = type;
+      state.modalData = data;
+      renderModal();
+    }
+
+    function buildSettingsModalHtml() {
+      const volPct = Math.round(settings.masterVolume * 100);
+      const st = audio.getStation();
+      const qOpts = [
+        { id: 'low', label: 'Niska' },
+        { id: 'medium', label: 'Średnia' },
+        { id: 'ultra', label: 'Ultra HD' }
+      ];
+      return `
+        <div class="ksk-modal-card" style="max-width:500px;">
+          <div class="ksk-modal-head">
+            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia i Zapis Kiosku</h3>
+            <button type="button" class="ksk-x-btn" data-mod-act="close">×</button>
+          </div>
+          <div class="ksk-modal-body">
+            <div class="ksk-row-opt">
+              <span>Jakość grafiki</span>
+              <div style="display:flex;gap:4px;">
+                ${qOpts.map((q) => `<button type="button" class="ksk-btn ksk-btn-xs ${settings.graphicsQuality === q.id ? 'is-active' : ''}" data-set-qual="${q.id}">${q.label}</button>`).join('')}
+              </div>
+            </div>
+            <div class="ksk-row-opt">
+              <span>Głośność (<strong data-vol-lbl>${volPct}%</strong>)</span>
+              <input type="range" min="0" max="100" step="5" value="${volPct}" data-set-vol="1" style="width:150px;" />
+            </div>
+            <div class="ksk-row-opt">
+              <span>Radio PRL: <strong style="color:#fde047;">${esc(st.name)}</strong></span>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="ksk-btn ksk-btn-xs ${settings.radioEnabled ? 'ksk-btn-green' : ''}" data-mod-act="toggle-radio">${settings.radioEnabled ? 'WŁ' : 'WYŁ'}</button>
+                <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="next-station">Zmień falę</button>
+              </div>
+            </div>
+            <div class="ksk-row-opt">
+              <span>Auto-obrót przy przeciąganiu (Edge Panning)</span>
+              <button type="button" class="ksk-btn ksk-btn-xs ${settings.edgePanning ? 'ksk-btn-green' : ''}" data-toggle-set="edgePanning">${settings.edgePanning ? 'WŁ' : 'WYŁ'}</button>
+            </div>
+            <div class="ksk-row-opt">
+              <span>Cenówki na półkach</span>
+              <button type="button" class="ksk-btn ksk-btn-xs ${settings.showPriceTags ? 'ksk-btn-green' : ''}" data-toggle-set="showPriceTags">${settings.showPriceTags ? 'WŁ' : 'WYŁ'}</button>
+            </div>
+            <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.73rem;color:#cbd5e1;">
+              <strong style="color:#fde047;">Skróty klawiszowe:</strong>
+              <span><b>A / D</b> (lub strzałki) — płynny obrót · <b>Q / W / E</b> — Lewo / Okienko / Prawo</span>
+              <span><b>Numpad 0–9, przecinek, Backspace, Enter</b> — szybka obsługa kasy i terminala</span>
+              <span><b>I</b> — poproś o dowód 18+ · <b>M</b> — radio PRL · <b>Esc</b> — zamknij okno / pauza</span>
+            </div>
+          </div>
+          <div class="ksk-modal-foot">
+            <div style="display:flex;gap:6px;">
+              ${screen === 'play' ? `<button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="export-json">${gfx.renderIconSvg('save', 13)} Zapisz .json</button>` : ''}
+              <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="import-json">${gfx.renderIconSvg('upload', 13)} Wczytaj .json</button>
+              ${screen === 'play' ? '<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-mod-act="to-menu">Menu główne</button>' : ''}
+            </div>
+            <button type="button" class="ksk-btn ksk-btn-gold" data-mod-act="close">Gotowe</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderModal() {
+      if (!modalBgEl) return;
+      if (!state.modalType) {
+        modalBgEl.style.display = 'none';
+        modalBgEl.innerHTML = '';
+        return;
+      }
+
+      let html = '';
+      if (state.modalType === 'id' && state.activeClient) {
+        html = buildIdCardModalHtml(session, state.activeClient, kli, dane);
+      } else if (state.modalType === 'magnifier' && state.modalData) {
+        html = buildMagnifierModalHtml(state.modalData, gfx, dane);
+      } else if (state.modalType === 'shop') {
+        html = buildWholesaleModalHtml(session, state.shopTab, dane, prodMod, gfx);
+      } else if (state.modalType === 'upgrades') {
+        html = buildUpgradesModalHtml(session, state.upgTab, dane, gfx);
+      } else if (state.modalType === 'report') {
+        html = buildDayReportModalHtml(session, dane);
+      } else if (state.modalType === 'settings') {
+        html = buildSettingsModalHtml();
+      }
+
+      if (!html) {
+        closeModal();
+        return;
+      }
+      modalBgEl.innerHTML = html;
+      modalBgEl.style.display = 'flex';
+
+      const volSlider = modalBgEl.querySelector('[data-set-vol]');
+      if (volSlider) {
+        volSlider.addEventListener('input', (e) => {
+          const pct = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+          settings = dane.saveSettings({ masterVolume: pct / 100 });
+          audio.setVolume(settings.masterVolume);
+          const lbl = modalBgEl.querySelector('[data-vol-lbl]');
+          if (lbl) lbl.textContent = `${pct}%`;
+        });
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4B. LOGIKA OBSŁUGI KLIENTÓW, NABIJANIA CEN, RESZTY, 18+ I FAŁSZYWEK
+    // -----------------------------------------------------------------------
+    function isBasketComplete(client) {
+      if (!client || client.visitType !== 'shopping') return false;
+      return client.basket.every((b) => (b.givenQty || 0) >= b.qty);
+    }
+
+    function spawnNextActiveClient() {
+      if (state.activeClient || session.phase !== 'open' || session.shutterJammed) return;
+      if (session.dayTimeSec >= session.dayDurationSec) {
+        finishCurrentDay();
+        return;
+      }
+
+      let nextCli = state.queue.shift();
+      if (!nextCli) nextCli = kli.generateClient(session);
+      state.activeClient = nextCli;
+      resetPosState();
+      state.trayItems = [];
+      audio.playDoorBell();
+
+      // Jeśli to wygrana zdrapka, od razu otwieramy szufladę do wypłaty
+      if (nextCli.visitType === 'scratch_win') {
+        state.drawerOpen = true;
+      }
+
+      syncClientBar();
+      syncPosDock();
+    }
+
+    function makeClientLeave(mood, speech) {
+      const cli = state.activeClient;
+      if (!cli) return;
+      cli.mood = mood || 'neutral';
+      if (speech) cli.currentSpeech = speech;
+      cli.state = 'leaving';
+      cli.leaveProgress = 0;
+      cli.handState = 'idle';
+      resetPosState();
+      syncClientBar();
+      syncPosDock();
+    }
+
+    function handleClientWalkOut() {
+      const cli = state.activeClient;
+      if (!cli || cli.state === 'leaving') return;
+      returnTrayItemsToStock();
+      session.dayStats.walkedOut += 1;
+      applyReputation(-5);
+      audio.playError();
+      ctx.toast(`${cli.name} stracił cierpliwość i odszedł! (-5 Renomy)`, 'warn');
+      makeClientLeave('angry', 'Ile można czekać?! Idę do innego kiosku!');
+    }
+
+    function completeShoppingTransaction(overpaidChangeLossGr = 0) {
+      const cli = state.activeClient;
+      if (!cli) return;
+
+      const repTier = dane.getReputationTier(session.reputation);
+      const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
+      const speedRatio = cli.patience / Math.max(1, cli.maxPatience);
+
+      let repGain = 0;
+      let tipGr = 0;
+      if (speedRatio >= 0.62 && cli.chargedGr <= Math.round(cli.totalActualGr * (cli.minorBribeActive ? 1.35 : 1.0))) {
+        repGain += 1;
+        tipGr = Math.round(cli.tipBaseGr * repTier.tipMult * (hasLed ? 1.20 : 1.0));
+      }
+
+      let earnedGr = cli.chargedGr - overpaidChangeLossGr;
+
+      // Sprawdzenie, czy przeszła niewykryta fałszywka z Banku Mecepy!
+      if (cli.paymentMethod === 'cash' && cli.hasFakeNote) {
+        const fakeNote = (cli.paymentNotes || []).find((n) => n.isFake);
+        const fakeLoss = fakeNote ? fakeNote.valueGr : 2000;
+        earnedGr -= fakeLoss;
+        session.dayStats.fakesMissed += 1;
+        applyReputation(-4);
+        audio.playError();
+        ctx.toast(`UWAGA: Przyjąłeś FAŁSZYWY banknot (${dane.formatPln(fakeLoss)})! ${fakeNote && fakeNote.defectHint ? fakeNote.defectHint : ''}`, 'error');
+      }
+
+      // Sprawdzenie, czy sprzedano produkt 18+ osobie niepełnoletniej
+      if (cli.hasAge18Item && !cli.isAdult) {
+        session.dayStats.minorsServed += 1;
+        applyReputation(-10);
+        if (cli.minorBribeActive) {
+          ctx.toast('Sprzedano 18+ nieletniemu za dopłatą! (-10 Renomy, ryzyko mandatu)', 'warn');
+        } else {
+          ctx.toast('BŁĄD 18+: Sprzedałeś towar 18+ nieletniemu bez odmowy! (-10 Renomy)', 'error');
+        }
+      }
+
+      session.moneyGr = Math.max(0, session.moneyGr + earnedGr + tipGr);
+      session.dayStats.served += 1;
+      session.dayStats.revenueGr += Math.max(0, cli.chargedGr);
+      session.dayStats.tipsGr += tipGr;
+      session.totalStats.served += 1;
+      session.totalStats.revenueGr += Math.max(0, cli.chargedGr);
+
+      if (repGain !== 0) applyReputation(repGain);
+      if (typeof cli.onServedHook === 'function') {
+        try { cli.onServedHook(session); } catch (_e) {}
+      }
+
+      state.trayItems = [];
+      audio.playCashBell();
+      const tipTxt = tipGr > 0 ? ` + ${dane.formatPln(tipGr)} napiwku` : '';
+      ctx.toast(`Obsłużono: ${dane.formatPln(cli.chargedGr)}${tipTxt}`, 'ok');
+
+      makeClientLeave('happy', tipGr > 0 ? 'Super obsługa, dziękuję! Reszty nie trzeba!' : 'Dzięki wielkie, do widzenia!');
+      syncHudTop();
+      updateConsoleScore();
+    }
+
+    function confirmCharge() {
+      const cli = state.activeClient;
+      if (!cli || cli.visitType !== 'shopping' || cli.state === 'leaving' || cli.state === 'paying') return;
+
+      if (!isBasketComplete(cli)) {
+        audio.playError();
+        ctx.toast('Najpierw połóż na tacce wszystkie zamówione produkty!', 'warn');
+        return;
+      }
+
+      const chargedGr = dane.parsePlnInputToGr(state.posInputStr);
+      const ev = dane.evaluateChargedPrice(cli.totalActualGr, chargedGr, cli.minorBribeActive);
+
+      if (!ev.accepted) {
+        if (ev.repDelta) applyReputation(ev.repDelta);
+        cli.patience = Math.max(0, cli.patience + (ev.patienceDelta || 0));
+        cli.currentSpeech = ev.remark;
+        cli.talkTimer = 1.8;
+        audio.playError();
+        ctx.toast(ev.remark, 'warn');
+        syncClientBar();
+        if (cli.patience <= 0) handleClientWalkOut();
+        return;
+      }
+
+      cli.chargedGr = chargedGr;
+      if (ev.repDelta) applyReputation(ev.repDelta);
+      if (ev.status === 'slight_over') {
+        session.dayStats.overchargeCount += 1;
+        ctx.toast(`Zawyżono cenę! Klient zapłaci, ale Renoma ${ev.repDelta} pkt.`, 'warn');
+      }
+
+      // Płynny powrót kamery do centrum okienka na moment płatności
+      state.targetCamX = 1200;
+
+      if (cli.paymentMethod === 'card') {
+        cli.state = 'charging';
+        state.terminalStatus = 'ready';
+        state.terminalDisplay = dane.formatPlnShort(chargedGr);
+        cli.currentSpeech = `${ev.remark} Poproszę terminal — zbliżę kartę!`;
+        cli.talkTimer = 1.6;
+        audio.playKey();
+        ctx.toast('Chwyć terminal po prawej i przeciągnij go do klienta w okienku!', 'info');
+      } else {
+        // Upewniamy się, że gotówka klienta pokrywa nabitą (ew. lekko zawyżoną) kwotę
+        if (cli.paidTotalGr < chargedGr) {
+          const rebuilt = kli.buildCashPayment(chargedGr, cli.tier, cli.hasFakeNote, session.day);
+          cli.paymentNotes = rebuilt.notes;
+          cli.paidTotalGr = rebuilt.paidGr;
+          cli.hasFakeNote = rebuilt.hasFake;
+        }
+        cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - chargedGr);
+        cli.state = 'paying';
+        state.drawerOpen = true;
+        state.changeTray = [];
+        cli.currentSpeech = `${ev.remark} Proszę, daję ${dane.formatPln(cli.paidTotalGr)}.`;
+        cli.talkTimer = 1.6;
+        audio.playCashBell();
+      }
+
+      syncClientBar();
+      syncPosDock();
+      syncHudTop();
+    }
+
+    function confirmGiveChange() {
+      const cli = state.activeClient;
+      if (!cli || cli.state === 'leaving') return;
+
+      const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
+
+      // Ścieżka 1: Wypłata nagrody za wygraną Zdrapkę
+      if (cli.visitType === 'scratch_win') {
+        const prize = cli.scratchPrizeGr || 0;
+        if (givenGr < prize) {
+          cli.patience = Math.max(0, cli.patience - 16);
+          cli.currentSpeech = `Wygrałem ${dane.formatPln(prize)}, a tu jest tylko ${dane.formatPln(givenGr)}!`;
+          cli.talkTimer = 1.6;
+          audio.playError();
+          syncClientBar();
+          if (cli.patience <= 0) handleClientWalkOut();
+          return;
+        }
+        const overpay = givenGr - prize;
+        const commissionGr = 250; // 2,50 zł prowizji kolektury dla kiosku
+        session.moneyGr = Math.max(0, session.moneyGr + commissionGr - overpay);
+        session.dayStats.parcelFeesGr += commissionGr;
+        session.dayStats.scratchPayoutsGr += prize;
+        session.dayStats.served += 1;
+        session.totalStats.served += 1;
+        applyReputation(2);
+        audio.playCashBell();
+        ctx.toast(`Wypłacono zdrapkę ${dane.formatPln(prize)} (+${dane.formatPln(commissionGr)} prowizji${overpay > 0 ? `, nadpłata -${dane.formatPln(overpay)}` : ''})!`, 'ok');
+        makeClientLeave('happy', 'Ale fart! Dzięki za szybką wypłatę!');
+        syncHudTop();
+        updateConsoleScore();
+        return;
+      }
+
+      // Ścieżka 2: Wydanie reszty po zakupach gotówką
+      if (cli.state !== 'paying' || cli.paymentMethod !== 'cash') return;
+      const expected = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+      const ev = dane.evaluateChange(expected, givenGr, cli.strictChange);
+
+      if (!ev.ok) {
+        if (ev.repDelta) applyReputation(ev.repDelta);
+        cli.patience = Math.max(0, cli.patience + (ev.patienceDelta || -18));
+        cli.currentSpeech = ev.remark;
+        cli.talkTimer = 1.8;
+        audio.playError();
+        ctx.toast(ev.remark, 'warn');
+        syncClientBar();
+        if (cli.patience <= 0) handleClientWalkOut();
+        return;
+      }
+
+      if (ev.repDelta) applyReputation(ev.repDelta);
+      completeShoppingTransaction(ev.lossGr || 0);
+    }
+
+    function finishCurrentDay() {
+      if (session.phase === 'report') return;
+      session.phase = 'report';
+      state.queue = [];
+      state.dragging = null;
+      resetPosState();
+
+      // Ewentualny mandat z kontroli 18+ za sprzedaż nieletnim
+      if (session.dayStats.minorsServed > 0) {
+        let fines = 0;
+        for (let i = 0; i < session.dayStats.minorsServed; i++) {
+          if (Math.random() < 0.45) fines += 15000;
+        }
+        if (fines > 0) {
+          session.dayStats.finesGr += fines;
+          session.moneyGr = Math.max(0, session.moneyGr - fines);
+          ctx.toast(`KONTROLA 18+: Mandat ${dane.formatPln(fines)} za sprzedaż nieletnim!`, 'error');
+        }
+      }
+
+      dane.saveAutosave(session);
+      audio.playWin();
+      ctx.fx.confetti({ count: 40 });
+      syncClientBar();
+      syncPosDock();
+      openModal('report');
+    }
+
+    function updateConsoleScore() {
+      const score = Math.round(session.moneyGr / 100) + session.totalStats.served * 15 + session.totalStats.fakesCaught * 25;
+      ctx.setScore(score);
+      ctx.setMoves(session.totalStats.served);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4C. SYNCHRONIZACJA HUD, DYMKA KLIENTA I PANELU KASY
+    // -----------------------------------------------------------------------
+    function syncHudTop() {
+      if (!hudTopEl) return;
+      const repTier = dane.getReputationTier(session.reputation);
+      const moneyEl = hudTopEl.querySelector('[data-hud="money"]');
+      const repLblEl = hudTopEl.querySelector('[data-hud="rep-lbl"]');
+      const repFillEl = hudTopEl.querySelector('[data-hud="rep-fill"]');
+      const dayEl = hudTopEl.querySelector('[data-hud="day"]');
+      const qEl = hudTopEl.querySelector('[data-hud="queue"]');
+
+      if (moneyEl) moneyEl.textContent = dane.formatPln(session.moneyGr);
+      if (repLblEl) {
+        repLblEl.textContent = `${Math.round(session.reputation)} · ${repTier.label}`;
+        repLblEl.style.color = repTier.color;
+      }
+      if (repFillEl) {
+        repFillEl.style.width = `${Math.round(session.reputation)}%`;
+        repFillEl.style.background = repTier.color;
+      }
+      if (dayEl) {
+        dayEl.textContent = `Dzień ${session.day} · ${formatDayClock(session.dayTimeSec, session.dayDurationSec)}`;
+      }
+      if (qEl) {
+        const totalWaiting = state.queue.length + (state.activeClient ? 1 : 0);
+        qEl.textContent = `Kolejka: ${totalWaiting}`;
+      }
+
+      const activeZone = state.targetCamX < 800 ? 'left' : (state.targetCamX > 1600 ? 'right' : 'center');
+      hudTopEl.querySelectorAll('[data-cam-zone]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.camZone === activeZone);
+      });
+    }
+
+    function syncClientBar() {
+      if (!clientBarEl) return;
+      const cli = state.activeClient;
+      if (!cli || session.phase !== 'open') {
+        clientBarEl.style.display = 'none';
+        return;
+      }
+      clientBarEl.style.display = 'flex';
+
+      const pct = Math.max(0, Math.min(100, Math.round((cli.patience / Math.max(1, cli.maxPatience)) * 100)));
+      const pCol = pct > 55 ? '#22c55e' : (pct > 25 ? '#f59e0b' : '#ef4444');
+
+      let chipsHtml = '';
+      if (cli.visitType === 'shopping') {
+        chipsHtml = cli.basket.map((b) => {
+          const p = prodMod.getProductById(b.prodId);
+          const done = (b.givenQty || 0) >= b.qty;
+          return `<span class="ksk-item-chip ${done ? 'is-done' : ''} ${p && p.age18 ? 'is-18' : ''}">${esc(p ? p.name : b.prodId)} (${b.givenQty || 0}/${b.qty})${p && p.age18 ? ' <b>18+</b>' : ''}</span>`;
+        }).join('');
+      } else if (cli.visitType === 'parcel') {
+        chipsHtml = `<span class="ksk-item-chip" style="border-color:#fde047;color:#fef08a;">Paczka w Kiosku · Kod: <b>${esc(cli.parcelCode)}</b> (szukaj po lewej pod ladą [Q])</span>`;
+      } else if (cli.visitType === 'scratch_win') {
+        chipsHtml = `<span class="ksk-item-chip" style="border-color:#4ade80;color:#bbf7d0;">Wypłata Zdrapki: <b>${esc(dane.formatPln(cli.scratchPrizeGr))}</b></span>`;
+      }
+
+      const payTag = cli.visitType === 'shopping'
+        ? `<span class="ksk-tier-pill" style="color:${cli.paymentMethod === 'card' ? '#38bdf8' : '#4ade80'};">${cli.paymentMethod === 'card' ? 'KARTA' : 'GOTÓWKA'}</span>`
+        : '';
+
+      const idBtnHtml = cli.hasAge18Item && cli.state !== 'leaving'
+        ? `<button type="button" class="ksk-btn ksk-btn-xs ${cli.askedForId ? 'is-active' : 'ksk-btn-red'}" data-cli-act="ask-id">${gfx.renderIconSvg('idcard', 13)} ${cli.askedForId ? 'Zobacz dowód [I]' : 'Poproś o dowód [I]'}</button>`
+        : '';
+
+      clientBarEl.innerHTML = `
+        <div class="ksk-cli-head">
+          <div class="ksk-cli-name">
+            <span>${esc(cli.fullName)}</span>
+            <span class="ksk-tier-pill" style="color:${cli.tierColor};">Poz.${cli.tier} ${esc(cli.tierLabel)}</span>
+            ${payTag}
+          </div>
+          <div class="ksk-patience-wrap" title="Cierpliwość klienta">
+            <div class="ksk-patience-track"><div class="ksk-patience-fill" style="width:${pct}%;background:${pCol};"></div></div>
+          </div>
+        </div>
+        <div class="ksk-cli-speech">„${esc(cli.currentSpeech)}”</div>
+        <div class="ksk-cli-actions">
+          <div class="ksk-cli-items">${chipsHtml}</div>
+          <div style="display:flex;gap:5px;align-items:center;">
+            ${idBtnHtml}
+            ${cli.visitType === 'shopping' && cli.state !== 'leaving' && !isBasketComplete(cli) ? '<button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="no-stock" title="Odeślij klienta jeśli brakuje towaru">Brak towaru</button>' : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function syncPosDock() {
+      if (!posDockEl) return;
+      const cli = state.activeClient;
+      const shouldShow = Boolean(
+        screen === 'play' &&
+        session.phase === 'open' &&
+        cli &&
+        cli.state !== 'leaving' &&
+        (
+          cli.visitType === 'scratch_win' ||
+          cli.state === 'charging' ||
+          cli.state === 'paying' ||
+          (cli.visitType === 'shopping' && (isBasketComplete(cli) || state.registerFocused))
+        )
+      );
+
+      if (!shouldShow) {
+        posDockEl.style.display = 'none';
+        return;
+      }
+
+      const html = buildPosDockHtml(session, state, dane, gfx);
+      if (!html) {
+        posDockEl.style.display = 'none';
+        return;
+      }
+      posDockEl.innerHTML = html;
+      posDockEl.style.display = 'flex';
+    }
+
+    // -----------------------------------------------------------------------
+    // 4D. OBSŁUGA MYSZY, DRAG & DROP I INTERAKCJI W KIOSKU (CANVAS)
+    // -----------------------------------------------------------------------
+    function getWorldPoint(e) {
+      if (!canvasApi) return { x: 1200, y: 330, sx: 0, sy: 0 };
+      const r = canvasApi.canvas.getBoundingClientRect();
+      const sx = (e.clientX - r.left) * (canvasApi.width / Math.max(1, r.width));
+      const sy = (e.clientY - r.top) * (canvasApi.height / Math.max(1, r.height));
+      const wp = gfx.screenToWorld(sx, sy, canvasApi.width, canvasApi.height, state.cameraX);
+      return { x: wp.x, y: wp.y, sx, sy };
+    }
+
+    function updateHoverState(wx, wy) {
+      state.hoverProductId = null;
+      state.hoverZone = null;
+
+      if (hitRect(wx, wy, gfx.LAYOUT.registerRect)) state.hoverZone = 'register';
+      else if (hitRect(wx, wy, gfx.LAYOUT.terminalRect)) state.hoverZone = 'terminal';
+      else if (hitRect(wx, wy, gfx.LAYOUT.scannerRect)) state.hoverZone = 'scanner';
+      else if (hitRect(wx, wy, gfx.LAYOUT.notebookRect)) state.hoverZone = 'notebook';
+      else if (hitRect(wx, wy, gfx.LAYOUT.radioRect)) state.hoverZone = 'radio';
+      else if (hitRect(wx, wy, gfx.LAYOUT.clothRect)) state.hoverZone = 'cloth';
+
+      const products = prodMod.getAllProducts();
+      for (let i = 0; i < products.length; i++) {
+        const p = products[i];
+        if (!dane.isProductUnlocked(session, p.id)) continue;
+        const r = gfx.resolveProductSlotRect(p);
+        if (hitRect(wx, wy, r)) {
+          state.hoverProductId = p.id;
+          break;
+        }
+      }
+
+      if (canvasApi && canvasApi.canvas) {
+        let cur = 'default';
+        if (state.dragging) cur = 'grabbing';
+        else if (state.hoverProductId || state.hoverZone) cur = 'pointer';
+        canvasApi.canvas.style.cursor = cur;
+      }
+    }
+
+    function bindCanvasEvents(canvas) {
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (screen !== 'play' || state.modalType || session.phase !== 'open') return;
+        if (e.button !== 0) return;
+        const pt = getWorldPoint(e);
+        pointerScreen = { x: pt.sx, y: pt.sy, inside: true };
+
+        // 1. Zacięta roleta na okienku
+        if (session.shutterJammed && (hitRect(pt.x, pt.y, gfx.LAYOUT.shutterHandle) || hitRect(pt.x, pt.y, gfx.LAYOUT.windowRect))) {
+          session.shutterJammed = false;
+          audio.playShutter();
+          ctx.toast('Roleta podniesiona — okienko otwarte!', 'ok');
+          return;
+        }
+
+        // 2. Zeszyt Hurtowni na ladzie
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.notebookRect)) {
+          audio.playClick();
+          openModal('shop');
+          return;
+        }
+
+        // 3. Stare Radio PRL
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.radioRect)) {
+          if (!settings.radioEnabled) {
+            settings = dane.saveSettings({ radioEnabled: true });
+            audio.setRadioEnabled(true);
+            state.radioOn = true;
+            ctx.toast(`Radio WŁ: ${audio.getStation().name}`, 'info');
+          } else {
+            const nextIdx = ((settings.radioStation || 0) + 1) % RADIO_STATIONS.length;
+            settings = dane.saveSettings({ radioStation: nextIdx });
+            state.radioStation = nextIdx;
+            const st = audio.setStation(nextIdx);
+            ctx.toast(`Radio: ${st.name} (${st.desc})`, 'info');
+          }
+          return;
+        }
+
+        // 4. Szmatka na haczyku (czyszczenie szyby)
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.clothRect)) {
+          if ((session.windowDirt || 0) <= 0.03) {
+            ctx.toast('Szyba w okienku jest już idealnie czysta!', 'info');
+          } else {
+            session.windowDirt = Math.max(0, (session.windowDirt || 0) - 0.45);
+            audio.playWipe();
+            if (session.windowDirt <= 0.03) {
+              applyReputation(2);
+              ctx.toast('Szyba lśni jak nowa! (+2 Renomy)', 'ok');
+            } else {
+              ctx.toast('Przetarto szybę — kliknij jeszcze raz, by doczyścić!', 'info');
+            }
+          }
+          return;
+        }
+
+        // 5. Kartony z dostawą pod ladą (klik = rozpakuj!)
+        const dels = session.deliveries || [];
+        for (let i = 0; i < dels.length; i++) {
+          const br = gfx.getDeliveryBoxRect(i);
+          if (hitRect(pt.x, pt.y, br)) {
+            const amt = (e.shiftKey || dane.hasUpgrade(session, 'eq_fast_restock')) ? dels[i].count : 1;
+            const res = dane.unpackDeliveryBox(session, dels[i].id, amt);
+            if (res.ok) {
+              const prod = prodMod.getProductById(res.prodId);
+              audio.playDrop();
+              ctx.toast(`Wyłożono na półkę: +${res.added}× ${prod ? prod.name : res.prodId}${res.finished ? ' (karton pusty)' : ''}`, 'ok');
+            }
+            return;
+          }
+        }
+
+        // 6. Banknot na tacce przy płatności gotówką -> LUPA!
+        if (
+          state.activeClient &&
+          state.activeClient.state === 'paying' &&
+          state.activeClient.paymentMethod === 'cash' &&
+          hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect)
+        ) {
+          const firstNote = (state.activeClient.paymentNotes || []).find((n) => !n.isCoin);
+          if (firstNote) {
+            audio.playBill();
+            openModal('magnifier', firstNote);
+            return;
+          }
+        }
+
+        // 7. Skaner kodów kreskowych
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.scannerRect)) {
+          if (dane.hasUpgrade(session, 'eq_scanner')) {
+            scanTraySumToPos();
+          } else {
+            audio.playClick();
+            openModal('upgrades');
+          }
+          return;
+        }
+
+        // 8. Kasa fiskalna POS-99 -> otwiera/focusuje panel kasy
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.registerRect)) {
+          audio.playKey();
+          state.registerFocused = !state.registerFocused;
+          syncPosDock();
+          return;
+        }
+
+        // 9. Przenośny Terminal (chwyć i przeciągnij do klienta, gdy status === 'ready'!)
+        if (hitRect(pt.x, pt.y, gfx.LAYOUT.terminalRect)) {
+          if (state.terminalStatus === 'ready') {
+            audio.playPickup();
+            state.dragging = { kind: 'terminal', worldX: pt.x, worldY: pt.y, prevX: pt.x, vx: 0 };
+            return;
+          }
+          audio.playKey();
+          state.registerFocused = true;
+          syncPosDock();
+          return;
+        }
+
+        // 10. Chwytanie Paczki w Kiosku z regału pod ladą po lewej
+        const parcels = (session.parcels || []).filter((p) => !p.pickedUp);
+        for (let i = 0; i < parcels.length; i++) {
+          const pr = gfx.getParcelSlotRect(i);
+          if (hitRect(pt.x, pt.y, pr)) {
+            audio.playPickup();
+            state.dragging = {
+              kind: 'parcel',
+              parcelId: parcels[i].id,
+              code: parcels[i].code,
+              color: parcels[i].color,
+              worldX: pt.x,
+              worldY: pt.y,
+              prevX: pt.x,
+              vx: 0
+            };
+            return;
+          }
+        }
+
+        // 11. Chwytanie produktu z dowolnej półki (Drag & Drop!)
+        const products = prodMod.getAllProducts();
+        for (let i = 0; i < products.length; i++) {
+          const prod = products[i];
+          if (!dane.isProductUnlocked(session, prod.id)) continue;
+          const r = gfx.resolveProductSlotRect(prod);
+          if (hitRect(pt.x, pt.y, r)) {
+            const stock = Math.max(0, Number(session.stock[prod.id]) || 0);
+            if (stock <= 0) {
+              audio.playError();
+              ctx.toast(`Brak towaru: ${prod.name}. Zamów w Hurtowni!`, 'warn');
+              return;
+            }
+            session.stock[prod.id] = stock - 1;
+            audio.playPickup();
+            state.dragging = {
+              kind: 'product',
+              prodId: prod.id,
+              worldX: pt.x,
+              worldY: pt.y,
+              prevX: pt.x,
+              vx: 0
+            };
+            return;
+          }
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (screen !== 'play') return;
+        const pt = getWorldPoint(e);
+        pointerScreen = { x: pt.sx, y: pt.sy, inside: true };
+
+        if (state.dragging) {
+          state.dragging.vx = (pt.x - (state.dragging.prevX || pt.x)) * 60;
+          state.dragging.prevX = pt.x;
+          state.dragging.worldX = pt.x;
+          state.dragging.worldY = pt.y;
+        } else {
+          updateHoverState(pt.x, pt.y);
+        }
+      });
+
+      canvas.addEventListener('pointerleave', () => {
+        pointerScreen.inside = false;
+        state.edgePanDir = 0;
+      });
+
+      const finishDrag = (e) => {
+        if (!state.dragging) return;
+        const drag = state.dragging;
+        state.dragging = null;
+        state.edgePanDir = 0;
+
+        const pt = e ? getWorldPoint(e) : { x: drag.worldX, y: drag.worldY };
+        const cli = state.activeClient;
+
+        // Generous drop area for tray + window opening
+        const dropTrayArea = {
+          x: gfx.LAYOUT.trayRect.x - 45,
+          y: gfx.LAYOUT.windowRect.y + 115,
+          w: gfx.LAYOUT.trayRect.w + 90,
+          h: gfx.LAYOUT.trayRect.h + 185
+        };
+
+        if (drag.kind === 'terminal') {
+          if (cli && cli.paymentMethod === 'card' && state.terminalStatus === 'ready' && hitRect(pt.x, pt.y, gfx.LAYOUT.windowRect)) {
+            state.terminalStatus = 'processing';
+            state.terminalProcessTimer = dane.hasUpgrade(session, 'eq_fast_terminal') ? 0.65 : 1.35;
+            cli.handState = 'holding_card';
+            cli.currentSpeech = 'Już przykładam kartę...';
+            audio.playClick();
+            syncClientBar();
+            syncPosDock();
+          } else {
+            audio.playDrop();
+          }
+          return;
+        }
+
+        if (drag.kind === 'parcel') {
+          if (cli && cli.visitType === 'parcel' && cli.state !== 'leaving' && hitRect(pt.x, pt.y, dropTrayArea)) {
+            if (drag.parcelId === cli.parcelId) {
+              const pObj = session.parcels.find((x) => x.id === drag.parcelId);
+              if (pObj) pObj.pickedUp = true;
+              const feeGr = dane.hasUpgrade(session, 'eq_parcels_pro') ? 650 : 350;
+              session.moneyGr += feeGr;
+              session.dayStats.parcelFeesGr += feeGr;
+              session.dayStats.served += 1;
+              session.totalStats.served += 1;
+              session.totalStats.parcelsGiven += 1;
+              applyReputation(2);
+              audio.playCashBell();
+              ctx.toast(`Wydano Paczkę ${drag.code}! Prowizja +${dane.formatPln(feeGr)}`, 'ok');
+              makeClientLeave('happy', 'Dzięki! Świetnie, że macie tu odbiór paczek!');
+              syncHudTop();
+              updateConsoleScore();
+            } else {
+              cli.patience = Math.max(0, cli.patience - 10);
+              cli.currentSpeech = `Hej, to zły numer! Mój kod odbioru to ${cli.parcelCode}!`;
+              cli.talkTimer = 1.8;
+              audio.playError();
+              ctx.toast(`Zła paczka! Klient podał kod ${cli.parcelCode}.`, 'warn');
+              syncClientBar();
+            }
+          } else {
+            audio.playDrop();
+          }
+          return;
+        }
+
+        if (drag.kind === 'product') {
+          if (cli && cli.visitType === 'shopping' && (cli.state === 'entering' || cli.state === 'ordering') && hitRect(pt.x, pt.y, dropTrayArea)) {
+            const needItem = cli.basket.find((b) => b.prodId === drag.prodId && (b.givenQty || 0) < b.qty);
+            if (needItem) {
+              needItem.givenQty = (needItem.givenQty || 0) + 1;
+              state.trayItems.push({ kind: 'product', prodId: drag.prodId });
+              audio.playDrop();
+
+              if (isBasketComplete(cli)) {
+                cli.state = 'charging';
+                cli.currentSpeech = cli.paymentMethod === 'card'
+                  ? 'Wszystko jest! Nabij proszę cenę na terminal, zapłacę kartą.'
+                  : 'To wszystko! Ile płacę?';
+                cli.talkTimer = 1.6;
+                state.targetCamX = 1200;
+              }
+              syncClientBar();
+              syncPosDock();
+              return;
+            }
+            // Klient nie zamawiał tego produktu (lub już ma komplet tej pozycji)
+            session.stock[drag.prodId] = (session.stock[drag.prodId] || 0) + 1;
+            const p = prodMod.getProductById(drag.prodId);
+            cli.patience = Math.max(0, cli.patience - 4);
+            cli.currentSpeech = `Nie, ${p ? p.name : 'tego'} nie zamawiałem!`;
+            cli.talkTimer = 1.4;
+            audio.playError();
+            syncClientBar();
+            return;
+          }
+
+          // Upuszczono poza tacką -> zwrot na półkę
+          session.stock[drag.prodId] = (session.stock[drag.prodId] || 0) + 1;
+          audio.playDrop();
+        }
+      };
+
+      ctx.on(window, 'pointerup', finishDrag);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4E. EKRAN MENU GŁÓWNEGO ORAZ BUDOWA UI ROZGRYWKI
+    // -----------------------------------------------------------------------
+    function buildShellDom() {
+      shell.innerHTML = '';
+      shell.appendChild(fileInput);
+
+      const canvasWrap = document.createElement('div');
+      canvasWrap.className = 'ksk-canvas-wrap';
+      shell.appendChild(canvasWrap);
+
+      const rect = shell.getBoundingClientRect();
+      const w = Math.max(480, Math.round(rect.width || 960));
+      const h = Math.max(420, Math.round(rect.height || 620));
+      canvasApi = ctx.canvas.create(canvasWrap, { width: w, height: h, radius: '0px', alpha: false });
+      bindCanvasEvents(canvasApi.canvas);
+
+      if (typeof ResizeObserver === 'function') {
+        resizeObs = new ResizeObserver(() => {
+          if (!canvasApi || !shell.isConnected) return;
+          const r = shell.getBoundingClientRect();
+          const nw = Math.max(320, Math.round(r.width));
+          const nh = Math.max(320, Math.round(r.height));
+          if (nw !== canvasApi.width || nh !== canvasApi.height) {
+            canvasApi.resize(nw, nh);
+          }
+        });
+        resizeObs.observe(shell);
+      }
+
+      // Górny HUD (3 wyspy)
+      hudTopEl = document.createElement('div');
+      hudTopEl.className = 'ksk-hud-top';
+      hudTopEl.style.display = 'none';
+      hudTopEl.innerHTML = `
+        <div class="ksk-island">
+          <span class="ksk-money-box">${gfx.renderIconSvg('cash', 15)}<span data-hud="money">165,00 zł</span></span>
+          <div class="ksk-rep-box" title="Dynamiczna Renoma wpływa na szybkość kolejki i napiwki">
+            <div class="ksk-rep-top">
+              <span>RENOMA</span>
+              <span data-hud="rep-lbl" style="color:#22c55e;">52 · Solidny kiosk</span>
+            </div>
+            <div class="ksk-rep-track"><div class="ksk-rep-fill" data-hud="rep-fill" style="width:52%;background:#22c55e;"></div></div>
+          </div>
+        </div>
+
+        <div class="ksk-island">
+          <div class="ksk-cam-nav">
+            <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="left" title="Lewe skrzydło: Prasa, Zdrapki i Paczki [Q]">${gfx.renderIconSvg('left', 12)} Prasa [Q]</button>
+            <button type="button" class="ksk-btn ksk-btn-xs is-active" data-cam-zone="center" title="Centrum: Okienko, Tytoń 18+ i Kasa [W]">Okienko [W]</button>
+            <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="right" title="Prawe skrzydło: Lodówka, Małpki 18+ i Kawa [E]">Lodówka [E] ${gfx.renderIconSvg('right', 12)}</button>
+          </div>
+          <span class="ksk-day-pill">${gfx.renderIconSvg('clock', 13)}<span data-hud="day">Dzień 1 · 07:00</span></span>
+          <span style="font-size:0.71rem;color:#cbd5e1;font-weight:700;" data-hud="queue">Kolejka: 0</span>
+        </div>
+
+        <div class="ksk-island">
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Zamów towar z Hurtowni">${gfx.renderIconSvg('truck', 13)} Hurtownia</button>
+          <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Odblokuj półki, licencje i sprzęt">${gfx.renderIconSvg('upgrade', 13)} Ulepszenia</button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia, Radio i Zapis [Esc]">${gfx.renderIconSvg('gear', 14)}</button>
+        </div>
+      `;
+      shell.appendChild(hudTopEl);
+
+      // Dymek klienta i checklista
+      clientBarEl = document.createElement('div');
+      clientBarEl.className = 'ksk-client-bar';
+      shell.appendChild(clientBarEl);
+
+      // Dolny dok kasy / terminala / szuflady
+      posDockEl = document.createElement('div');
+      posDockEl.className = 'ksk-pos-dock';
+      shell.appendChild(posDockEl);
+
+      // Nakładka Menu Głównego
+      menuScrimEl = document.createElement('div');
+      menuScrimEl.className = 'ksk-menu-scrim';
+      shell.appendChild(menuScrimEl);
+
+      // Kontener okien modalnych
+      modalBgEl = document.createElement('div');
+      modalBgEl.className = 'ksk-modal-bg';
+      modalBgEl.style.display = 'none';
+      shell.appendChild(modalBgEl);
+
+      bindUiEvents();
+    }
+
+    function renderMainMenu() {
+      screen = 'menu';
+      closeModal();
+      hudTopEl.style.display = 'none';
+      clientBarEl.style.display = 'none';
+      posDockEl.style.display = 'none';
+      menuScrimEl.style.display = 'flex';
+      audio.setPaused(false);
+
+      const auto = dane.getAutosaveSummary();
+      const rec = dane.loadRecords();
+
+      menuScrimEl.innerHTML = `
+        <div class="ksk-menu-left">
+          <div>
+            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D</span>
+            <h1 class="ksk-title">Kiosk Mecepy</h1>
+            <p class="ksk-subtitle">Współczesny kiosk z duszą PRL-u. Podawaj towar z trzech skrzydeł, sprawdzaj dowody 18+, wyłapuj fałszywki z Banku Mecepy i obsługuj płatności gotówką oraz kartą.</p>
+          </div>
+          <nav class="ksk-menu-nav">
+            ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
+            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>Start: 165,00 zł · 36 produktów · 6 banknotów Rodu Mecepych</span></button>
+            <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
+            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia i Radio PRL</strong><span>Jakość grafiki, głośność, stacje FM i skróty klawiszowe</span></button>
+          </nav>
+          <div style="font-size:0.71rem;color:rgba(203,213,225,0.68);">
+            Waluta: <strong style="color:#fde047;">Bank Mecepy</strong> · Sterowanie: Mysz + <strong>Q/W/E</strong> + <strong>Numpad & Enter</strong>
+          </div>
+        </div>
+        <aside class="ksk-menu-card">
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:0.80rem;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#fef08a;border-bottom:1px solid rgba(230,184,92,0.24);padding-bottom:6px;">
+            Księga Rekordów Kiosku
+          </div>
+          <div class="ksk-menu-card-grid">
+            <div class="ksk-stat-pill"><span>Najdalszy dzień</span><strong>Dzień ${rec.bestDay}</strong></div>
+            <div class="ksk-stat-pill"><span>Rekord kasy</span><strong>${esc(dane.formatPln(rec.bestMoneyGr))}</strong></div>
+            <div class="ksk-stat-pill"><span>Obsłużeni klienci</span><strong>${rec.totalServed}</strong></div>
+            <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
+          </div>
+          <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.4;">
+            <strong style="color:#4ade80;">Wskazówka:</strong> Przy przeciąganiu napoju z prawej lodówki przesuń kursor w lewo — kamera sama płynnie wróci pod okienko!
+          </div>
+        </aside>
+      `;
+    }
+
+    function startPlaySession(loadedSession) {
+      session = loadedSession || dane.createSession();
+      screen = 'play';
+      closeModal();
+      menuScrimEl.style.display = 'none';
+      hudTopEl.style.display = 'flex';
+
+      state.cameraX = 1200;
+      state.targetCamX = 1200;
+      state.queue = [kli.generateClient(session)];
+      state.activeClient = null;
+      state.spawnTimer = 0.8;
+      state.trayItems = [];
+      state.dragging = null;
+      resetPosState();
+
+      syncHudTop();
+      syncClientBar();
+      syncPosDock();
+      updateConsoleScore();
+      audio.unlock();
+      ctx.toast(`Otwarto Kiosk Mecepy — Dzień ${session.day}!`, 'ok');
+    }
+
+    function bindUiEvents() {
+      // Menu główne
+      menuScrimEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-menu-act]');
+        if (!btn) return;
+        const act = btn.dataset.menuAct;
+        audio.playClick();
+        if (act === 'new') startPlaySession(dane.createSession());
+        else if (act === 'continue') {
+          const r = dane.loadAutosave();
+          if (r.ok) startPlaySession(r.session);
+          else ctx.toast(r.reason, 'warn');
+        } else if (act === 'import') fileInput.click();
+        else if (act === 'settings') openModal('settings');
+      });
+
+      // Górny HUD
+      hudTopEl.addEventListener('click', (e) => {
+        const camBtn = e.target.closest('[data-cam-zone]');
+        if (camBtn) {
+          audio.playClick();
+          const z = camBtn.dataset.camZone;
+          state.targetCamX = z === 'left' ? 380 : (z === 'right' ? 2020 : 1200);
+          syncHudTop();
+          return;
+        }
+        const actBtn = e.target.closest('[data-hud-act]');
+        if (!actBtn) return;
+        audio.playClick();
+        const act = actBtn.dataset.hudAct;
+        if (act === 'shop') openModal('shop');
+        else if (act === 'upgrades') openModal('upgrades');
+        else if (act === 'settings') openModal('settings');
+      });
+
+      // Pasek klienta
+      clientBarEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cli-act]');
+        if (!btn || !state.activeClient) return;
+        const act = btn.dataset.cliAct;
+        if (act === 'ask-id') {
+          state.activeClient.askedForId = true;
+          state.activeClient.idCardShown = true;
+          audio.playBill();
+          openModal('id');
+        } else if (act === 'no-stock') {
+          returnTrayItemsToStock();
+          applyReputation(-2);
+          audio.playError();
+          ctx.toast('Odesłano klienta z powodu braku towaru (-2 Renomy). Zamów zapas w Hurtowni!', 'warn');
+          makeClientLeave('annoyed', 'Szkoda, że nie ma... Może innym razem.');
+        }
+      });
+
+      // Panel Kasy / Terminala / Szuflady
+      posDockEl.addEventListener('click', (e) => {
+        const npBtn = e.target.closest('[data-np-key]');
+        if (npBtn) {
+          appendPosKey(npBtn.dataset.npKey);
+          return;
+        }
+        const denomBtn = e.target.closest('[data-add-denom]');
+        if (denomBtn) {
+          const val = parseInt(denomBtn.dataset.addDenom, 10) || 0;
+          if (val > 0) {
+            state.changeTray.push(val);
+            if (val >= 1000) audio.playBill();
+            else audio.playCoin();
+            syncPosDock();
+          }
+          return;
+        }
+        const posBtn = e.target.closest('[data-pos-act]');
+        if (!posBtn) return;
+        const act = posBtn.dataset.posAct;
+        if (act === 'confirm-charge') confirmCharge();
+        else if (act === 'give-change') confirmGiveChange();
+        else if (act === 'scan' || act === 'copy-sum') scanTraySumToPos();
+        else if (act === 'undo-denom') {
+          if (state.changeTray.length > 0) {
+            state.changeTray.pop();
+            audio.playClick();
+            syncPosDock();
+          }
+        } else if (act === 'clear-denom') {
+          state.changeTray = [];
+          audio.playClick();
+          syncPosDock();
+        } else if (act === 'inspect-note' && state.activeClient) {
+          const firstNote = (state.activeClient.paymentNotes || []).find((n) => !n.isCoin);
+          if (firstNote) {
+            audio.playBill();
+            openModal('magnifier', firstNote);
+          }
+        }
+      });
+
+      // PPM na szufladzie szybko cofa ostatnio dołożony nominał
+      posDockEl.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('[data-add-denom]') && state.changeTray.length > 0) {
+          e.preventDefault();
+          state.changeTray.pop();
+          audio.playClick();
+          syncPosDock();
+        }
+      });
+
+      // Okna modalne (Dowód 18+, Lupa, Hurtownia, Ulepszenia, Raport, Ustawienia)
+      modalBgEl.addEventListener('click', (e) => {
+        if (e.target === modalBgEl && state.modalType !== 'report') {
+          closeModal();
+          return;
+        }
+
+        const shopTab = e.target.closest('[data-shop-tab]');
+        if (shopTab) {
+          state.shopTab = shopTab.dataset.shopTab;
+          audio.playClick();
+          renderModal();
+          return;
+        }
+        const upgTab = e.target.closest('[data-upg-tab]');
+        if (upgTab) {
+          state.upgTab = upgTab.dataset.upgTab;
+          audio.playClick();
+          renderModal();
+          return;
+        }
+        const orderBtn = e.target.closest('[data-order-prod]');
+        if (orderBtn) {
+          const r = dane.orderWholesalePack(session, orderBtn.dataset.orderProd);
+          if (r.ok) {
+            audio.playCashBell();
+            ctx.toast(`Zamówiono karton: ${r.product.packSize}× ${r.product.name} (pod ladą!)`, 'ok');
+            syncHudTop();
+            renderModal();
+          } else {
+            audio.playError();
+            ctx.toast(r.reason, 'warn');
+          }
+          return;
+        }
+        const buyUpgBtn = e.target.closest('[data-buy-upg]');
+        if (buyUpgBtn) {
+          const r = dane.buyUpgrade(session, buyUpgBtn.dataset.buyUpg);
+          if (r.ok) {
+            audio.playWin();
+            ctx.toast(`Kupiono ulepszenie: ${r.upgrade.name}!`, 'ok');
+            syncHudTop();
+            syncPosDock();
+            renderModal();
+          } else {
+            audio.playError();
+            ctx.toast(r.reason, 'warn');
+          }
+          return;
+        }
+        const qualBtn = e.target.closest('[data-set-qual]');
+        if (qualBtn) {
+          settings = dane.saveSettings({ graphicsQuality: qualBtn.dataset.setQual });
+          audio.playClick();
+          renderModal();
+          return;
+        }
+        const togSet = e.target.closest('[data-toggle-set]');
+        if (togSet) {
+          const k = togSet.dataset.toggleSet;
+          settings = dane.saveSettings({ [k]: !settings[k] });
+          audio.playClick();
+          renderModal();
+          return;
+        }
+
+        const actBtn = e.target.closest('[data-mod-act]');
+        if (!actBtn) return;
+        const act = actBtn.dataset.modAct;
+
+        if (act === 'close') {
+          if (state.modalType !== 'report') closeModal();
+        } else if (act === 'id-refuse' && state.activeClient) {
+          const cli = state.activeClient;
+          closeModal();
+          returnTrayItemsToStock();
+          if (!cli.isAdult) {
+            session.dayStats.minorsStopped += 1;
+            session.totalStats.minorsStopped += 1;
+            applyReputation(3);
+            audio.playWin();
+            ctx.toast('Słuszna odmowa 18+! Nieletni zatrzymany (+3 Renomy).', 'ok');
+            makeClientLeave('nervous', 'Eee, no dobra, spróbuję gdzie indziej...');
+          } else {
+            applyReputation(-6);
+            audio.playError();
+            ctx.toast('Błąd! Ten klient jest pełnoletni (-6 Renomy).', 'error');
+            makeClientLeave('angry', 'Przecież mam ukończone 18 lat! Spójrz na datę!');
+          }
+        } else if (act === 'id-sell-risk' && state.activeClient) {
+          const cli = state.activeClient;
+          closeModal();
+          if (!cli.isAdult) {
+            cli.minorBribeActive = true;
+            cli.currentSpeech = 'Dzięki szefie! Dorzucam +35% za dyskrecję, tylko cicho!';
+            cli.talkTimer = 1.8;
+            audio.playKey();
+            ctx.toast(`Przymknięto oko! Cena +35%: ${dane.formatPln(Math.round(cli.totalActualGr * 1.35))}`, 'warn');
+            syncClientBar();
+          }
+        } else if (act === 'id-accept') {
+          closeModal();
+          audio.playClick();
+        } else if (act === 'reject-fake' && state.activeClient) {
+          const cli = state.activeClient;
+          closeModal();
+          if (cli.hasFakeNote) {
+            session.dayStats.fakesCaught += 1;
+            session.totalStats.fakesCaught += 1;
+            applyReputation(4);
+            audio.playWin();
+            const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day);
+            cli.paymentNotes = cleanPay.notes;
+            cli.paidTotalGr = cleanPay.paidGr;
+            cli.hasFakeNote = false;
+            cli.fakeChecked = true;
+            cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+            cli.currentSpeech = `O rany, faktycznie podróbka! Przepraszam, daję prawdziwe ${dane.formatPln(cli.paidTotalGr)}.`;
+            cli.talkTimer = 2.0;
+            ctx.toast('Złapałeś fałszywkę Banku Mecepy! (+4 Renomy)', 'ok');
+            syncClientBar();
+            syncPosDock();
+          } else {
+            applyReputation(-5);
+            cli.patience = Math.max(0, cli.patience - 22);
+            cli.currentSpeech = 'Jak to fałszywy?! Prosto z bankomatu Banku Mecepy!';
+            cli.talkTimer = 1.8;
+            audio.playError();
+            ctx.toast('Błąd! Ten banknot jest w 100% prawdziwy (-5 Renomy).', 'error');
+            syncClientBar();
+            if (cli.patience <= 0) handleClientWalkOut();
+          }
+        } else if (act === 'accept-note') {
+          closeModal();
+          audio.playClick();
+        } else if (act === 'unpack-all') {
+          let totalAdded = 0;
+          while (session.deliveries.length > 0) {
+            const box = session.deliveries[0];
+            const res = dane.unpackDeliveryBox(session, box.id, box.count);
+            if (res.ok) totalAdded += res.added;
+            else break;
+          }
+          audio.playDrop();
+          ctx.toast(`Rozłożono wszystkie kartony (+${totalAdded} szt. na półki)!`, 'ok');
+          renderModal();
+        } else if (act === 'open-shop') {
+          openModal('shop');
+        } else if (act === 'open-upg') {
+          openModal('upgrades');
+        } else if (act === 'next-day') {
+          const { rentGr } = dane.startNextDay(session);
+          closeModal();
+          state.queue = [kli.generateClient(session)];
+          state.activeClient = null;
+          state.spawnTimer = 1.0;
+          resetPosState();
+          syncHudTop();
+          syncClientBar();
+          syncPosDock();
+          audio.playDoorBell();
+          ctx.toast(`Dzień ${session.day} rozpoczęty! (Czynsz: -${dane.formatPln(rentGr)})`, 'ok');
+        } else if (act === 'toggle-radio') {
+          const nextOn = !settings.radioEnabled;
+          settings = dane.saveSettings({ radioEnabled: nextOn });
+          state.radioOn = nextOn;
+          audio.setRadioEnabled(nextOn);
+          renderModal();
+        } else if (act === 'next-station') {
+          const nextIdx = ((settings.radioStation || 0) + 1) % RADIO_STATIONS.length;
+          settings = dane.saveSettings({ radioStation: nextIdx });
+          state.radioStation = nextIdx;
+          audio.setStation(nextIdx);
+          renderModal();
+        } else if (act === 'export-json') {
+          const r = dane.exportSaveFile(session);
+          ctx.toast(r.ok ? `Wyeksportowano: ${r.filename}` : r.reason, r.ok ? 'ok' : 'error');
+        } else if (act === 'import-json') {
+          closeModal();
+          fileInput.click();
+        } else if (act === 'to-menu') {
+          dane.saveAutosave(session);
+          renderMainMenu();
+        }
+      });
+
+      // Import z pliku .json
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            const r = dane.deserializeSession(parsed);
+            if (!r.ok) {
+              audio.playError();
+              ctx.toast(r.reason, 'error');
+            } else {
+              startPlaySession(r.session);
+              ctx.toast('Wczytano stan kiosku z pliku .json!', 'ok');
+            }
+          } catch (_err) {
+            audio.playError();
+            ctx.toast('Błędny format pliku .json.', 'error');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
+        e.target.value = '';
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 4F. KLAWIATURA (NUMPAD + ENTER, Q/W/E, A/D, I, M, ESC)
+    // -----------------------------------------------------------------------
+    ctx.on(document, 'keydown', (e) => {
+      if (destroyed) return;
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const k = e.key;
+      const low = k.toLowerCase();
+
+      if (k === 'Escape') {
+        if (state.modalType && state.modalType !== 'report') {
+          closeModal();
+        } else if (state.dragging) {
+          if (state.dragging.kind === 'product' && state.dragging.prodId) {
+            session.stock[state.dragging.prodId] = (session.stock[state.dragging.prodId] || 0) + 1;
+          }
+          state.dragging = null;
+          state.edgePanDir = 0;
+        } else if (screen === 'play' && session.phase === 'open') {
+          openModal('settings');
+        }
+        return;
+      }
+
+      if (screen !== 'play' || state.modalType || session.phase !== 'open') return;
+
+      // Obsługa Numpada i klawiszy cyfr dla kasy fiskalnej oraz terminala!
+      if ((k >= '0' && k <= '9') || k === ',' || k === '.') {
+        e.preventDefault();
+        appendPosKey(k === '.' ? ',' : k);
+        return;
+      }
+      if (k === 'Backspace') {
+        e.preventDefault();
+        appendPosKey('⌫');
+        return;
+      }
+      if (k === 'Delete') {
+        e.preventDefault();
+        appendPosKey('C');
+        return;
+      }
+      if (k === 'Enter') {
+        e.preventDefault();
+        if (!state.activeClient) return;
+        if (state.activeClient.visitType === 'scratch_win' || (state.activeClient.paymentMethod === 'cash' && state.activeClient.state === 'paying')) {
+          confirmGiveChange();
+        } else if (state.activeClient.visitType === 'shopping') {
+          confirmCharge();
+        }
+        return;
+      }
+
+      // Szybkie strefy kamery Q / W / E
+      if (low === 'q') { state.targetCamX = 380; syncHudTop(); return; }
+      if (low === 'w') { state.targetCamX = 1200; syncHudTop(); return; }
+      if (low === 'e') { state.targetCamX = 2020; syncHudTop(); return; }
+
+      // Kontrola wieku 18+
+      if (low === 'i' && state.activeClient && state.activeClient.hasAge18Item && state.activeClient.state !== 'leaving') {
+        state.activeClient.askedForId = true;
+        state.activeClient.idCardShown = true;
+        audio.playBill();
+        openModal('id');
+        return;
+      }
+
+      // Radio PRL
+      if (low === 'm') {
+        const nextOn = !settings.radioEnabled;
+        settings = dane.saveSettings({ radioEnabled: nextOn });
+        state.radioOn = nextOn;
+        audio.setRadioEnabled(nextOn);
+        ctx.toast(nextOn ? `Radio WŁ: ${audio.getStation().name}` : 'Radio WYŁ', 'info');
+        return;
+      }
+
+      if (low === 'a' || low === 'd' || low === 'arrowleft' || low === 'arrowright') {
+        e.preventDefault();
+        keysDown.add(low);
+      }
+    });
+
+    ctx.on(document, 'keyup', (e) => {
+      keysDown.delete(String(e.key || '').toLowerCase());
+    });
+
+    // -----------------------------------------------------------------------
+    // 4G. GŁÓWNA PĘTLA SYMULACJI I RENDERU (60 FPS)
+    // -----------------------------------------------------------------------
+    function tickFrame(dt) {
+      if (destroyed || !canvasApi) return;
+      const sysPaused = window.GameEngine && window.GameEngine.Stage && window.GameEngine.Stage.isPaused();
+      audio.setPaused(Boolean(sysPaused));
+      if (sysPaused) return;
+
+      elapsedTime += dt;
+
+      if (screen === 'menu') {
+        // Powolne, klimatyczne panoramowanie wnętrza kiosku w tle menu głównego
+        state.cameraX = 1200 + Math.sin(elapsedTime * 0.22) * 320;
+        gfx.renderScene(canvasApi.ctx, canvasApi.width, canvasApi.height, session, state, settings, elapsedTime);
+        return;
+      }
+
+      // 1. Płynny ruch kamery (klawiatura A/D + Edge Panning podczas przeciągania)
+      const camSpeed = 940;
+      if (keysDown.has('a') || keysDown.has('arrowleft')) state.targetCamX -= camSpeed * dt;
+      if (keysDown.has('d') || keysDown.has('arrowright')) state.targetCamX += camSpeed * dt;
+
+      state.edgePanDir = 0;
+      if (state.dragging && settings.edgePanning && pointerScreen.inside) {
+        const edgeBand = 92;
+        if (pointerScreen.x < edgeBand) {
+          state.edgePanDir = -1;
+          state.targetCamX -= 860 * dt;
+        } else if (pointerScreen.x > canvasApi.width - edgeBand) {
+          state.edgePanDir = 1;
+          state.targetCamX += 860 * dt;
+        }
+      }
+
+      const tf = gfx.computeViewportTransform(canvasApi.width, canvasApi.height, state.targetCamX);
+      state.targetCamX = dane.clamp(state.targetCamX, tf.minCamX, tf.maxCamX);
+      state.cameraX += (state.targetCamX - state.cameraX) * Math.min(1, dt * 11);
+
+      // Aktualizacja współrzędnych przeciąganego przedmiotu przy przesuwaniu kamery
+      if (state.dragging && pointerScreen.inside) {
+        const wp = gfx.screenToWorld(pointerScreen.x, pointerScreen.y, canvasApi.width, canvasApi.height, state.cameraX);
+        state.dragging.worldX = wp.x;
+        state.dragging.worldY = wp.y;
+      }
+
+      // 2. Logika czasu dnia, kolejki, cierpliwości i autoryzacji terminala
+      const hardModalPause = state.modalType === 'settings' || state.modalType === 'shop' || state.modalType === 'upgrades' || state.modalType === 'report';
+      const softModalSlow = state.modalType === 'id' || state.modalType === 'magnifier';
+
+      if (session.phase === 'open' && !hardModalPause) {
+        const simDt = softModalSlow ? dt * 0.25 : dt;
+        session.dayTimeSec = Math.min(session.dayDurationSec, session.dayTimeSec + simDt);
+
+        // Generowanie kolejki w tempie zależnym od Renomy
+        if (session.dayTimeSec < session.dayDurationSec && state.queue.length < 3) {
+          const repTier = dane.getReputationTier(session.reputation);
+          state.spawnTimer -= simDt;
+          if (state.spawnTimer <= 0) {
+            state.queue.push(kli.generateClient(session));
+            state.spawnTimer = repTier.spawnMin + Math.random() * (repTier.spawnMax - repTier.spawnMin);
+          }
+        }
+
+        // Przejście następnego klienta do okienka
+        if (!state.activeClient) {
+          if (session.dayTimeSec >= session.dayDurationSec) {
+            finishCurrentDay();
+          } else if (!session.shutterJammed && state.queue.length > 0) {
+            spawnNextActiveClient();
+          }
+        } else {
+          const cli = state.activeClient;
+          kli.tickClientAnim(cli, dt);
+
+          // Autoryzacja karty płatniczej na terminalu
+          if (state.terminalStatus === 'processing') {
+            state.terminalProcessTimer -= dt;
+            if (state.terminalProcessTimer <= 0) {
+              if (cli.cardFailsOnce) {
+                cli.cardFailsOnce = false;
+                state.terminalStatus = 'declined';
+                cli.handState = 'idle';
+                audio.playCard(false);
+                const cashPay = kli.buildCashPayment(cli.chargedGr, cli.tier, true, session.day);
+                cli.paymentMethod = 'cash';
+                cli.paymentNotes = cashPay.notes;
+                cli.paidTotalGr = cashPay.paidGr;
+                cli.hasFakeNote = cashPay.hasFake;
+                cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+                cli.state = 'paying';
+                state.drawerOpen = true;
+                state.changeTray = [];
+                cli.currentSpeech = `Ojej, odrzuciło kartę! Zapłacę gotówką — daję ${dane.formatPln(cli.paidTotalGr)}.`;
+                cli.talkTimer = 2.0;
+                ctx.toast('Terminal: odmowa środków! Klient płaci gotówką.', 'warn');
+                syncClientBar();
+                syncPosDock();
+              } else {
+                state.terminalStatus = 'approved';
+                cli.handState = 'idle';
+                audio.playCard(true);
+                completeShoppingTransaction(0);
+              }
+            }
+          }
+
+          // Upływ cierpliwości aktywnego klienta
+          if (cli.state === 'ordering' || cli.state === 'charging' || cli.state === 'paying') {
+            cli.patience = Math.max(0, cli.patience - simDt);
+            if (cli.patience <= 0) {
+              handleClientWalkOut();
+            }
+          } else if (cli.state === 'leaving' && cli.leaveProgress >= 1) {
+            state.activeClient = null;
+            syncClientBar();
+            syncPosDock();
+            if (session.dayTimeSec >= session.dayDurationSec) {
+              finishCurrentDay();
+            }
+          }
+        }
+
+        // Okresowy autozapis (co 35s)
+        autosaveAcc += dt;
+        if (autosaveAcc >= 35) {
+          autosaveAcc = 0;
+          dane.saveAutosave(session);
+        }
+      }
+
+      // 3. Odświeżanie zegara i paska cierpliwości co 0.25s
+      uiSyncAcc += dt;
+      if (uiSyncAcc >= 0.25) {
+        uiSyncAcc = 0;
+        syncHudTop();
+        if (state.activeClient && clientBarEl && clientBarEl.style.display !== 'none') {
+          const fill = clientBarEl.querySelector('.ksk-patience-fill');
+          if (fill) {
+            const pct = Math.max(0, Math.min(100, Math.round((state.activeClient.patience / Math.max(1, state.activeClient.maxPatience)) * 100)));
+            fill.style.width = `${pct}%`;
+            fill.style.background = pct > 55 ? '#22c55e' : (pct > 25 ? '#f59e0b' : '#ef4444');
+          }
+        }
+      }
+
+      // 4. Render pełnej panoramy kiosku 2D
+      gfx.renderScene(canvasApi.ctx, canvasApi.width, canvasApi.height, session, state, settings, elapsedTime);
+    }
+
+    buildShellDom();
+
+    if (initialSavedData && dane.getAutosaveSummary()) {
+      const r = dane.loadAutosave();
+      if (r.ok) startPlaySession(r.session);
+      else renderMainMenu();
+    } else {
+      renderMainMenu();
+    }
+
+    loop = ctx.loop.create(tickFrame, { maxDt: 0.05 });
+    loop.start();
+
+    ctx.addCleanup(() => {
+      destroyed = true;
+      if (loop) { loop.stop(); loop = null; }
+      if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+      if (canvasApi) { canvasApi.destroy(); canvasApi = null; }
+      if (screen === 'play' && session) dane.saveAutosave(session);
+      audio.destroy();
+    });
+
+    return {
+      pause() { if (loop) loop.pause(); audio.setPaused(true); },
+      resume() { if (loop) loop.resume(); audio.setPaused(false); },
+      getSaveData() {
+        if (screen !== 'play' || !session) return null;
+        dane.saveAutosave(session);
+        return {
+          data: { autosave: true },
+          summary: `Dzień ${session.day} · Kasa: ${dane.formatPln(session.moneyGr)} · Renoma: ${Math.round(session.reputation)}/100`
+        };
+      },
+      unmount() {
+        destroyed = true;
+        if (loop) { loop.stop(); loop = null; }
+        if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+        if (canvasApi) { canvasApi.destroy(); canvasApi = null; }
+        if (screen === 'play' && session) dane.saveAutosave(session);
+        audio.destroy();
+      }
+    };
+  }
+
+  // =========================================================================
+  // 5. REJESTRACJA W SILNIKU GIER (window.GameEngine)
+  // =========================================================================
+  GameEngine.register(GAME_ID, {
+    _instance: null,
+
+    mount(ctx, savedData) {
+      ctx.setHudConfig({ showScore: true, showTime: false, showMoves: true, showBest: true });
+      ctx.input.showTouchPad(false);
+      ctx.setUndoAvailable(false);
+      ctx.setHintAvailable(false);
+      ctx.setSubbar(null);
+
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v1.0...</div>';
+
+      let cancelled = false;
+      ctx.addCleanup(() => { cancelled = true; });
+
+      ensureDependencies()
+        .then(() => {
+          if (cancelled) return;
+          this._instance = createController(ctx, savedData);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          if (ctx.sound) ctx.sound.playError();
+          ctx.board.innerHTML = `<div class="mg-empty">${esc(err.message)}</div>`;
+          ctx.toast(err.message, 'error');
+        });
+    },
+
+    pause() { if (this._instance && typeof this._instance.pause === 'function') this._instance.pause(); },
+    resume() { if (this._instance && typeof this._instance.resume === 'function') this._instance.resume(); },
+    getSaveData() {
+      if (this._instance && typeof this._instance.getSaveData === 'function') return this._instance.getSaveData();
+      return null;
+    },
+    unmount() {
+      if (this._instance && typeof this._instance.unmount === 'function') this._instance.unmount();
+      this._instance = null;
+    }
+  });
+})();
