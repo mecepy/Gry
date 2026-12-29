@@ -1,19 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD
-   Plik: gra-kiosk-klienci.js (v1.1 — Moduł 6 Customowych Klientów Eventowych
-   + Eventy Dnia na Osiedlu + Rozszerzalne API registerCustomClient)
-   Zakres:
-     - Zaawansowany proceduralny generator postaci 2D wysokiej szczegółowości
-       (sylwetka, 10 ubrań, 6 kształtów twarzy, 8 karnacji, 6 stylów oczu,
-       7 nosów, 8 rodzajów zarostu, 14 fryzur, 7 okularów/detali, 11 nakryć
-       głowy w tym uszy kota i beret moherowy, mruganie, mowa, animacje)
-     - 4 poziomy klientów (Przechodzień -> Stały Bywalec -> Korpo -> VIP)
-     - 6 wbudowanych klientów specjalnych / eventowych z własnymi dialogami,
-       mechanikami i premiami (Kierownik PRL, Neko VIP, Tajny Inspektor 18+,
-       Fałszerz „Czarny Edek”, Kibic w Pośpiechu, Szlachcic Rodu Mecepych)
-     - 5 Eventów Dnia na Osiedlu wpływających na ruch i typy gości
-     - Generator portretu 1:1 na Dowód Osobisty + sylwetki kolejki za szybą
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v1.0)
+   Plik: gra-kiosk-klienci.js (v1.1 — Etap 2/5)
+   Zmiany v1.1:
+     - Brak limitu czasu na klienta (usunięty timer cierpliwości)
+     - Reakcje emocjonalne oparte na dokładności obsługi (licznik mistakes)
+     - Wsparcie Lampy UV Banku Mecepy (uvNote na fałszywkach) oraz Terminala 5G
+       bez losowych odmów płatności kartą (eq_fast_terminal)
+     - 6 wbudowanych gości specjalnych/eventowych + 5 Eventów Dnia na Osiedlu
+     - Pełna szczegółowość generatora 2D HD + API registerCustomClient()
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v1.1)
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
 (function () {
@@ -32,23 +27,23 @@
   const CLIENT_TIERS = Object.freeze([
     {
       tier: 1, id: 'casual', label: 'Przechodzień', badgeCol: '#94a3b8',
-      minItems: 1, maxItems: 2, patienceSec: 64, cardChance: 0.20,
-      tipBaseGr: 50, strictChange: false, richWeight: 0.4
+      minItems: 1, maxItems: 2, cardChance: 0.20,
+      tipBaseGr: 60, strictChange: false, richWeight: 0.4
     },
     {
       tier: 2, id: 'regular', label: 'Stały Bywalec', badgeCol: '#22c55e',
-      minItems: 1, maxItems: 3, patienceSec: 56, cardChance: 0.34,
-      tipBaseGr: 150, strictChange: false, richWeight: 0.8
+      minItems: 1, maxItems: 3, cardChance: 0.34,
+      tipBaseGr: 160, strictChange: false, richWeight: 0.8
     },
     {
-      tier: 3, id: 'rush', label: 'Pośpiech / Korpo', badgeCol: '#38bdf8',
-      minItems: 2, maxItems: 4, patienceSec: 40, cardChance: 0.68,
-      tipBaseGr: 350, strictChange: true, richWeight: 1.5
+      tier: 3, id: 'rush', label: 'Krawat / Korpo', badgeCol: '#38bdf8',
+      minItems: 2, maxItems: 4, cardChance: 0.68,
+      tipBaseGr: 360, strictChange: true, richWeight: 1.5
     },
     {
       tier: 4, id: 'vip', label: 'Klient Specjalny', badgeCol: '#f59e0b',
-      minItems: 3, maxItems: 5, patienceSec: 48, cardChance: 0.48,
-      tipBaseGr: 600, strictChange: true, richWeight: 2.2
+      minItems: 3, maxItems: 5, cardChance: 0.48,
+      tipBaseGr: 650, strictChange: true, richWeight: 2.2
     }
   ]);
 
@@ -135,6 +130,7 @@
       spawnMult: 1.0,
       fakeBonus: 0,
       cardBonus: 0,
+      tipEventMult: 1.0,
       eventPool: null
     },
     {
@@ -142,10 +138,11 @@
       name: 'Dzień Meczowy na Stadionie',
       badge: 'MECZ!',
       color: '#f97316',
-      desc: 'Szybsza kolejka, więcej kibiców po napoje, małpki i bilety. Krótsza cierpliwość, wyższe napiwki!',
+      desc: 'Wzmożony ruch i częste wizyty kibiców po napoje, małpki i bilety. Napiwki wyższe o +25%!',
       spawnMult: 0.72,
       fakeBonus: 0.03,
       cardBonus: -0.08,
+      tipEventMult: 1.25,
       eventPool: 'match_day'
     },
     {
@@ -153,10 +150,11 @@
       name: 'Dzień Wypłaty na Osiedlu',
       badge: 'WYPŁATA',
       color: '#4ade80',
-      desc: 'Klienci biorą większe koszyki i chętniej płacą dużymi banknotami Banku Mecepy (100–500 zł)!',
+      desc: 'Klienci biorą większe koszyki i chętniej płacą grubymi banknotami Banku Mecepy (100–500 zł)!',
       spawnMult: 0.84,
       fakeBonus: 0.04,
       cardBonus: -0.14,
+      tipEventMult: 1.20,
       eventPool: 'payday'
     },
     {
@@ -164,10 +162,11 @@
       name: 'Alert Banku Mecepy: Fałszerze!',
       badge: 'ALERT FAŁSZYWEK',
       color: '#ef4444',
-      desc: 'W okolicy krążą podróbki! Sprawdzaj banknoty pod lupą — za każdą wykrytą fałszywkę +4 Renomy.',
+      desc: 'W okolicy krążą podróbki! Sprawdzaj banknoty pod lupą — za każdą wykrytą fałszywkę +4 Renomy (lub +5 z Lampą UV).',
       spawnMult: 0.95,
       fakeBonus: 0.16,
       cardBonus: -0.22,
+      tipEventMult: 1.0,
       eventPool: 'counterfeit_wave'
     },
     {
@@ -179,6 +178,7 @@
       spawnMult: 0.92,
       fakeBonus: 0,
       cardBonus: 0.10,
+      tipEventMult: 1.0,
       eventPool: 'inspection_day'
     }
   ]);
@@ -225,9 +225,10 @@
     return Array.from(customClientsRegistry.values());
   }
 
-  // Pomocnik budowania bezpiecznych koszyków dla gości specjalnych (tylko odblokowane towary)
   function pickUnlockedBasket(session, preferredIds, fallbackCount = 2) {
     const dane = D();
+    const prodMod = P();
+    const allProds = prodMod ? prodMod.getAllProducts() : dane.PRODUCTS;
     const out = [];
     const used = new Set();
 
@@ -241,8 +242,8 @@
     }
 
     if (out.length === 0) {
-      const pool = dane.PRODUCTS.filter((p) => dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
-      const src = pool.length > 0 ? pool : dane.PRODUCTS.filter((p) => dane.isProductUnlocked(session, p.id));
+      const pool = allProds.filter((p) => dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
+      const src = pool.length > 0 ? pool : allProds.filter((p) => dane.isProductUnlocked(session, p.id));
       for (let k = 0; k < Math.min(fallbackCount, src.length); k++) {
         const chosen = src[k];
         if (!used.has(chosen.id)) {
@@ -254,9 +255,8 @@
     return out;
   }
 
-  // --- REJESTRACJA 6 WBUDOWANYCH KLIENTÓW EVENTOWYCH I SPECJALNYCH ---
   function initBuiltInSpecialClients() {
-    // 1. Kierownik Ruchu z PRL-u (Pan Wiesław) — nagradza czystą szybę i wysoką renomę!
+    // 1. Kierownik Ruchu z PRL-u (Pan Wiesław)
     registerCustomClient({
       id: 'prl_director',
       titleBadge: 'KIEROWNIK RUCHU',
@@ -291,7 +291,7 @@
       }
     });
 
-    // 2. Neko-Kolekcjonerka (Mika) — cyber-uszy kota, duży koszyk VIP, ogromny napiwek!
+    // 2. Neko-Kolekcjonerka (Mika)
     registerCustomClient({
       id: 'neko_vip',
       titleBadge: 'NEKO VIP',
@@ -321,7 +321,7 @@
       }
     });
 
-    // 3. Tajny Inspektor 18+ (wygląda młodo, testuje czujność na alkohol/tytoń!)
+    // 3. Tajny Inspektor 18+
     registerCustomClient({
       id: 'inspector_18',
       titleBadge: 'TEST 18+',
@@ -331,7 +331,7 @@
       gender: 'm',
       name: 'Kacper',
       surname: 'Weryfikator',
-      age: 17, // Nieletni pod przykrywką — odmowa daje nagrodę, sprzedaż daje mandat!
+      age: 17,
       forceEdgeMinor: true,
       forcePaymentMethod: 'cash',
       strictChange: true,
@@ -342,7 +342,7 @@
         eyeStyle: 'wide', nose: 'upturned', outfit: 'hoodie', outfitColor: OUTFIT_COLORS[3],
         glasses: 'none', headwear: 'baseball_cap', hatColor: '#1d4ed8', wrinkles: 0
       },
-      customGreeting: 'Eee... dzień dobry, poproszę coś mocniejszego z górnej półki albo z lodówki, szybko bo się spieszę!',
+      customGreeting: 'Eee... dzień dobry, poproszę coś mocniejszego z górnej półki albo z lodówki, tylko bez pytań!',
       basketFactory: (session) => pickUnlockedBasket(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
       onRefused18(session, helpers) {
         session.moneyGr += 3000;
@@ -352,7 +352,7 @@
       }
     });
 
-    // 4. Fałszerz „Czarny Edek” — ZAWSZE podaje fałszywy banknot Banku Mecepy!
+    // 4. Fałszerz „Czarny Edek”
     registerCustomClient({
       id: 'forger_edek',
       titleBadge: 'PODEJRZANY',
@@ -374,7 +374,7 @@
         eyeStyle: 'narrow', nose: 'hooked', outfit: 'leather', outfitColor: OUTFIT_COLORS[6],
         glasses: 'aviators', faceMark: 'scar', headwear: 'fedora', hatColor: '#dc2626'
       },
-      customGreeting: 'Cicho, szybko — biorę ten drobiazg, rozmienisz mi grubszą stówkę z Banku Mecepy?',
+      customGreeting: 'Cicho, spokojnie — biorę ten drobiazg, rozmienisz mi grubszą stówkę z Banku Mecepy?',
       basketFactory: (session) => pickUnlockedBasket(session, ['gum_mint', 'lighter', 'tissues', 'bar_nut'], 1),
       onFakeCaught(session, helpers) {
         session.moneyGr += 5000;
@@ -384,7 +384,7 @@
       }
     });
 
-    // 5. Kibic w Pośpiechu (krótka cierpliwość, konkretny zestaw meczowy, świetny napiwek)
+    // 5. Kibic na Trybuny
     registerCustomClient({
       id: 'stadium_fan',
       titleBadge: 'KIBIC',
@@ -397,18 +397,18 @@
       age: 27,
       forcePaymentMethod: 'cash',
       strictChange: false,
-      tipBonusGr: 500,
+      tipBonusGr: 550,
       appearancePatch: {
         build: 'broad', faceShape: 'square', skin: SKIN_TONES[1],
         hair: 'buzz', hairColor: HAIR_COLORS[2], beard: 'stubble',
         eyeStyle: 'wide', nose: 'wide', outfit: 'tracksuit', outfitColor: OUTFIT_COLORS[1],
         glasses: 'none', headwear: 'beanie', hatColor: '#dc2626'
       },
-      customGreeting: 'Szefie, zaraz pierwszy gwizdek! Podaj migiem zestaw na trybuny!',
+      customGreeting: 'Szefie, zaraz pierwszy gwizdek! Podaj zestaw na trybuny, będzie solidny napiwek!',
       basketFactory: (session) => pickUnlockedBasket(session, ['malpka_cherry', 'malpka_pure', 'drink_cola', 'ticket_90', 'lighter'], 3)
     });
 
-    // 6. Szlachcic z Rodu Mecepych (VIP płacący królewskim banknotem 500 zł!)
+    // 6. Szlachcic z Rodu Mecepych
     registerCustomClient({
       id: 'noble_mecepy',
       titleBadge: 'RÓD MECEPYCH',
@@ -437,7 +437,6 @@
       }
     });
 
-    // Powiązanie pul eventowych z Eventami Dnia
     registerEventPool('match_day', { clients: [customClientsRegistry.get('stadium_fan'), customClientsRegistry.get('neko_vip')] });
     registerEventPool('payday', { clients: [customClientsRegistry.get('noble_mecepy'), customClientsRegistry.get('neko_vip')] });
     registerEventPool('counterfeit_wave', { clients: [customClientsRegistry.get('forger_edek')] });
@@ -453,7 +452,6 @@
     const poolId = activeEventPoolId || (dayEvt && dayEvt.eventPool) || null;
     const pool = poolId ? eventPoolsRegistry.get(poolId) : null;
 
-    // 1. Najpierw większa szansa na gościa z aktywnego Eventu Dnia
     if (pool && Array.isArray(pool.clients)) {
       for (let i = 0; i < pool.clients.length; i++) {
         const c = pool.clients[i];
@@ -466,7 +464,6 @@
       }
     }
 
-    // 2. Ogólna pula customowych gości
     const candidates = [];
     customClientsRegistry.forEach((c) => {
       if ((c.minDay || 1) > day) return;
@@ -475,7 +472,6 @@
     });
     if (candidates.length === 0) return null;
 
-    // Tasowanie dla sprawiedliwego losowania
     const chosen = pick(candidates);
     if (chosen && chance(clamp(Number(chosen.weight) || 0.05, 0, 0.35))) {
       seenToday.push(chosen.id);
@@ -577,7 +573,7 @@
   }
 
   // =========================================================================
-  // 4. GENERATOR PŁATNOŚCI (BANK MECEPY + FAŁSZYWE BANKNOTY) I KOSZYKÓW
+  // 4. GENERATOR PŁATNOŚCI (BANK MECEPY + FAŁSZYWKI Z UV) I KOSZYKÓW
   // =========================================================================
   function makeSerial(prefix) {
     const num = randInt(100000, 999999);
@@ -649,6 +645,7 @@
       targetNote.isFake = true;
       targetNote.defect = defect.id;
       targetNote.defectHint = defect.hint;
+      targetNote.uvNote = defect.uvNote || defect.hint;
       if (defect.id === 'typo') {
         targetNote.fakeBankText = pick(defect.bankTexts);
       } else if (defect.id === 'wrong_color') {
@@ -677,7 +674,7 @@
       'Hej, wezmę',
       'Dzień dobry! Chciałbym',
       'Witam, podaj mi proszę',
-      'Szybciutko poproszę',
+      'Poproszę uprzejmie',
       'Cześć, biorę'
     ];
     if (parts.length === 1) return `${pick(openers)} ${parts[0]}.`;
@@ -733,6 +730,7 @@
     const prodMod = P();
     const repTier = dane.getReputationTier(session.reputation);
     const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
+    const hasTerminal5G = dane.hasUpgrade(session, 'eq_fast_terminal');
     const dayEvt = getDayEventById(session.dayEvent || 'normal');
     const customSpec = opts.customSpec || maybePickCustomClientSpec(session);
 
@@ -874,8 +872,8 @@
         })
       : { notes: [], paidGr: 0, hasFake: false };
 
-    const cardFailsOnce = visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.10);
-    const basePatience = Math.round(tierObj.patienceSec * (dayEvt.id === 'match_day' ? 0.86 : 1.0));
+    // Terminal 5G Bez Odmów (eq_fast_terminal) całkowicie eliminuje losowe odrzucenia karty!
+    const cardFailsOnce = !hasTerminal5G && visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.10);
 
     return {
       id: `cli_${nextClientId++}`,
@@ -912,8 +910,7 @@
       minorBribeActive: false,
       chargedGr: 0,
       expectedChangeGr: 0,
-      patience: basePatience,
-      maxPatience: basePatience,
+      mistakes: 0, // Licznik błędów przy tym kliencie (zastępuje timer!)
       strictChange: customSpec && customSpec.strictChange !== undefined ? Boolean(customSpec.strictChange) : tierObj.strictChange,
       tipBaseGr: tierObj.tipBaseGr + ((customSpec && customSpec.tipBonusGr) || 0),
       mood: 'neutral',
@@ -1502,7 +1499,6 @@
     ctx.translate(cx + sway, bottomY + breathe);
     ctx.scale(scale, scale);
 
-    // Złota aureola dla gości specjalnych (VIP / Eventowych)
     if (!isPortrait && client.specialBadge) {
       const g = ctx.createRadialGradient(0, headY + 12, 16, 0, headY + 12, 74);
       g.addColorStop(0, 'rgba(253, 224, 71, 0.24)');
@@ -1662,10 +1658,11 @@
       client.leaveProgress = Math.min(1, (client.leaveProgress || 0) + dt * 2.6);
     }
 
+    // Mina zależy od jakości obsługi (mistakes) i kontroli 18+, bez timera!
     if (client.state !== 'leaving' && client.mood !== 'happy') {
-      const r = client.patience / Math.max(1, client.maxPatience);
-      if (r < 0.25) client.mood = 'angry';
-      else if (r < 0.52) client.mood = 'annoyed';
+      const m = client.mistakes || 0;
+      if (m >= 2) client.mood = 'angry';
+      else if (m === 1) client.mood = 'annoyed';
       else if (!client.isAdult && client.hasAge18Item && client.askedForId) client.mood = 'nervous';
       else client.mood = 'neutral';
     }
