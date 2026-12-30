@@ -6,7 +6,7 @@
    gum, bar, wafer, lollipop, ticket, lighter, cig, cig_slim
    Wymaga: window.KioskDane (gra-kiosk-dane.js v3.0+)
    Zero emoji · 100% Canvas 2D
-   Eksport globalny: window.KioskProduktyyy
+   Eksport globalny: window.KioskProduktyyy444
    ========================================================================== */
 (function () {
   'use strict';
