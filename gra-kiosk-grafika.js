@@ -9,7 +9,7 @@
    Wymaga: window.KioskDane (v3.0+), window.KioskKlienci (v2.2+),
            window.KioskProdukty (v3.2+)
    Zero emoji · 100% Canvas 2D + SVG
-   Eksport globalny: window.KioskGrafika
+   Eksport globalny: window.KioskGrafikaaa
    ========================================================================== */
 (function () {
   'use strict';
