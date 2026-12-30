@@ -1,17 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v2.2 — Krok 1/6)
-   Zmiany v2.2:
-     - Naturalny, mocno losowy rytm klientów (rollNextSpawnDelay: fale 6–16s,
-       standard 18–48s oraz długie okresy ciszy 60–120s pod przycisk przewijania)
-     - Wydłużony dzień do 420s (7 min), zbalansowany pod dłuższe przerwy
-     - Ślady obiegu dla oryginalnych banknotów (BANKNOTE_WEAR_TYPES: naderwany
-       róg, mocne zagięcie, plamka po kawie) pod system alertu „Sprawdź banknot”
-     - Nowe ustawienia: edgePanHover (stałe przesuwanie kamery myszką przy
-       lewej/prawej krawędzi) oraz radioVolume (niezależna głośność Radia PRL)
-     - Obsługa stanu oświetlenia wnętrza (lightsOverride: auto / WŁ / WYŁ)
-     - Pełna zgodność ze wszystkimi 48 produktami, 18 ulepszeniami, 5 strefami
-       górnymi (z Magazynem Paczek po lewej) i 3 dołami pod ladą
+   Plik: gra-kiosk-dane.js (v3.0 — Etap 1/5)
+   Nowości v3.0:
+     - 67 produktów (+19 nowych: Nowy Regał [3], Lewy Dół GSM/Retro [8],
+       Prawy Dół Kram/Spiżarnia [8]) + nowe luźne szablony próśb klientów
+     - 26 ulepszeń (+8: 5 licencji, Dyspenser Reszty PRO, Zaplecze XL 10
+       kartonów, Kolumny Unitra Hi-Fi)
+     - 12 ozdób do sklepu (DECORATIONS) z zakupem, przełączaniem (wystaw/schowaj)
+       i bonusem +2% napiwków za każdą wystawioną ozdobę + migracja zapisów v6
+     - Algorytm optymalnego doboru reszty (getAutoChangeDenoms) pod telefon i PRO
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -22,10 +19,9 @@
   const SETTINGS_KEY = 'mecepy_kiosk_settings_v1';
   const RECORDS_KEY  = 'mecepy_kiosk_records_v1';
 
-  const DAY_DURATION_SEC = 420; // 7 min pełnego dnia (dopasowane pod losowe przerwy 60–120s)
+  const DAY_DURATION_SEC = 420;
   const START_DATE = Object.freeze({ y: 2026, m: 12, d: 29 });
 
-  // 5 stref górnej panoramy (3700×660) + 3 doły pod ladą
   const ZONES = Object.freeze({
     parcels:      { id: 'parcels',      label: 'Magazyn Paczek',    camX: 340,  camY: 0 },
     left:         { id: 'left',         label: 'Prasa & Zdrapki',   camX: 1030, camY: 0 },
@@ -88,7 +84,7 @@
   }
 
   // =========================================================================
-  // 2. WALUTA: BANK MECEPY — 6 BANKNOTÓW + 9 MONET + FAŁSZYWKI + ZUŻYCIE OBIEGOWE
+  // 2. WALUTA: BANK MECEPY — 6 BANKNOTÓW + 9 MONET + FAŁSZYWKI + ZUŻYCIE
   // =========================================================================
   const BANKNOTES = Object.freeze([
     {
@@ -157,6 +153,19 @@
   const BANKNOTE_MAP = new Map(BANKNOTES.map((b) => [b.valueGr, b]));
   const COIN_MAP = new Map(COINS.map((c) => [c.valueGr, c]));
 
+  function getAutoChangeDenoms(amountGr) {
+    let rem = Math.max(0, Math.round(Number(amountGr) || 0));
+    const out = [];
+    for (let i = 0; i < ALL_DENOMS.length && rem > 0; i++) {
+      const val = ALL_DENOMS[i].valueGr;
+      while (rem >= val && out.length < 40) {
+        out.push(val);
+        rem -= val;
+      }
+    }
+    return out;
+  }
+
   const FAKE_DEFECTS = Object.freeze([
     {
       id: 'typo',
@@ -185,7 +194,6 @@
     }
   ]);
 
-  // Ślady obiegu na w 100% ORYGINALNYCH banknotach (do zaakceptowania po sprawdzeniu!)
   const BANKNOTE_WEAR_TYPES = Object.freeze([
     {
       id: 'torn_corner',
@@ -210,7 +218,7 @@
   const BANKNOTE_WEAR_MAP = new Map(BANKNOTE_WEAR_TYPES.map((w) => [w.id, w]));
 
   // =========================================================================
-  // 3. KATALOG 48 PRODUKTÓW (TAGI · POZIOMY SŁODYCZY I MOCY · 3 DOŁY POD LADĄ)
+  // 3. KATALOG 67 PRODUKTÓW (48 BAZOWYCH + 19 NOWYCH CIEKAWYCH TOWARÓW v3.0)
   // =========================================================================
   const PRODUCTS = Object.freeze([
     // --- STREFA CENTRUM: PODAJNIKI PRZY LADZIE (row 2, col 0..8) ---
@@ -493,7 +501,7 @@
       aliases: ['paczkę chusteczek', 'chusteczki do nosa']
     },
 
-    // --- STREFA RIGHT_EXT: DYNAMICZNY REGAŁ PO PRAWEJ ---
+    // --- STREFA RIGHT_EXT: NOWY REGAŁ (3 RZĘDY × 3 KOLUMNY = 9 SLOTÓW) ---
     {
       id: 'chips_paprika', name: 'Chipsy Paprykowe', shortName: 'Chipsy Pap.', cat: 'slone', zone: 'right_ext',
       shelfRow: 0, shelfCol: 0, priceGr: 749, packSize: 6, packCostGr: 2650, age18: false,
@@ -536,8 +544,30 @@
       tags: ['napoj', 'cieple', 'herbata', 'cytryna', 'lekkie'], sweetness: 1, strength: 0,
       aliases: ['gorącą herbatę z cytryną', 'herbatkę na rozgrzewkę']
     },
+    // NOWE v3.0 na Nowym Regale (row 2, col 0..2):
+    {
+      id: 'yerba_can', name: 'Yerba Mate w Puszce', shortName: 'Yerba Mate', cat: 'napoje', zone: 'right_ext',
+      shelfRow: 2, shelfCol: 0, priceGr: 799, packSize: 8, packCostGr: 3600, age18: false,
+      unlockUpgrade: 'lic_snacks', shape: 'yerba', col1: '#15803d', col2: '#fef08a', col3: '#052e16',
+      tags: ['napoj', 'zimne', 'yerba', 'zdrowe', 'mocne'], sweetness: 1, strength: 2,
+      aliases: ['yerbę w puszce', 'naturalny pobudzacz yerba']
+    },
+    {
+      id: 'donut_glaze', name: 'Pączek z Lukrem', shortName: 'Pączek', cat: 'slodycze', zone: 'right_ext',
+      shelfRow: 2, shelfCol: 1, priceGr: 499, packSize: 8, packCostGr: 2150, age18: false,
+      unlockUpgrade: 'lic_bakery', shape: 'donut', col1: '#d97706', col2: '#f472b6', col3: '#78350f',
+      tags: ['slodkie', 'wypiek', 'przekaska', 'do_jedzenia', 'cieple'], sweetness: 3, strength: 0,
+      aliases: ['świeżego pączka z lukrem', 'pączka do kawy']
+    },
+    {
+      id: 'hotdog_bun', name: 'Hot-Dog z Rolki', shortName: 'Hot-Dog', cat: 'jedzenie', zone: 'right_ext',
+      shelfRow: 2, shelfCol: 2, priceGr: 899, packSize: 6, packCostGr: 3100, age18: false,
+      unlockUpgrade: 'lic_bakery', shape: 'hotdog', col1: '#f59e0b', col2: '#dc2626', col3: '#78350f',
+      tags: ['jedzenie', 'cieple', 'do_jedzenia', 'konkretne', 'slone'], sweetness: 0, strength: 0,
+      aliases: ['gorącego hot-doga', 'bułkę z parówką na ciepło']
+    },
 
-    // --- STREFA UNDER_CENTER: ŚRODKOWY DÓŁ POD LADĄ ---
+    // --- STREFA UNDER_CENTER: ŚRODKOWY DÓŁ POD LADĄ (4 SLOTY) ---
     {
       id: 'bag_plastic', name: 'Reklamówka Kioskowa', shortName: 'Reklamówka', cat: 'pod_lada', zone: 'under_center',
       shelfRow: 0, shelfCol: 0, priceGr: 99, packSize: 20, packCostGr: 800, age18: false,
@@ -565,6 +595,122 @@
       unlockUpgrade: 'lic_under_bulk', shape: 'glue', col1: '#facc15', col2: '#dc2626', col3: '#1e293b',
       tags: ['domowe', 'akcesoria', 'naprawa', 'pod_lada'], sweetness: 0, strength: 0,
       aliases: ['klej błyskawiczny', 'mocny klej do naprawy']
+    },
+
+    // --- STREFA UNDER_LEFT: LEWY DÓŁ POD LADĄ — GSM & SKARBY RETRO/HOBBY (8 NOWYCH!) ---
+    {
+      id: 'usb_cable', name: 'Kabel USB-C 1m', shortName: 'Kabel USB-C', cat: 'elektronika', zone: 'under_left',
+      shelfRow: 0, shelfCol: 0, priceGr: 1999, packSize: 5, packCostGr: 5900, age18: false,
+      unlockUpgrade: 'lic_tech', shape: 'cable', col1: '#0f172a', col2: '#38bdf8', col3: '#334155',
+      tags: ['elektronika', 'gsm', 'kabel', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['kabel USB-C do telefonu', 'kabelek do ładowania']
+    },
+    {
+      id: 'powerbank_mini', name: 'Mini Powerbank 5000', shortName: 'Powerbank', cat: 'elektronika', zone: 'under_left',
+      shelfRow: 0, shelfCol: 1, priceGr: 4499, packSize: 4, packCostGr: 11200, age18: false,
+      unlockUpgrade: 'lic_tech', shape: 'powerbank', col1: '#1e293b', col2: '#4ade80', col3: '#090d16',
+      tags: ['elektronika', 'gsm', 'premium', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['mały powerbank', 'ładowarkę przenośną']
+    },
+    {
+      id: 'earbuds_wired', name: 'Słuchawki Douszne', shortName: 'Słuchawki', cat: 'elektronika', zone: 'under_left',
+      shelfRow: 0, shelfCol: 2, priceGr: 2499, packSize: 5, packCostGr: 7600, age18: false,
+      unlockUpgrade: 'lic_tech', shape: 'earbuds', col1: '#f8fafc', col2: '#0ea5e9', col3: '#475569',
+      tags: ['elektronika', 'gsm', 'muzyka', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['słuchawki do telefonu', 'zwykłe słuchawki douszne']
+    },
+    {
+      id: 'sim_starter', name: 'Starter SIM 5G', shortName: 'Starter SIM', cat: 'elektronika', zone: 'under_left',
+      shelfRow: 0, shelfCol: 3, priceGr: 999, packSize: 10, packCostGr: 5600, age18: false,
+      unlockUpgrade: 'lic_tech', shape: 'simcard', col1: '#7c3aed', col2: '#fde047', col3: '#4c1d95',
+      tags: ['elektronika', 'gsm', 'karta', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['starter na kartę', 'kartę SIM z internetem']
+    },
+    {
+      id: 'cards_deck', name: 'Talia Kart Klasyczna', shortName: 'Talia Kart', cat: 'hobby', zone: 'under_left',
+      shelfRow: 1, shelfCol: 0, priceGr: 1199, packSize: 6, packCostGr: 3900, age18: false,
+      unlockUpgrade: 'lic_retro_hobby', shape: 'cards', col1: '#dc2626', col2: '#f8fafc', col3: '#1e293b',
+      tags: ['hobby', 'gra', 'relaks', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['talię kart do gry', 'karty do makao']
+    },
+    {
+      id: 'cassette_mix', name: 'Kaseta Magnetofonowa', shortName: 'Kaseta C60', cat: 'hobby', zone: 'under_left',
+      shelfRow: 1, shelfCol: 1, priceGr: 1499, packSize: 6, packCostGr: 4800, age18: false,
+      unlockUpgrade: 'lic_retro_hobby', shape: 'cassette', col1: '#f59e0b', col2: '#18181b', col3: '#78350f',
+      tags: ['hobby', 'retro', 'muzyka', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['czystą kasetę magnetofonową', 'kasetę retro do walkmana']
+    },
+    {
+      id: 'rubik_cube', name: 'Kostka Logiczna 3×3', shortName: 'Kostka 3×3', cat: 'hobby', zone: 'under_left',
+      shelfRow: 1, shelfCol: 2, priceGr: 1699, packSize: 5, packCostGr: 4900, age18: false,
+      unlockUpgrade: 'lic_retro_hobby', shape: 'cube', col1: '#2563eb', col2: '#eab308', col3: '#dc2626',
+      tags: ['hobby', 'gra', 'retro', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['kostkę do układania', 'kolorową kostkę logiczną']
+    },
+    {
+      id: 'comic_issue', name: 'Komiks Osiedlowy #1', shortName: 'Komiks #1', cat: 'hobby', zone: 'under_left',
+      shelfRow: 1, shelfCol: 3, priceGr: 1599, packSize: 6, packCostGr: 5200, age18: false,
+      unlockUpgrade: 'lic_retro_hobby', shape: 'comic', col1: '#e11d48', col2: '#fde047', col3: '#1e1b4b',
+      tags: ['hobby', 'prasa', 'retro', 'relaks', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['komiks osiedlowy', 'kolorowy komiks do poczytania']
+    },
+
+    // --- STREFA UNDER_RIGHT: PRAWY DÓŁ POD LADĄ — KRAM & SPIŻARNIA NOCNA (8 NOWYCH!) ---
+    {
+      id: 'umbrella_fold', name: 'Parasol Składany', shortName: 'Parasol', cat: 'domowe', zone: 'under_right',
+      shelfRow: 0, shelfCol: 0, priceGr: 2999, packSize: 4, packCostGr: 7200, age18: false,
+      unlockUpgrade: 'lic_everyday', shape: 'umbrella', col1: '#1d4ed8', col2: '#93c5fd', col3: '#0f172a',
+      tags: ['pogoda', 'deszcz', 'akcesoria', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['składany parasol', 'coś na deszcz']
+    },
+    {
+      id: 'sunglasses_retro', name: 'Okulary Przeciwsłoneczne', shortName: 'Okulary', cat: 'domowe', zone: 'under_right',
+      shelfRow: 0, shelfCol: 1, priceGr: 2499, packSize: 5, packCostGr: 7400, age18: false,
+      unlockUpgrade: 'lic_everyday', shape: 'sunglasses', col1: '#18181b', col2: '#f59e0b', col3: '#09090b',
+      tags: ['pogoda', 'slonce', 'akcesoria', 'retro', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['ciemne okulary przeciwsłoneczne', 'okulary na słońce']
+    },
+    {
+      id: 'padlock_brass', name: 'Kłódka Mosiężna', shortName: 'Kłódka', cat: 'domowe', zone: 'under_right',
+      shelfRow: 0, shelfCol: 2, priceGr: 1899, packSize: 5, packCostGr: 5600, age18: false,
+      unlockUpgrade: 'lic_everyday', shape: 'padlock', col1: '#eab308', col2: '#cbd5e1', col3: '#78350f',
+      tags: ['domowe', 'naprawa', 'akcesoria', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['mosiężną kłódkę', 'kłódkę do piwnicy']
+    },
+    {
+      id: 'air_freshener', name: 'Choinka Zapachowa', shortName: 'Choinka Zap.', cat: 'domowe', zone: 'under_right',
+      shelfRow: 0, shelfCol: 3, priceGr: 699, packSize: 10, packCostGr: 3200, age18: false,
+      unlockUpgrade: 'lic_everyday', shape: 'tree_scent', col1: '#16a34a', col2: '#fde047', col3: '#14532d',
+      tags: ['domowe', 'auto', 'swieze', 'akcesoria', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['choinkę zapachową do auta', 'zapach samochodowy']
+    },
+    {
+      id: 'ramen_cup', name: 'Zupka Chińska Ostra', shortName: 'Zupka Ostra', cat: 'jedzenie', zone: 'under_right',
+      shelfRow: 1, shelfCol: 0, priceGr: 549, packSize: 8, packCostGr: 2300, age18: false,
+      unlockUpgrade: 'lic_night_food', shape: 'ramen', col1: '#dc2626', col2: '#fef08a', col3: '#7f1d1d',
+      tags: ['jedzenie', 'do_jedzenia', 'ostre', 'slone', 'konkretne', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['ostrą zupkę chińską', 'zupkę w kubku na szybko']
+    },
+    {
+      id: 'kabanosy_pack', name: 'Kabanosy Wieprzowe', shortName: 'Kabanosy', cat: 'jedzenie', zone: 'under_right',
+      shelfRow: 1, shelfCol: 1, priceGr: 949, packSize: 6, packCostGr: 3300, age18: false,
+      unlockUpgrade: 'lic_night_food', shape: 'kabanosy', col1: '#991b1b', col2: '#fde68a', col3: '#450a0a',
+      tags: ['jedzenie', 'do_jedzenia', 'slone', 'przekaska', 'konkretne', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['paczkę kabanosów', 'suchą kiełbaskę na drogę']
+    },
+    {
+      id: 'pickle_jar', name: 'Słoik Ogórków Kisz.', shortName: 'Ogórki Kisz.', cat: 'jedzenie', zone: 'under_right',
+      shelfRow: 1, shelfCol: 2, priceGr: 1149, packSize: 5, packCostGr: 3400, age18: false,
+      unlockUpgrade: 'lic_night_food', shape: 'jar', col1: '#15803d', col2: '#fef9c3', col3: '#14532d',
+      tags: ['jedzenie', 'do_jedzenia', 'domowe', 'slone', 'pod_lada'], sweetness: 0, strength: 0,
+      aliases: ['słoik ogórków kiszonych', 'kiszeniaki pod zagrychę']
+    },
+    {
+      id: 'snus_mint', name: 'Woreczki Nikot. Mięta', shortName: 'Snus Mięta', cat: 'tyton', zone: 'under_right',
+      shelfRow: 1, shelfCol: 3, priceGr: 2199, packSize: 6, packCostGr: 8400, age18: true,
+      unlockUpgrade: 'lic_premium18', shape: 'snus', col1: '#0ea5e9', col2: '#f8fafc', col3: '#0c4a6e',
+      tags: ['tyton', 'mieta', 'premium', 'mocne', 'pod_lada'], sweetness: 0, strength: 3,
+      aliases: ['miętowe woreczki nikotynowe', 'mocnego snusa']
     }
   ]);
 
@@ -600,7 +746,7 @@
     const maxRowUsed = extProds.reduce((m, p, i) => {
       const r = p.shelfRow !== undefined ? p.shelfRow : Math.floor(i / colsPerRow);
       return Math.max(m, r);
-    }, 1);
+    }, 2);
     const totalRows = Math.max(3, maxRowUsed + 1);
 
     return {
@@ -677,175 +823,162 @@
   }
 
   // =========================================================================
-  // 5. LUŹNE PROŚBY KLIENTÓW + KOLOROWA OCENA DOPASOWANIA
+  // 5. LUŹNE PROŚBY KLIENTÓW + KOLOROWA OCENA DOPASOWANIA (ROZSZERZONE v3.0)
   // =========================================================================
   const REQUEST_TEMPLATES = Object.freeze([
     {
       id: 'sweet_choco',
       label: 'coś czekoladowego',
       phrases: ['coś czekoladowego do zjedzenia', 'jakąś czekoladę albo czekoladowego batona', 'coś słodkiego z czekoladą'],
-      exactTags: ['czekolada'],
-      partialTags: ['slodkie'],
-      excludeTags: ['vape', 'alkohol', 'napoj', 'guma'],
-      requireAge18: false,
-      minSweetness: 2
+      exactTags: ['czekolada'], partialTags: ['slodkie'], excludeTags: ['vape', 'alkohol', 'napoj', 'guma'],
+      requireAge18: false, minSweetness: 2
     },
     {
       id: 'sweet_any',
       label: 'coś słodkiego',
       phrases: ['coś słodkiego do przegryzienia', 'jakiegoś słodycza', 'coś małego i słodkiego'],
-      exactTags: ['slodkie'],
-      partialTags: ['guma'],
-      excludeTags: ['vape', 'alkohol', 'napoj'],
-      requireAge18: false,
-      minSweetness: 2,
-      partialIfLowSweet: true
+      exactTags: ['slodkie'], partialTags: ['guma'], excludeTags: ['vape', 'alkohol', 'napoj'],
+      requireAge18: false, minSweetness: 2, partialIfLowSweet: true
     },
     {
       id: 'sweet_light',
       label: 'lekką słodką przekąskę',
       phrases: ['jakąś lekką słodką przekąskę', 'coś słodkiego, ale nie za ciężkiego'],
-      exactTags: ['wafelek', 'lizak', 'guma'],
-      partialTags: ['slodkie'],
-      excludeTags: ['vape', 'alkohol', 'napoj', 'duze'],
+      exactTags: ['wafelek', 'lizak', 'guma'], partialTags: ['slodkie'], excludeTags: ['vape', 'alkohol', 'napoj', 'duze'],
       requireAge18: false
     },
     {
       id: 'salty_snack',
       label: 'coś słonego',
       phrases: ['coś słonego do chrupania', 'jakąś słoną przekąskę', 'coś do pochrupania'],
-      exactTags: ['slone'],
-      partialTags: ['orzech'],
-      excludeTags: ['slodkie', 'vape', 'alkohol', 'napoj'],
+      exactTags: ['slone'], partialTags: ['orzech', 'jedzenie'], excludeTags: ['slodkie', 'vape', 'alkohol', 'napoj'],
+      requireAge18: false
+    },
+    {
+      id: 'quick_meal',
+      label: 'coś konkretnego do zjedzenia',
+      phrases: ['coś konkretnego na głód', 'jakąś szybką szamę do ręki', 'coś do zjedzenia, bo padam z głodu'],
+      exactTags: ['konkretne'], partialTags: ['jedzenie', 'slone', 'wypiek'], excludeTags: ['vape', 'alkohol', 'napoj', 'guma'],
       requireAge18: false
     },
     {
       id: 'drink_cold',
       label: 'coś zimnego do picia',
       phrases: ['coś zimnego z lodówki', 'jakiś chłodny napój', 'coś do picia na zimno'],
-      exactTags: ['zimne'],
-      partialTags: ['napoj'],
-      excludeTags: ['alkohol', 'vape', 'zgrzewka'],
+      exactTags: ['zimne'], partialTags: ['napoj'], excludeTags: ['alkohol', 'vape', 'zgrzewka'],
       requireAge18: false
     },
     {
       id: 'drink_energy',
       label: 'coś na pobudzenie (18+)',
       phrases: ['jakiegoś energetyka', 'coś zimnego na pobudzenie'],
-      exactTags: ['energetyk'],
-      partialTags: ['kawa', 'cola'],
-      excludeTags: ['alkohol', 'vape'],
+      exactTags: ['energetyk'], partialTags: ['yerba', 'kawa', 'cola'], excludeTags: ['alkohol', 'vape'],
       requireAge18: true
     },
     {
       id: 'drink_hot',
       label: 'coś ciepłego do picia',
       phrases: ['coś ciepłego na wynos', 'gorący napój do ręki'],
-      exactTags: ['cieple'],
-      partialTags: ['napoj'],
-      excludeTags: ['alkohol', 'zimne'],
+      exactTags: ['cieple', 'napoj'], matchAllExact: true, partialTags: ['kawa', 'herbata'], excludeTags: ['alkohol', 'zimne', 'jedzenie'],
       requireAge18: false
     },
     {
       id: 'cig_any',
       label: 'jakieś papierosy (18+)',
       phrases: ['jakąś paczkę papierosów', 'obojętnie jakie fajki'],
-      exactTags: ['papierosy'],
-      partialTags: ['cygaretki', 'tyton'],
-      excludeTags: ['liquid', 'epet', 'alkohol'],
+      exactTags: ['papierosy'], partialTags: ['cygaretki', 'tyton'], excludeTags: ['liquid', 'epet', 'alkohol'],
       requireAge18: true
     },
     {
       id: 'cig_light',
       label: 'lekkie papierosy (18+)',
       phrases: ['jakieś lżejsze papierosy', 'coś słabszego do palenia'],
-      exactTags: ['papierosy', 'lekkie'],
-      matchAllExact: true,
-      partialTags: ['papierosy', 'mieta'],
-      excludeTags: ['liquid', 'epet', 'alkohol'],
+      exactTags: ['papierosy', 'lekkie'], matchAllExact: true, partialTags: ['papierosy', 'mieta'], excludeTags: ['liquid', 'epet', 'alkohol'],
       requireAge18: true
     },
     {
       id: 'cig_strong',
       label: 'mocne papierosy (18+)',
       phrases: ['mocne papierosy', 'coś konkretnego do zapalenia'],
-      exactTags: ['papierosy', 'mocne'],
-      matchAllExact: true,
-      partialTags: ['cygaretki', 'papierosy'],
-      excludeTags: ['liquid', 'epet', 'alkohol'],
+      exactTags: ['papierosy', 'mocne'], matchAllExact: true, partialTags: ['cygaretki', 'papierosy'], excludeTags: ['liquid', 'epet', 'alkohol'],
       requireAge18: true
     },
     {
       id: 'vape_any',
       label: 'coś z e-petów / vape (18+)',
       phrases: ['jakiegoś e-peta', 'jednorazówkę z górnej półki'],
-      exactTags: ['epet'],
-      partialTags: ['liquid', 'vape'],
-      excludeTags: ['alkohol', 'papierosy'],
+      exactTags: ['epet'], partialTags: ['liquid', 'vape'], excludeTags: ['alkohol', 'papierosy'],
       requireAge18: true
     },
     {
       id: 'malpka_any',
       label: 'jakąś małpkę (18+)',
       phrases: ['jakąś setkę z lodówki', 'dowolną małpkę'],
-      exactTags: ['malpka'],
-      partialTags: ['alkohol'],
-      excludeTags: ['vape', 'tyton', 'napoj'],
+      exactTags: ['malpka'], partialTags: ['alkohol'], excludeTags: ['vape', 'tyton', 'napoj'],
       requireAge18: true
     },
     {
       id: 'malpka_flavored',
       label: 'smakową małpkę (18+)',
       phrases: ['jakąś smakową małpkę', 'setkę o fajnym smaku'],
-      exactTags: ['malpka', 'smakowa'],
-      matchAllExact: true,
-      partialTags: ['malpka'],
-      excludeTags: ['vape', 'tyton', 'napoj'],
+      exactTags: ['malpka', 'smakowa'], matchAllExact: true, partialTags: ['malpka'], excludeTags: ['vape', 'tyton', 'napoj'],
       requireAge18: true
     },
     {
       id: 'press_any',
       label: 'coś do poczytania',
       phrases: ['jakąś gazetę albo krzyżówkę', 'coś do poczytania na przystanek'],
-      exactTags: ['prasa'],
-      partialTags: ['zdrapka'],
-      excludeTags: ['alkohol', 'tyton'],
+      exactTags: ['prasa'], partialTags: ['hobby', 'zdrapka'], excludeTags: ['alkohol', 'tyton'],
       requireAge18: false
     },
     {
       id: 'scratch_any',
       label: 'jakąś zdrapkę (18+)',
       phrases: ['dowolną zdrapkę', 'coś na szczęście z gabloty'],
-      exactTags: ['zdrapka'],
-      partialTags: ['krzyzowka'],
-      excludeTags: ['alkohol', 'tyton'],
+      exactTags: ['zdrapka'], partialTags: ['krzyzowka'], excludeTags: ['alkohol', 'tyton'],
       requireAge18: true
     },
     {
       id: 'fire_any',
       label: 'coś do ognia',
       phrases: ['coś do rozpalenia', 'zapalniczkę albo zapałki'],
-      exactTags: ['ogien'],
-      partialTags: ['akcesoria'],
-      excludeTags: ['tyton', 'alkohol'],
+      exactTags: ['ogien'], partialTags: ['akcesoria'], excludeTags: ['tyton', 'alkohol'],
       requireAge18: false
     },
     {
       id: 'ticket_any',
       label: 'jakiś bilet na autobus',
       phrases: ['jakiś bilet komunikacji', 'bilet na przejazd'],
-      exactTags: ['bilet'],
-      partialTags: ['drobne'],
-      excludeTags: ['prasa', 'alkohol'],
+      exactTags: ['bilet'], partialTags: ['drobne'], excludeTags: ['prasa', 'alkohol'],
       requireAge18: false
     },
     {
       id: 'bag_any',
       label: 'reklamówkę (pod ladą)',
       phrases: ['jakąś reklamówkę do spakowania', 'siatkę z pod lady'],
-      exactTags: ['torba'],
-      partialTags: ['pod_lada'],
-      excludeTags: ['alkohol', 'tyton'],
+      exactTags: ['torba'], partialTags: ['pod_lada'], excludeTags: ['alkohol', 'tyton'],
+      requireAge18: false
+    },
+    // NOWE v3.0:
+    {
+      id: 'tech_any',
+      label: 'coś z elektroniki / GSM (pod ladą)',
+      phrases: ['coś do telefonu z pod lady', 'jakiś gadżet GSM albo kabelek'],
+      exactTags: ['gsm'], partialTags: ['elektronika'], excludeTags: ['alkohol', 'tyton', 'jedzenie'],
+      requireAge18: false
+    },
+    {
+      id: 'hobby_any',
+      label: 'coś retro lub do zabawy (pod ladą)',
+      phrases: ['coś fajnego na nudę', 'jakiś gadżet retro albo karty z pod lady'],
+      exactTags: ['hobby'], partialTags: ['retro', 'prasa'], excludeTags: ['alkohol', 'tyton', 'jedzenie'],
+      requireAge18: false
+    },
+    {
+      id: 'everyday_any',
+      label: 'coś praktycznego do domu/auta',
+      phrases: ['coś praktycznego z kramu pod ladą', 'jakiś przydatny drobiazg do domu lub auta'],
+      exactTags: ['domowe', 'pod_lada'], matchAllExact: true, partialTags: ['akcesoria', 'pogoda'], excludeTags: ['alkohol', 'tyton', 'jedzenie'],
       requireAge18: false
     }
   ]);
@@ -904,7 +1037,7 @@
   }
 
   // =========================================================================
-  // 6. DRZEWKO 18 ULEPSZEŃ W 4 GAŁĘZIACH
+  // 6. DRZEWKO 26 ULEPSZEŃ W 4 GAŁĘZIACH (+8 NOWYCH W v3.0)
   // =========================================================================
   const UPGRADE_CATEGORIES = Object.freeze([
     { id: 'towar',     label: 'Licencje i Towar' },
@@ -914,13 +1047,14 @@
   ]);
 
   const UPGRADES = Object.freeze([
+    // --- GAŁĄŹ 1: LICENCJE I TOWAR (13) ---
     {
       id: 'lic_cigs_plus', cat: 'towar', name: 'Rozszerzony Tytoń (18+)',
       costGr: 14000, icon: 'box',
       desc: 'Odblokowuje Papierosy Slim (20,49 zł) i Zielone Klik (20,99 zł) na górnej półce.'
     },
     {
-      id: 'lic_under_bulk', cat: 'towar', name: 'Magazyn Pod Ladą',
+      id: 'lic_under_bulk', cat: 'towar', name: 'Magazyn Pod Ladą (Środek)',
       costGr: 15000, icon: 'box',
       desc: 'Odblokowuje w środkowym dole [S]: Zgrzewkę Wody 6× (16,99 zł) i Klej Błyskawiczny (6,49 zł).'
     },
@@ -930,19 +1064,44 @@
       desc: 'Odblokowuje 2 Zdrapki (z wygranymi do wypłaty!), Magazyn Moto, Baterie AA i Długopisy.'
     },
     {
+      id: 'lic_night_food', cat: 'towar', name: 'Spiżarnia Nocna (Prawy Dół)',
+      costGr: 16500, icon: 'box',
+      desc: 'Odblokowuje w Prawym Dole pod ladą: Zupkę Chińską Ostrą, Kabanosy i Ogórki Kiszone.'
+    },
+    {
+      id: 'lic_bakery', cat: 'towar', name: 'Strefa Ciepła: Pączki i Hot-Dogi',
+      costGr: 17500, icon: 'coffee',
+      desc: 'Dodaje na Nowym Regale [R] świeże Pączki z Lukrem (4,99 zł) oraz Hot-Dogi z Rolki (8,99 zł).'
+    },
+    {
+      id: 'lic_everyday', cat: 'towar', name: 'Kram Osiedlowy (Prawy Dół)',
+      costGr: 18000, icon: 'box',
+      desc: 'Odblokowuje w Prawym Dole pod ladą: Parasol Składany, Okulary, Kłódkę i Choinkę Zapachową.'
+    },
+    {
       id: 'lic_alcohol_plus', cat: 'towar', name: 'Smakowe Małpki i Energetyki',
       costGr: 18500, icon: 'fridge',
       desc: 'Dodaje Wiśniówkę, Orzechówkę, Energetyk Klasyk/Zero (18+) i Sok Pomarańczowy.'
     },
     {
-      id: 'lic_snacks', cat: 'towar', name: 'Nowy Regał: Przekąski i Czekolada',
+      id: 'lic_retro_hobby', cat: 'towar', name: 'Skarby Retro & Gry (Lewy Dół)',
+      costGr: 19000, icon: 'spark',
+      desc: 'Odblokowuje w Lewym Dole pod ladą: Talię Kart, Kasetę C60, Kostkę 3×3 i Komiks Osiedlowy.'
+    },
+    {
+      id: 'lic_snacks', cat: 'towar', name: 'Nowy Regał: Przekąski i Yerba',
       costGr: 19500, icon: 'box',
-      desc: 'Otwiera prawy segment półek (Chipsy Paprykowe, Orzeszki Solone, Paluszki i Czekoladę 100g).'
+      desc: 'Otwiera prawy segment półek [R]: Chipsy, Orzeszki, Paluszki, Czekoladę 100g i Yerba Mate.'
+    },
+    {
+      id: 'lic_tech', cat: 'towar', name: 'Kącik GSM pod Ladą (Lewy Dół)',
+      costGr: 24000, icon: 'spark',
+      desc: 'Odblokowuje w Lewym Dole wysokomarżowe akcesoria: Kabel USB-C, Powerbank, Słuchawki i Starter SIM.'
     },
     {
       id: 'lic_premium18', cat: 'towar', name: 'Gablota Premium 18+',
       costGr: 26000, icon: 'spark',
-      desc: 'Dodaje na prawym regale Cygaretki Waniliowe (24,99 zł) dla klientów Poz. 3–4.'
+      desc: 'Dodaje Cygaretki Waniliowe (24,99 zł) na Nowym Regale oraz Woreczki Nikotynowe (21,99 zł) w Prawym Dole.'
     },
     {
       id: 'lic_vape', cat: 'towar', name: 'Strefa Vape (E-pety i Liquidy)',
@@ -955,6 +1114,7 @@
       desc: 'Stawia ekspres po prawej — Kawa Czarna (8,99 zł), Latte (10,99 zł) i Herbata z Cytryną (7,49 zł).'
     },
 
+    // --- GAŁĄŹ 2: SPRZĘT I ERGONOMIA (6) ---
     {
       id: 'eq_wide_scanner', cat: 'sprzet', name: 'Skaner Szerokokątny Pro',
       costGr: 11000, icon: 'scan',
@@ -978,9 +1138,15 @@
     {
       id: 'eq_scanner', cat: 'sprzet', name: 'Integracja Skaner → Kasa',
       costGr: 24000, icon: 'scan',
-      desc: 'Po fizycznym zeskanowaniu towarów pozwala jednym klikiem (Spacja) przepisać sumę na kasę/terminal.'
+      desc: 'Po zeskanowaniu towarów pozwala jednym klikiem (Spacja) przepisać sumę na kasę/terminal.'
+    },
+    {
+      id: 'eq_auto_change', cat: 'sprzet', name: 'Dyspenser Reszty PRO',
+      costGr: 29000, icon: 'calc',
+      desc: 'Dodaje w szufladzie przycisk „Dobierz resztę”, który automatycznie układa idealne nominały!'
     },
 
+    // --- GAŁĄŹ 3: LOGISTYKA I PACZKI (3) ---
     {
       id: 'eq_fast_restock', cat: 'logistyka', name: 'Karta Hurtownika (-10%) + Wykładanie',
       costGr: 13500, icon: 'truck',
@@ -991,7 +1157,13 @@
       costGr: 16500, icon: 'parcel',
       desc: 'Rozbudowuje lewy regał paczek do 12 miejsc, podświetla paczkę po wpisaniu kodu i daje prowizję 6,50 zł.'
     },
+    {
+      id: 'eq_warehouse_xl', cat: 'logistyka', name: 'Powiększone Zaplecze (10 kartonów)',
+      costGr: 21000, icon: 'truck',
+      desc: 'Zwiększa pojemność dostaw z 6 do 10 kartonów i dokłada kolejne -5% rabatu w Hurtowni!'
+    },
 
+    // --- GAŁĄŹ 4: WIZERUNEK I RUCH (4) ---
     {
       id: 'eq_pricelist', cat: 'wizerunek', name: 'Ekran dla Klienta + Paragon',
       costGr: 9500, icon: 'list',
@@ -1003,6 +1175,11 @@
       desc: 'Szyba w okienku brudzi się o 55% wolniej (również w deszczu) — łatwiejszy bonus Renomy!'
     },
     {
+      id: 'eq_hifi_radio', cat: 'wizerunek', name: 'Kolumny Unitra Hi-Fi',
+      costGr: 15500, icon: 'spark',
+      desc: 'Gdy gra Radio PRL, klienci dają +10% napiwków, a co 3 obsłużona osoba dokłada +1 Renomy!'
+    },
+    {
       id: 'eq_led_sign', cat: 'wizerunek', name: 'Szyld LED „KIOSK MECEPY”',
       costGr: 24000, icon: 'neon',
       desc: 'Rozświetla witrynę po zmroku, przyciąga bogatszych klientów (Poz. 3–4) i +20% napiwków.'
@@ -1012,7 +1189,121 @@
   const UPGRADE_MAP = new Map(UPGRADES.map((u) => [u.id, u]));
 
   // =========================================================================
-  // 7. DYNAMICZNA RENOMA (0–100) + NATURALNY, LOSOWY RYTM KLIENTÓW (DO 2 MIN)
+  // 7. KATALOG 12 OZDOB WYSTROJU KIOSKU (KUPUJ I WYSTAWIAJ / CHOWAJ!)
+  // =========================================================================
+  const DECORATION_CATEGORIES = Object.freeze([
+    { id: 'all',    label: 'Wszystkie' },
+    { id: 'rosliny', label: 'Rośliny' },
+    { id: 'swiatlo', label: 'Światło & Neon' },
+    { id: 'klimat',  label: 'Klimat PRL & Gadżety' }
+  ]);
+
+  const DECORATIONS = Object.freeze([
+    {
+      id: 'dec_calendar_prl', cat: 'klimat', name: 'Zrywany Kalendarz PRL',
+      costGr: 3200, spot: 'Lewy słupek przy okienku',
+      desc: 'Klasyczny kalendarz ścienny z aktualnym dniem zmiany. (+2% napiwków)'
+    },
+    {
+      id: 'dec_cactus', cat: 'rosliny', name: 'Kaktus Kolumnowy w Doniczce',
+      costGr: 3500, spot: 'Lada obok Radia PRL',
+      desc: 'Soczysty zielony kaktus w terakotowej doniczce z małym kwiatkiem na czubku. (+2% napiwków)'
+    },
+    {
+      id: 'dec_prl_pennant', cat: 'klimat', name: 'Proporczyk Osiedlowy',
+      costGr: 4000, spot: 'Prawy słupek przy okienku',
+      desc: 'Złoto-bordowy proporczyk pamiątkowy z frędzlami. (+2% napiwków)'
+    },
+    {
+      id: 'dec_coffee_plant', cat: 'rosliny', name: 'Krzaczek Kawy w Doniczce',
+      costGr: 4800, spot: 'Blat przy lodówce / ekspresie',
+      desc: 'Lśniące ciemnozielone liście kawowca w ceramicznej osłonce. (+2% napiwków)'
+    },
+    {
+      id: 'dec_poster_retro', cat: 'klimat', name: 'Plakat „Synth ’89”',
+      costGr: 5000, spot: 'Boazeria po prawej od okienka',
+      desc: 'Retro plakat z zachodzącym słońcem i siatką neonową na boazerii. (+2% napiwków)'
+    },
+    {
+      id: 'dec_ivy', cat: 'rosliny', name: 'Bluszcz Pnący nad Oknem',
+      costGr: 5500, spot: 'Górna rama okienka',
+      desc: 'Gęste pnącze bluszczu zwieszające się nad okienkiem kasowym. (+2% napiwków)'
+    },
+    {
+      id: 'dec_plush_bear', cat: 'klimat', name: 'Pluszowy Miś Maskotka',
+      costGr: 6000, spot: 'Na półce nad radiem',
+      desc: 'Urocza maskotka pilnująca utargu z uśmiechem. (+2% napiwków)'
+    },
+    {
+      id: 'dec_maneki', cat: 'klimat', name: 'Machający Kotek Szczęścia',
+      costGr: 6500, spot: 'Lada na prawo od tacki',
+      desc: 'Złoty Maneki-Neko nieustannie machający łapką na bogaty utarg! (+2% napiwków)'
+    },
+    {
+      id: 'dec_fairy_lights', cat: 'swiatlo', name: 'Girlanda Lampek LED',
+      costGr: 7500, spot: 'Pod górną szafką i okienkiem',
+      desc: 'Ciepłe, delikatnie migoczące światełka robiące klimat po zmierzchu. (+2% napiwków)'
+    },
+    {
+      id: 'dec_lava_lamp', cat: 'swiatlo', name: 'Lampa Lawa Retro',
+      costGr: 8500, spot: 'Obok Radia PRL',
+      desc: 'Hipnotyzująca fioletowo-pomarańczowa lampa lawa z unoszącymi się bąblami. (+2% napiwków)'
+    },
+    {
+      id: 'dec_fishbowl', cat: 'klimat', name: 'Mini Akwarium ze Złotą Rybką',
+      costGr: 11000, spot: 'Blat między prasą a radiem',
+      desc: 'Szklana kula z roślinką, bąbelkami powietrza i pływającą złotą rybką! (+2% napiwków)'
+    },
+    {
+      id: 'dec_neon_open', cat: 'swiatlo', name: 'Neon „OTWARTE” w Oknie',
+      costGr: 13000, spot: 'Lewy dolny róg szyby okienka',
+      desc: 'Świecący różowo-cyjanowy neon widoczny z przystanku autobusowego. (+2% napiwków)'
+    }
+  ]);
+
+  const DECORATION_MAP = new Map(DECORATIONS.map((d) => [d.id, d]));
+
+  function hasDecoration(session, decId) {
+    return Boolean(session && Array.isArray(session.decorations) && session.decorations.indexOf(decId) >= 0);
+  }
+
+  function isDecorationActive(session, decId) {
+    return Boolean(session && Array.isArray(session.activeDecorations) && session.activeDecorations.indexOf(decId) >= 0);
+  }
+
+  function buyDecoration(session, decId) {
+    const d = DECORATION_MAP.get(decId);
+    if (!d) return { ok: false, reason: 'Nieznana ozdoba.' };
+    if (hasDecoration(session, decId)) return { ok: false, reason: 'Masz już tę ozdobę w sklepie.' };
+    if (session.moneyGr < d.costGr) return { ok: false, reason: `Brakuje ${formatPln(d.costGr - session.moneyGr)}.` };
+
+    session.moneyGr -= d.costGr;
+    if (!Array.isArray(session.decorations)) session.decorations = [];
+    if (!Array.isArray(session.activeDecorations)) session.activeDecorations = [];
+    session.decorations.push(decId);
+    if (session.activeDecorations.indexOf(decId) < 0) session.activeDecorations.push(decId);
+    return { ok: true, decoration: d };
+  }
+
+  function toggleDecoration(session, decId) {
+    if (!hasDecoration(session, decId)) return { ok: false, active: false };
+    if (!Array.isArray(session.activeDecorations)) session.activeDecorations = [];
+    const idx = session.activeDecorations.indexOf(decId);
+    if (idx >= 0) {
+      session.activeDecorations.splice(idx, 1);
+      return { ok: true, active: false };
+    }
+    session.activeDecorations.push(decId);
+    return { ok: true, active: true };
+  }
+
+  function getDecorationTipMult(session) {
+    const count = (session && Array.isArray(session.activeDecorations)) ? session.activeDecorations.length : 0;
+    return 1 + Math.min(0.24, count * 0.02);
+  }
+
+  // =========================================================================
+  // 8. DYNAMICZNA RENOMA (0–100) + NATURALNY, LOSOWY RYTM KLIENTÓW
   // =========================================================================
   const REPUTATION_TIERS = Object.freeze([
     { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMult: 1.45, tipMult: 0.40, richChance: 0.04 },
@@ -1029,25 +1320,14 @@
     return REPUTATION_TIERS[2];
   }
 
-  /**
-   * Naturalny generator przerw między klientami (v2.2):
-   *  - 24% szans: krótkie podejście / mała fala (7–17 s)
-   *  - 44% szans: spokojny, normalny odstęp (20–50 s)
-   *  - 32% szans: dłuższa cisza w kiosku (60–120 s — czas na porządki,
-   *    Hurtownię, radio albo kliknięcie „Przewiń ciszę ▸▸”!)
-   */
   function rollNextSpawnDelay(session, eventMult = 1.0) {
     const repTier = getReputationTier((session && session.reputation) || 50);
     const mult = (repTier.spawnMult || 1.0) * (Number(eventMult) || 1.0);
     const r = Math.random();
     let baseSec;
-    if (r < 0.24) {
-      baseSec = 7 + Math.random() * 10;      // 7–17 s
-    } else if (r < 0.68) {
-      baseSec = 20 + Math.random() * 30;     // 20–50 s
-    } else {
-      baseSec = 60 + Math.random() * 60;     // 60–120 s (1–2 minuty ciszy!)
-    }
+    if (r < 0.24) baseSec = 7 + Math.random() * 10;
+    else if (r < 0.68) baseSec = 20 + Math.random() * 30;
+    else baseSec = 60 + Math.random() * 60;
     return clamp(baseSec * mult, 5, 130);
   }
 
@@ -1094,27 +1374,23 @@
 
   function evaluateChange(expectedChangeGr, givenChangeGr, clientStrict = false) {
     const diff = givenChangeGr - expectedChangeGr;
-    if (diff === 0) {
-      return { ok: true, status: 'exact', repDelta: 1, breaksStreak: false, remark: 'Dzięki, co do grosza!' };
-    }
-    if (diff > 0) {
-      return { ok: true, status: 'overpaid', repDelta: 1, breaksStreak: false, lossGr: diff, remark: 'O, reszty aż za dużo, dzięki!' };
-    }
+    if (diff === 0) return { ok: true, status: 'exact', repDelta: 1, breaksStreak: false, remark: 'Dzięki, co do grosza!' };
+    if (diff > 0) return { ok: true, status: 'overpaid', repDelta: 1, breaksStreak: false, lossGr: diff, remark: 'O, reszty aż za dużo, dzięki!' };
     const shortBy = -diff;
-    if (!clientStrict && shortBy <= 2) {
-      return { ok: true, status: 'grosik_ok', repDelta: 0, breaksStreak: false, remark: 'A, grosika mogę darować!' };
-    }
-    if (shortBy <= 100) {
-      return { ok: false, status: 'short_retry', repDelta: -3, breaksStreak: true, remark: `Brakuje jeszcze ${formatPln(shortBy)} reszty!` };
-    }
+    if (!clientStrict && shortBy <= 2) return { ok: true, status: 'grosik_ok', repDelta: 0, breaksStreak: false, remark: 'A, grosika mogę darować!' };
+    if (shortBy <= 100) return { ok: false, status: 'short_retry', repDelta: -3, breaksStreak: true, remark: `Brakuje jeszcze ${formatPln(shortBy)} reszty!` };
     return { ok: false, status: 'short_angry', repDelta: -6, breaksStreak: true, remark: `Panie! Gdzie moje ${formatPln(shortBy)} reszty?!` };
   }
 
   // =========================================================================
-  // 8. PACZKI (8 / 12 SLOTÓW NA PEŁNYM LEWYM REGALE), DATY I ULEPSZENIA
+  // 9. PACZKI, DATY, POJEMNOŚĆ DOSTAW I ULEPSZENIA
   // =========================================================================
   function getParcelSlotCap(session) {
     return hasUpgrade(session, 'eq_parcels_pro') ? 12 : 8;
+  }
+
+  function getDeliveryCap(session) {
+    return hasUpgrade(session, 'eq_warehouse_xl') ? 10 : 6;
   }
 
   function getWindowDirtGainMult(session) {
@@ -1160,11 +1436,7 @@
 
     parcels.forEach((p) => {
       if (p.pickedUp) return;
-      if (p.id === targetParcelId) {
-        p.decoyCode = p.code;
-      } else {
-        p.decoyCode = makeRandomParcelCode(used);
-      }
+      p.decoyCode = p.id === targetParcelId ? p.code : makeRandomParcelCode(used);
     });
   }
 
@@ -1196,7 +1468,7 @@
   }
 
   // =========================================================================
-  // 9. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW
+  // 10. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v6)
   // =========================================================================
   const DEFAULT_SETTINGS = Object.freeze({
     radioEnabled: true,
@@ -1271,10 +1543,17 @@
     return hasUpgrade(session, p.unlockUpgrade);
   }
 
+  function getWholesaleDiscountPct(session) {
+    let pct = 0;
+    if (hasUpgrade(session, 'eq_fast_restock')) pct += 10;
+    if (hasUpgrade(session, 'eq_warehouse_xl')) pct += 5;
+    return pct;
+  }
+
   function getWholesalePackCostGr(session, prodOrId) {
     const p = typeof prodOrId === 'string' ? findProductDef(prodOrId) : prodOrId;
     if (!p) return 0;
-    const mult = hasUpgrade(session, 'eq_fast_restock') ? 0.90 : 1.0;
+    const mult = 1 - getWholesaleDiscountPct(session) / 100;
     return Math.round(p.packCostGr * mult);
   }
 
@@ -1310,7 +1589,7 @@
     });
 
     const session = {
-      version: 5,
+      version: 6,
       day: 1,
       date: Object.assign({}, START_DATE),
       dayEvent: 'normal',
@@ -1322,11 +1601,14 @@
       streak: 0,
       bestStreak: 0,
       cleanWindowBonusTick: 0,
+      hifiBonusTick: 0,
       windowDirt: 0.08,
       shutterJammed: false,
       weather: 'clear',
-      lightsOverride: null, // null = auto o zmierzchu/ulewie, true = WŁ, false = WYŁ
+      lightsOverride: null,
       upgrades: [],
+      decorations: [],
+      activeDecorations: [],
       stock,
       deliveries: [],
       parcels: [],
@@ -1388,7 +1670,10 @@
     const p = findProductDef(prodId);
     if (!p) return { ok: false, reason: 'Nieznany produkt.' };
     if (!isProductUnlocked(session, prodId)) return { ok: false, reason: 'Najpierw odblokuj odpowiednią licencję/półkę.' };
-    if (session.deliveries.length >= 6) return { ok: false, reason: 'Pod ladą nie zmieści się więcej kartonów (maks. 6) — najpierw je rozpakuj!' };
+    const cap = getDeliveryCap(session);
+    if (session.deliveries.length >= cap) {
+      return { ok: false, reason: `Pod ladą nie zmieści się więcej kartonów (maks. ${cap}) — najpierw je rozpakuj!` };
+    }
 
     const finalCostGr = getWholesalePackCostGr(session, p);
     if (session.moneyGr < finalCostGr) return { ok: false, reason: `Za mało gotówki (potrzeba ${formatPln(finalCostGr)}).` };
@@ -1422,7 +1707,7 @@
     rec.totalMinorsStopped += session.dayStats.minorsStopped;
     saveRecords(rec);
 
-    const rentGr = 2200 + session.upgrades.length * 420;
+    const rentGr = 2200 + session.upgrades.length * 360;
     session.moneyGr = Math.max(0, session.moneyGr - rentGr);
 
     session.day += 1;
@@ -1430,7 +1715,7 @@
     session.phase = 'open';
     session.dayTimeSec = 0;
     session.dayDurationSec = DAY_DURATION_SEC;
-    session.lightsOverride = null; // Nowy dzień wraca do automatu światła
+    session.lightsOverride = null;
     session._seenSpecialToday = [];
     session.dayStats = createEmptyDayStats();
 
@@ -1454,7 +1739,7 @@
   function serializeSession(session) {
     return {
       signature: SAVE_SIG,
-      schemaVersion: 5,
+      schemaVersion: 6,
       savedAt: new Date().toISOString(),
       day: session.day,
       date: session.date,
@@ -1467,6 +1752,8 @@
       weather: session.weather,
       lightsOverride: session.lightsOverride === undefined ? null : session.lightsOverride,
       upgrades: session.upgrades.slice(),
+      decorations: Array.isArray(session.decorations) ? session.decorations.slice() : [],
+      activeDecorations: Array.isArray(session.activeDecorations) ? session.activeDecorations.slice() : [],
       stock: Object.assign({}, session.stock),
       deliveries: session.deliveries.slice(),
       parcels: session.parcels.slice(),
@@ -1492,11 +1779,16 @@
     base.weather = raw.weather || 'clear';
     base.lightsOverride = raw.lightsOverride === true ? true : (raw.lightsOverride === false ? false : null);
     base.upgrades = Array.isArray(raw.upgrades) ? raw.upgrades.slice() : [];
+    base.decorations = Array.isArray(raw.decorations) ? raw.decorations.slice() : [];
+    base.activeDecorations = Array.isArray(raw.activeDecorations) ? raw.activeDecorations.slice() : base.decorations.slice();
     base.stock = Object.assign(base.stock, raw.stock || {});
 
+    // Jeśli gracz miał wcześniej kupioną licencję, do której doszły nowe towary v3.0 (np. Yerba w lic_snacks, Snus w lic_premium18), uzupełniamy po 4 szt.
     PRODUCTS.forEach((p) => {
       if (base.stock[p.id] === undefined) {
-        base.stock[p.id] = p.unlockUpgrade === null ? Math.min(8, p.packSize) : 0;
+        if (p.unlockUpgrade === null) base.stock[p.id] = Math.min(8, p.packSize);
+        else if (hasUpgrade(base, p.unlockUpgrade)) base.stock[p.id] = 4;
+        else base.stock[p.id] = 0;
       }
     });
 
@@ -1602,6 +1894,7 @@
     COINS,
     COIN_MAP,
     ALL_DENOMS,
+    getAutoChangeDenoms,
     FAKE_DEFECTS,
     BANKNOTE_WEAR_TYPES,
     BANKNOTE_WEAR_MAP,
@@ -1612,6 +1905,14 @@
     UPGRADE_CATEGORIES,
     UPGRADES,
     UPGRADE_MAP,
+    DECORATION_CATEGORIES,
+    DECORATIONS,
+    DECORATION_MAP,
+    hasDecoration,
+    isDecorationActive,
+    buyDecoration,
+    toggleDecoration,
+    getDecorationTipMult,
     REPUTATION_TIERS,
     clamp,
     formatPln,
@@ -1626,6 +1927,7 @@
     getDynamicRightShelfSlots,
     getDynamicUnderShelfSlots,
     getParcelSlotCap,
+    getDeliveryCap,
     getWindowDirtGainMult,
     getScannerHitboxBonus,
     generateParcelsForDay,
@@ -1640,6 +1942,7 @@
     saveRecords,
     hasUpgrade,
     isProductUnlocked,
+    getWholesaleDiscountPct,
     getWholesalePackCostGr,
     createSession,
     buyUpgrade,
