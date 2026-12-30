@@ -13,7 +13,7 @@
 
   const GAME_ID = 'kiosk';
   const STYLE_ID = 'ksk-v3-0-styles';
-  const CACHE_VER = '3.0';
+  const CACHE_VER = '3.2';
 
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kiosk-dane.js',     globalName: 'KioskDane' },
