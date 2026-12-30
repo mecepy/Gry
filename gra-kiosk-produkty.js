@@ -1,18 +1,16 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Produkty, Tekstury HD i Cenówki
-   Plik: gra-kiosk-produkty.js (v2.0 HD — Etap B2/6)
-   Zakres v2.0 HD:
-     - 30 szczegółowych kształtów opakowań obsługujących wszystkie 48 produktów
-       z gra-kiosk-dane.js v2.0 (w tym 12 nowych: wafelek, lizak, chipsy,
-       orzeszki, paluszki, czekolada 100g, cygaretki, herbata, reklamówka,
-       zapałki PRL, zgrzewka wody 6×, super klej)
-     - Offscreen Sprite Cache wysokiej rozdzielczości (DPR 2.0 / 2.5 / 3.5×)
-       + żywe warstwy animacji pary dla kawy i herbaty
-     - Cenówki półkowe z 18+, licznikiem sztuk i tooltipem dopasowanym do
-       rozszerzonej panoramy (right_ext + under)
-     - API rozbudowy: registerCustomProduct(), registerCustomRenderer(),
-       clearSpriteCache(), warmSpriteCache()
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v2.0)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Katalog Sprite'ów HD v3.0
+   Plik: gra-kiosk-produkty.js (v3.0 — Etap 2/5)
+   Zakres v3.0:
+     - 49 indywidualnych procedur rysujących Canvas 2D dla wszystkich 67 towarów
+       (w tym 19 nowych: Yerba Mate, Pączek, Hot-Dog, Kabel USB-C, Powerbank,
+       Słuchawki, Starter SIM, Talia Kart, Kaseta C60, Kostka 3×3, Komiks #1,
+       Parasol, Okulary, Kłódka, Choinka Zapachowa, Zupka Chińska, Kabanosy,
+       Słoik Ogórków i Woreczki Nikotynowe 18+)
+     - Offscreen sprite cache (DPR zależny od jakości: ultra/medium/low)
+     - Animowana para nad ciepłymi produktami (kawa, herbata, hot-dog)
+     - Czytelne cenówki na półkach + licznik sztuk + oznaczenia 18+ i BRAK
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.0)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskProdukty
    ========================================================================== */
@@ -20,9 +18,15 @@
   'use strict';
 
   function D() { return window.KioskDane; }
-  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-  function roundedRect(ctx, x, y, w, h, r) {
+  const customProducts = [];
+  const customProductMap = new Map();
+  const customDrawers = new Map();
+  const customSlotRects = new Map();
+  const spriteCache = new Map();
+  const thumbCache = new Map();
+
+  function rRect(ctx, x, y, w, h, r) {
     const rad = Math.max(0, Math.min(r || 0, w * 0.5, h * 0.5));
     ctx.beginPath();
     ctx.moveTo(x + rad, y);
@@ -33,82 +37,990 @@
     ctx.closePath();
   }
 
-  function hexToRgba(hex, alpha) {
-    const clean = String(hex || '#ffffff').replace('#', '');
-    if (clean.length !== 6) return `rgba(255,255,255,${alpha})`;
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return `rgba(${r},${g},${b},${alpha})`;
+  function getAllProducts() {
+    const base = (D() && Array.isArray(D().PRODUCTS)) ? D().PRODUCTS : [];
+    return customProducts.length === 0 ? base : base.concat(customProducts);
   }
 
-  function drawGlossStreak(ctx, x, y, w, h, alpha = 0.28) {
-    const g = ctx.createLinearGradient(x, y, x + w, y);
-    g.addColorStop(0, `rgba(255,255,255,0)`);
-    g.addColorStop(0.45, `rgba(255,255,255,${alpha})`);
-    g.addColorStop(1, `rgba(255,255,255,0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(x, y, w, h);
+  function getProductById(id) {
+    if (customProductMap.has(id)) return customProductMap.get(id);
+    return (D() && D().PRODUCT_MAP && D().PRODUCT_MAP.get(id)) || null;
   }
 
-  function drawMicroBarcode(ctx, x, y, w, h, darkColor = '#0f172a') {
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = darkColor;
-    let cx = x + 1;
-    let i = 0;
-    while (cx < x + w - 1.5) {
-      const bw = (i % 3 === 0) ? 1.4 : 0.7;
-      ctx.fillRect(cx, y + 1, bw, Math.max(1, h - 2));
-      cx += bw + ((i % 2 === 0) ? 1.1 : 0.8);
-      i++;
-    }
+  function getCustomSlotRect(prod) {
+    if (!prod || !prod.id) return null;
+    return customSlotRects.get(prod.id) || null;
   }
 
-  function drawTaxStamp(ctx, x, y, w, h) {
-    // Klasyczna zielono-niebieska banderola akcyzowa na wyrobach 18+
-    const g = ctx.createLinearGradient(x, y, x + w, y);
-    g.addColorStop(0, '#047857');
-    g.addColorStop(0.5, '#38bdf8');
-    g.addColorStop(1, '#047857');
-    ctx.fillStyle = g;
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillRect(x, y + h * 0.42, w, Math.max(0.7, h * 0.16));
+  function registerProduct(prodDef, customDrawFn = null, slotRect = null) {
+    if (!prodDef || !prodDef.id) return false;
+    if (!customProductMap.has(prodDef.id)) customProducts.push(prodDef);
+    customProductMap.set(prodDef.id, prodDef);
+    if (typeof customDrawFn === 'function') customDrawers.set(prodDef.id, customDrawFn);
+    if (slotRect) customSlotRects.set(prodDef.id, slotRect);
+    clearSpriteCache();
+    return true;
   }
 
   // =========================================================================
-  // 1. REJESTR DODATKOWYCH PRODUKTÓW, WŁASNYCH RENDERERÓW I CACHE HD
+  // 1. 49 PROCEDURALNYCH SPRITE'ÓW HD (PRZESTRZEŃ ROBOCZA 120×120)
   // =========================================================================
-  const customProducts = [];
-  const customProductMap = new Map();
-  const customRenderers = new Map();
-  const spriteCache = new Map();
-  const thumbCache = new Map();
-  const MAX_SPRITE_CACHE = 220;
+  function drawShape120(ctx, p) {
+    const c1 = p.col1 || '#38bdf8';
+    const c2 = p.col2 || '#f8fafc';
+    const c3 = p.col3 || '#0f172a';
+    const sh = p.shape || 'box';
 
-  let cachedQuality = 'ultra';
-  let qualityCheckedAt = 0;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
-  function resolveQuality(opts) {
-    if (opts && (opts.quality === 'low' || opts.quality === 'medium' || opts.quality === 'ultra')) {
-      return opts.quality;
+    // --- 1. GUMY DO ŻUCIA ---
+    if (sh === 'gum') {
+      const g = ctx.createLinearGradient(16, 30, 104, 96);
+      g.addColorStop(0, c2); g.addColorStop(0.28, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      rRect(ctx, 16, 30, 88, 62, 12); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      rRect(ctx, 22, 35, 76, 14, 6); ctx.fill();
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.ellipse(60, 66, 28, 16, -0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c3;
+      ctx.font = '900 16px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('FRESH', 60, 72);
+      return;
     }
-    const now = Date.now();
-    if (now - qualityCheckedAt > 1200) {
-      qualityCheckedAt = now;
-      try {
-        const s = D() && typeof D().loadSettings === 'function' ? D().loadSettings() : null;
-        if (s && s.graphicsQuality) cachedQuality = s.graphicsQuality;
-      } catch (_e) {}
+
+    // --- 2. BATON ---
+    if (sh === 'bar') {
+      ctx.save(); ctx.translate(60, 62); ctx.rotate(-0.16);
+      ctx.fillStyle = c3;
+      ctx.beginPath();
+      ctx.moveTo(-52, -16); ctx.lineTo(-44, -22); ctx.lineTo(44, -22); ctx.lineTo(52, -16);
+      ctx.lineTo(52, 16); ctx.lineTo(44, 22); ctx.lineTo(-44, 22); ctx.lineTo(-52, 16);
+      ctx.closePath(); ctx.fill();
+      const g = ctx.createLinearGradient(-44, -20, 44, 20);
+      g.addColorStop(0, c1); g.addColorStop(0.55, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, -44, -20, 88, 40, 5); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c2; rRect(ctx, -32, -10, 64, 20, 4); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(p.id === 'bar_nut' ? 'ORZECH' : 'CZEKO', 0, 5);
+      ctx.restore();
+      return;
     }
-    return cachedQuality;
+
+    // --- 3. WAFELEK ---
+    if (sh === 'wafer') {
+      const g = ctx.createLinearGradient(14, 34, 106, 86);
+      g.addColorStop(0, c1); g.addColorStop(0.6, c2); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 14, 36, 92, 48, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,53,15,0.38)'; ctx.lineWidth = 1.6;
+      for (let x = 22; x < 100; x += 12) { ctx.beginPath(); ctx.moveTo(x, 38); ctx.lineTo(x, 82); ctx.stroke(); }
+      ctx.fillStyle = '#fffbeb'; rRect(ctx, 28, 46, 64, 28, 4); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('WAFEL', 60, 65);
+      return;
+    }
+
+    // --- 4. LIZAK ---
+    if (sh === 'lollipop') {
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(60, 66); ctx.lineTo(60, 112); ctx.stroke();
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(62, 68); ctx.lineTo(62, 112); ctx.stroke();
+      const g = ctx.createRadialGradient(48, 34, 4, 60, 46, 32);
+      g.addColorStop(0, '#fca5a5'); g.addColorStop(0.55, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(60, 46, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.strokeStyle = c2; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(60, 46, 17, 0.4, Math.PI * 1.45); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.ellipse(49, 34, 7, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+
+    // --- 5. BILET KOMUNIKACJI ---
+    if (sh === 'ticket') {
+      ctx.fillStyle = c2; rRect(ctx, 14, 30, 92, 60, 5); ctx.fill();
+      ctx.fillStyle = c1; ctx.fillRect(14, 30, 92, 18);
+      ctx.strokeStyle = c3; ctx.lineWidth = 2.8; rRect(ctx, 14, 30, 92, 60, 5); ctx.stroke();
+      ctx.fillStyle = '#090d16'; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ZTM BILET', 60, 43);
+      ctx.fillStyle = c3; ctx.font = '900 22px "Space Grotesk", monospace';
+      ctx.fillText(p.id === 'ticket_90' ? '90m' : '20m', 60, 72);
+      ctx.fillStyle = '#334155';
+      for (let bx = 24; bx < 96; bx += 5) ctx.fillRect(bx, 79, (bx % 10 === 0) ? 2.5 : 1.2, 6);
+      return;
+    }
+
+    // --- 6. ZAPALNICZKA ---
+    if (sh === 'lighter') {
+      const g = ctx.createLinearGradient(36, 36, 84, 108);
+      g.addColorStop(0, '#f87171'); g.addColorStop(0.5, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 38, 36, 44, 74, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c2; rRect(ctx, 40, 14, 40, 26, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#334155'; ctx.fillRect(46, 18, 12, 16);
+      ctx.fillStyle = '#f59e0b'; rRect(ctx, 64, 22, 12, 12, 3); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(44, 42, 7, 60);
+      return;
+    }
+
+    // --- 7. PAPIEROSY KLASYCZNE & SLIM ---
+    if (sh === 'cig' || sh === 'cig_slim') {
+      const w = sh === 'cig_slim' ? 50 : 66;
+      const x = (120 - w) * 0.5;
+      ctx.fillStyle = c2; rRect(ctx, x, 14, w, 94, 6); ctx.fill();
+      const topG = ctx.createLinearGradient(x, 14, x + w, 56);
+      topG.addColorStop(0, c1); topG.addColorStop(1, c3);
+      ctx.fillStyle = topG;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, 14); ctx.lineTo(x + w - 6, 14); ctx.quadraticCurveTo(x + w, 14, x + w, 20);
+      ctx.lineTo(x + w, 46); ctx.lineTo(60, 58); ctx.lineTo(x, 46); ctx.lineTo(x, 20);
+      ctx.quadraticCurveTo(x, 14, x + 6, 14); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; rRect(ctx, x, 14, w, 94, 6); ctx.stroke();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x + 2, 46); ctx.lineTo(60, 58); ctx.lineTo(x + w - 2, 46); ctx.stroke();
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(x + 7, 74, w - 14, 24);
+      ctx.fillStyle = '#f8fafc'; ctx.font = '800 9px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('18+ TYTOŃ', 60, 89);
+      return;
+    }
+
+    // --- 8. E-PET (VAPE) ---
+    if (sh === 'vape') {
+      ctx.fillStyle = '#18181b'; rRect(ctx, 48, 10, 24, 20, 6); ctx.fill();
+      const g = ctx.createLinearGradient(36, 26, 84, 108);
+      g.addColorStop(0, c2); g.addColorStop(0.35, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 38, 26, 44, 84, 14); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; rRect(ctx, 44, 34, 8, 68, 4); ctx.fill();
+      ctx.fillStyle = '#090d16'; rRect(ctx, 48, 52, 24, 34, 4); ctx.fill();
+      ctx.fillStyle = c2; ctx.font = '800 9px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('VAPE', 60, 72);
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(60, 99, 3.5, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+
+    // --- 9. LIQUID DO E-PETA ---
+    if (sh === 'liquid') {
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.moveTo(54, 12); ctx.lineTo(66, 12); ctx.lineTo(69, 30); ctx.lineTo(51, 30); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c3; rRect(ctx, 44, 28, 32, 12, 3); ctx.fill();
+      const g = ctx.createLinearGradient(34, 40, 86, 108);
+      g.addColorStop(0, c2); g.addColorStop(0.3, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 36, 40, 48, 68, 10); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; rRect(ctx, 40, 56, 40, 36, 4); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 10px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('LIQ', 60, 74);
+      ctx.font = '700 8px monospace'; ctx.fillText('10ml', 60, 86);
+      return;
+    }
+
+    // --- 10. MAŁPKA 100ML ---
+    if (sh === 'malpka') {
+      ctx.fillStyle = '#dc2626'; rRect(ctx, 50, 10, 20, 13, 3); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      const g = ctx.createLinearGradient(30, 34, 90, 108);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.32, c1); g.addColorStop(0.8, c2); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(51, 23); ctx.lineTo(69, 23); ctx.lineTo(71, 36);
+      ctx.quadraticCurveTo(88, 42, 88, 56); ctx.lineTo(86, 102);
+      ctx.quadraticCurveTo(86, 110, 76, 110); ctx.lineTo(44, 110);
+      ctx.quadraticCurveTo(34, 110, 34, 102); ctx.lineTo(32, 56);
+      ctx.quadraticCurveTo(32, 42, 49, 36); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fffbeb'; rRect(ctx, 39, 54, 42, 36, 4); ctx.fill();
+      ctx.strokeStyle = c3; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = c3; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('100ml', 60, 70);
+      ctx.fillStyle = '#dc2626'; ctx.font = '800 9px Inter, sans-serif';
+      ctx.fillText('40%', 60, 83);
+      return;
+    }
+
+    // --- 11. PUSZKA (COLA / ENERGETYK) ---
+    if (sh === 'can') {
+      ctx.fillStyle = '#cbd5e1'; rRect(ctx, 36, 14, 48, 12, 4); ctx.fill();
+      const g = ctx.createLinearGradient(32, 22, 88, 22);
+      g.addColorStop(0, c3); g.addColorStop(0.28, c1); g.addColorStop(0.58, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 32, 20, 56, 88, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.24)'; ctx.fillRect(40, 24, 9, 80);
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(34, 54); ctx.lineTo(86, 42); ctx.lineTo(86, 70); ctx.lineTo(34, 82); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(p.id === 'drink_cola' ? 'COLA' : '⚡ NRG', 60, 66);
+      return;
+    }
+
+    // --- 12. BUTELKA (WODA / SOK) ---
+    if (sh === 'bottle') {
+      ctx.fillStyle = c3; rRect(ctx, 49, 8, 22, 12, 3); ctx.fill();
+      const g = ctx.createLinearGradient(34, 24, 86, 108);
+      g.addColorStop(0, c2); g.addColorStop(0.45, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(50, 20); ctx.lineTo(70, 20); ctx.lineTo(74, 34);
+      ctx.quadraticCurveTo(86, 42, 86, 56); ctx.lineTo(86, 102);
+      ctx.quadraticCurveTo(86, 110, 76, 110); ctx.lineTo(44, 110);
+      ctx.quadraticCurveTo(34, 110, 34, 102); ctx.lineTo(34, 56);
+      ctx.quadraticCurveTo(34, 42, 46, 34); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.fillRect(36, 54, 48, 30);
+      ctx.fillStyle = c3; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(p.id === 'drink_juice' ? 'SOK' : 'H2O', 60, 74);
+      return;
+    }
+
+    // --- 13. KUBEK KAWY & HERBATY ---
+    if (sh === 'coffee' || sh === 'tea') {
+      const g = ctx.createLinearGradient(32, 34, 88, 108);
+      g.addColorStop(0, c2); g.addColorStop(0.45, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(30, 34); ctx.lineTo(90, 34); ctx.lineTo(80, 108); ctx.lineTo(40, 108); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; rRect(ctx, 25, 22, 70, 14, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = sh === 'tea' ? '#fde047' : '#78350f';
+      ctx.fillRect(34, 56, 52, 26);
+      ctx.fillStyle = sh === 'tea' ? '#713f12' : '#fef3c7';
+      ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(sh === 'tea' ? 'TEA' : 'CAFFÈ', 60, 73);
+      return;
+    }
+
+    // --- 14. GAZETA & MAGAZYN ---
+    if (sh === 'newspaper' || sh === 'magazine') {
+      const g = ctx.createLinearGradient(16, 14, 104, 106);
+      g.addColorStop(0, c2); g.addColorStop(1, c1);
+      ctx.fillStyle = g; rRect(ctx, 18, 14, 84, 94, 4); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c3; ctx.fillRect(22, 18, 76, 18);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(sh === 'newspaper' ? 'DZIENNIK' : (p.id === 'crossword' ? 'KRZYŻÓWKI' : 'MOTO'), 60, 31);
+      ctx.fillStyle = 'rgba(15,23,42,0.22)';
+      ctx.fillRect(24, 42, 34, 28);
+      ctx.fillRect(64, 42, 32, 6); ctx.fillRect(64, 53, 32, 6); ctx.fillRect(64, 64, 24, 6);
+      ctx.fillRect(24, 76, 72, 6); ctx.fillRect(24, 88, 56, 6);
+      return;
+    }
+
+    // --- 15. ZDRAPKA ---
+    if (sh === 'scratch') {
+      const g = ctx.createLinearGradient(14, 24, 106, 96);
+      g.addColorStop(0, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 14, 24, 92, 72, 7); ctx.fill();
+      ctx.strokeStyle = c2; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = c2; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ZDRAPKA ★', 60, 42);
+      ctx.fillStyle = '#cbd5e1'; rRect(ctx, 24, 50, 72, 34, 4); ctx.fill();
+      ctx.fillStyle = '#475569'; ctx.font = '900 14px monospace';
+      ctx.fillText('?  ?  ?', 60, 72);
+      return;
+    }
+
+    // --- 16. BATERIE AA ---
+    if (sh === 'batteries') {
+      ctx.fillStyle = 'rgba(148,163,184,0.32)'; rRect(ctx, 16, 16, 88, 88, 8); ctx.fill();
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const bx = 24 + i * 19;
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(bx + 4, 24, 8, 5);
+        ctx.fillStyle = c1; ctx.fillRect(bx, 29, 16, 26);
+        ctx.fillStyle = c2; ctx.fillRect(bx, 55, 16, 40);
+        ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.6; ctx.strokeRect(bx, 29, 16, 66);
+      }
+      return;
+    }
+
+    // --- 17. DŁUGOPIS ---
+    if (sh === 'pen') {
+      ctx.save(); ctx.translate(60, 60); ctx.rotate(-0.68);
+      ctx.fillStyle = c1; rRect(ctx, -46, -8, 76, 16, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(30, -8); ctx.lineTo(50, 0); ctx.lineTo(30, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c3; ctx.fillRect(-38, -12, 24, 4);
+      ctx.restore();
+      return;
+    }
+
+    // --- 18. CHUSTECZKI ---
+    if (sh === 'tissues') {
+      ctx.fillStyle = c2; rRect(ctx, 18, 32, 84, 58, 10); ctx.fill();
+      ctx.fillStyle = c1; rRect(ctx, 18, 32, 84, 24, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; rRect(ctx, 18, 32, 84, 58, 10); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(60, 68, 22, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = c3; ctx.lineWidth = 1.6; ctx.stroke();
+      return;
+    }
+
+    // --- 19. CHIPSY ---
+    if (sh === 'chips') {
+      const g = ctx.createLinearGradient(20, 14, 100, 106);
+      g.addColorStop(0, c1); g.addColorStop(0.65, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(22, 16); ctx.lineTo(98, 16); ctx.quadraticCurveTo(104, 60, 98, 104);
+      ctx.lineTo(22, 104); ctx.quadraticCurveTo(16, 60, 22, 16); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(60, 60, 25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CHIPS', 60, 65);
+      return;
+    }
+
+    // --- 20. ORZESZKI ---
+    if (sh === 'peanuts') {
+      const g = ctx.createLinearGradient(24, 18, 96, 104);
+      g.addColorStop(0, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 24, 18, 72, 86, 10); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c2; rRect(ctx, 32, 34, 56, 48, 6); ctx.fill();
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath(); ctx.ellipse(50, 56, 9, 6, 0.4, 0, Math.PI * 2); ctx.ellipse(70, 62, 9, 6, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 10px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('SOLONE', 60, 77);
+      return;
+    }
+
+    // --- 21. PALUSZKI ---
+    if (sh === 'paluszki') {
+      ctx.fillStyle = c1; rRect(ctx, 26, 22, 68, 84, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = '#b45309';
+      for (let i = 0; i < 6; i++) ctx.fillRect(36 + i * 9, 10, 4.5, 28);
+      ctx.fillStyle = c2; ctx.fillRect(28, 52, 64, 24);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('PALUSZKI', 60, 68);
+      return;
+    }
+
+    // --- 22. CZEKOLADA 100G ---
+    if (sh === 'chocolate') {
+      const g = ctx.createLinearGradient(14, 24, 106, 96);
+      g.addColorStop(0, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 14, 26, 92, 68, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = '#5c2d16'; rRect(ctx, 76, 30, 26, 60, 3); ctx.fill();
+      ctx.strokeStyle = '#3b180a'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(79, 34, 20, 24); ctx.strokeRect(79, 62, 20, 24);
+      ctx.fillStyle = c2; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CZEKO', 46, 58);
+      ctx.font = '800 10px monospace'; ctx.fillText('100g', 46, 74);
+      return;
+    }
+
+    // --- 23. CYGARETKI ---
+    if (sh === 'cigarillo') {
+      const g = ctx.createLinearGradient(24, 16, 96, 106);
+      g.addColorStop(0, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 26, 16, 68, 90, 6); ctx.fill();
+      ctx.strokeStyle = c2; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = c2; ctx.lineWidth = 1.4; rRect(ctx, 33, 23, 54, 76, 3); ctx.stroke();
+      ctx.fillStyle = c2; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('GOLD', 60, 52);
+      ctx.font = '800 9px Inter, sans-serif'; ctx.fillText('CIGARILLO', 60, 68);
+      ctx.fillText('18+', 60, 88);
+      return;
+    }
+
+    // --- 24. REKLAMÓWKA ---
+    if (sh === 'bag') {
+      ctx.fillStyle = c1;
+      ctx.beginPath();
+      ctx.moveTo(24, 34); ctx.lineTo(38, 14); ctx.lineTo(48, 14); ctx.lineTo(48, 34);
+      ctx.lineTo(72, 34); ctx.lineTo(72, 14); ctx.lineTo(82, 14); ctx.lineTo(96, 34);
+      ctx.lineTo(92, 106); ctx.lineTo(28, 106); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(60, 70, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('MK', 60, 75);
+      return;
+    }
+
+    // --- 25. ZAPAŁKI PRL ---
+    if (sh === 'matches') {
+      ctx.fillStyle = '#78350f'; rRect(ctx, 22, 32, 76, 56, 4); ctx.fill();
+      ctx.fillStyle = c1; rRect(ctx, 22, 32, 76, 44, 4); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; rRect(ctx, 22, 32, 76, 56, 4); ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(60, 54, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.font = '900 9px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('PRL', 60, 57);
+      return;
+    }
+
+    // --- 26. ZGRZEWKA WODY 6× ---
+    if (sh === 'water_pack') {
+      ctx.fillStyle = 'rgba(186,230,253,0.42)'; rRect(ctx, 14, 24, 92, 82, 8); ctx.fill();
+      for (let i = 0; i < 3; i++) {
+        const bx = 22 + i * 27;
+        ctx.fillStyle = c3; ctx.fillRect(bx + 7, 18, 10, 7);
+        ctx.fillStyle = c1; rRect(ctx, bx, 26, 24, 74, 5); ctx.fill();
+        ctx.strokeStyle = '#0c4a6e'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = c2; ctx.fillRect(bx + 2, 52, 20, 18);
+      }
+      ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2.4; rRect(ctx, 14, 24, 92, 82, 8); ctx.stroke();
+      ctx.fillStyle = '#090d16'; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('6× H2O', 60, 66);
+      return;
+    }
+
+    // --- 27. KLEJ BŁYSKAWICZNY ---
+    if (sh === 'glue') {
+      ctx.fillStyle = c1; rRect(ctx, 22, 12, 76, 96, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = c2; ctx.fillRect(24, 16, 72, 20);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('SUPER KLEJ', 60, 30);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.moveTo(54, 42); ctx.lineTo(66, 42); ctx.lineTo(72, 96); ctx.lineTo(48, 96); ctx.closePath(); ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    // =======================================================================
+    // NOWE 19 SPRITE'ÓW v3.0 ULTRA HD
+    // =======================================================================
+
+    // --- 28. YERBA MATE W PUSZCE ---
+    if (sh === 'yerba') {
+      ctx.fillStyle = '#cbd5e1'; rRect(ctx, 36, 14, 48, 10, 4); ctx.fill();
+      const g = ctx.createLinearGradient(32, 20, 88, 20);
+      g.addColorStop(0, c3); g.addColorStop(0.32, c1); g.addColorStop(0.7, '#22c55e'); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 32, 20, 56, 88, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Liść ostrokrzewu
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(60, 34); ctx.quadraticCurveTo(78, 48, 60, 66); ctx.quadraticCurveTo(42, 48, 60, 34); ctx.fill();
+      ctx.strokeStyle = c3; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(60, 38); ctx.lineTo(60, 64); ctx.stroke();
+      ctx.fillStyle = '#052e16'; rRect(ctx, 36, 70, 48, 22, 4); ctx.fill();
+      ctx.fillStyle = c2; ctx.font = '900 11px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('YERBA', 60, 85);
+      return;
+    }
+
+    // --- 29. PĄCZEK Z LUKREM ---
+    if (sh === 'donut') {
+      const dough = ctx.createRadialGradient(54, 52, 8, 60, 62, 42);
+      dough.addColorStop(0, '#fbbf24'); dough.addColorStop(0.7, c1); dough.addColorStop(1, c3);
+      ctx.fillStyle = dough;
+      ctx.beginPath(); ctx.ellipse(60, 64, 42, 34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Różowy lukier falujący na górze
+      ctx.fillStyle = c2;
+      ctx.beginPath();
+      ctx.ellipse(60, 56, 36, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#be185d'; ctx.lineWidth = 1.6; ctx.stroke();
+      // Dziurka + kolorowa posypka
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath(); ctx.ellipse(60, 58, 11, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+      const spr = [[40,48,'#fde047'],[52,40,'#38bdf8'],[72,44,'#ffffff'],[80,58,'#4ade80'],[44,64,'#fef08a'],[74,66,'#fde047']];
+      for (let i = 0; i < spr.length; i++) {
+        ctx.fillStyle = spr[i][2];
+        ctx.save(); ctx.translate(spr[i][0], spr[i][1]); ctx.rotate(i * 0.7);
+        ctx.fillRect(-4, -1.6, 8, 3.2); ctx.restore();
+      }
+      return;
+    }
+
+    // --- 30. HOT-DOG Z ROLKI ---
+    if (sh === 'hotdog') {
+      ctx.save(); ctx.translate(60, 62); ctx.rotate(-0.22);
+      // Biała papierowa serwetka pod spodem
+      ctx.fillStyle = '#f8fafc'; rRect(ctx, -38, 4, 76, 26, 6); ctx.fill();
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.8; ctx.stroke();
+      // Chrupiąca bułka
+      const bunG = ctx.createLinearGradient(0, -24, 0, 22);
+      bunG.addColorStop(0, '#fcd34d'); bunG.addColorStop(0.55, c1); bunG.addColorStop(1, c3);
+      ctx.fillStyle = bunG; rRect(ctx, -44, -20, 88, 36, 16); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      // Parówka
+      ctx.fillStyle = c2; rRect(ctx, -48, -11, 96, 16, 8); ctx.fill();
+      ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 2; ctx.stroke();
+      // Zygzak musztardy
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      for (let x = -36; x <= 36; x += 12) {
+        if (x === -36) ctx.moveTo(x, -3);
+        else ctx.lineTo(x, (x / 12) % 2 === 0 ? -8 : 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // --- 31. KABEL USB-C ---
+    if (sh === 'cable') {
+      // Zwinięta pętla kabla w oplocie
+      ctx.strokeStyle = c1; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.ellipse(60, 62, 34, 24, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = c2; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(60, 62, 34, 24, 0, 0.2, Math.PI * 1.4); ctx.stroke();
+      // Opaska rzepowa
+      ctx.fillStyle = c2; rRect(ctx, 51, 30, 18, 16, 3); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2; ctx.stroke();
+      // Dwie wtyczki USB-C u góry
+      for (let s = -1; s <= 1; s += 2) {
+        const wx = 60 + s * 20 - 8;
+        ctx.fillStyle = '#cbd5e1'; rRect(ctx, wx + 3, 14, 10, 10, 2); ctx.fill();
+        ctx.fillStyle = c1; rRect(ctx, wx, 22, 16, 18, 3); ctx.fill();
+        ctx.strokeStyle = c2; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+      ctx.fillStyle = '#f8fafc'; ctx.font = '900 10px "Space Grotesk", monospace'; ctx.textAlign = 'center';
+      ctx.fillText('USB-C', 60, 66);
+      return;
+    }
+
+    // --- 32. MINI POWERBANK 5000 ---
+    if (sh === 'powerbank') {
+      const g = ctx.createLinearGradient(28, 16, 92, 106);
+      g.addColorStop(0, '#475569'); g.addColorStop(0.35, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 28, 16, 64, 90, 12); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Górny port USB
+      ctx.fillStyle = '#090d16'; rRect(ctx, 48, 22, 24, 7, 2); ctx.fill();
+      // 4 zielone diody LED poziomu baterii
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = c2;
+        ctx.beginPath(); ctx.arc(44 + i * 11, 44, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Ikona błyskawicy + pojemność
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(64, 54); ctx.lineTo(52, 72); ctx.lineTo(61, 72); ctx.lineTo(56, 88); ctx.lineTo(70, 68); ctx.lineTo(61, 68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '800 10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('5000', 60, 99);
+      return;
+    }
+
+    // --- 33. SŁUCHAWKI DOUSZNE ---
+    if (sh === 'earbuds') {
+      ctx.fillStyle = '#1e293b'; rRect(ctx, 18, 16, 84, 88, 9); ctx.fill();
+      ctx.strokeStyle = c2; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(224,242,254,0.16)'; rRect(ctx, 26, 26, 68, 56, 6); ctx.fill();
+      // Dwie białe słuchawki z niebieskim akcentem
+      for (let s = -1; s <= 1; s += 2) {
+        const ex = 60 + s * 17;
+        ctx.strokeStyle = c1; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(ex, 48); ctx.lineTo(ex, 76); ctx.stroke();
+        ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(ex, 44, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(ex + s * 4, 44, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#f8fafc'; ctx.font = '900 10px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('AUDIO', 60, 96);
+      return;
+    }
+
+    // --- 34. STARTER SIM 5G ---
+    if (sh === 'simcard') {
+      const g = ctx.createLinearGradient(18, 14, 102, 106);
+      g.addColorStop(0, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 18, 14, 84, 92, 7); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = c2; ctx.font = '900 18px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('5G SIM', 60, 38);
+      // Karta SIM ze złotym chipem
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(36, 48); ctx.lineTo(76, 48); ctx.lineTo(84, 56); ctx.lineTo(84, 94); ctx.lineTo(36, 94); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#eab308'; rRect(ctx, 46, 58, 28, 24, 4); ctx.fill();
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(60, 58); ctx.lineTo(60, 82); ctx.moveTo(46, 70); ctx.lineTo(74, 70); ctx.stroke();
+      return;
+    }
+
+    // --- 35. TALIA KART KLASYCZNA ---
+    if (sh === 'cards') {
+      ctx.save(); ctx.translate(68, 56); ctx.rotate(0.14);
+      ctx.fillStyle = '#ffffff'; rRect(ctx, -26, -38, 52, 76, 5); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.restore();
+      const g = ctx.createLinearGradient(22, 20, 84, 102);
+      g.addColorStop(0, c1); g.addColorStop(1, '#7f1d1d');
+      ctx.fillStyle = g; rRect(ctx, 22, 22, 62, 82, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = c2; rRect(ctx, 29, 29, 48, 68, 4); ctx.fill();
+      // Czerwony romb (Karo) + A
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.moveTo(53, 47); ctx.lineTo(65, 63); ctx.lineTo(53, 79); ctx.lineTo(41, 63); ctx.closePath(); ctx.fill();
+      ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('A', 33, 43);
+      return;
+    }
+
+    // --- 36. KASETA MAGNETOFONOWA C60 ---
+    if (sh === 'cassette') {
+      ctx.fillStyle = c2; rRect(ctx, 10, 26, 100, 68, 6); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Kultowa pomarańczowa etykieta PRL
+      ctx.fillStyle = c1; rRect(ctx, 16, 32, 88, 38, 4); ctx.fill();
+      ctx.fillStyle = '#090d16'; ctx.font = '900 10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('UNITRA · C-60', 60, 44);
+      // Okienko taśmy i dwie zębate szpule
+      ctx.fillStyle = '#0f172a'; rRect(ctx, 28, 48, 64, 18, 8); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(42, 57, 6.5, 0, Math.PI * 2); ctx.arc(78, 57, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath(); ctx.arc(42, 57, 3, 0, Math.PI * 2); ctx.arc(78, 57, 3, 0, Math.PI * 2); ctx.fill();
+      // Dolny trapez napędu
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.moveTo(26, 94); ctx.lineTo(32, 78); ctx.lineTo(88, 78); ctx.lineTo(94, 94); ctx.closePath(); ctx.fill();
+      return;
+    }
+
+    // --- 37. KOSTKA LOGICZNA 3×3 (IZOMETRYCZNA 3D) ---
+    if (sh === 'cube') {
+      const cx = 60, cy = 60, s = 38;
+      // Górna ściana (żółta)
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s * 0.88, cy - s * 0.5); ctx.lineTo(cx, cy); ctx.lineTo(cx - s * 0.88, cy - s * 0.5); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      // Lewa ściana (niebieska)
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.moveTo(cx - s * 0.88, cy - s * 0.5); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s * 0.88, cy + s * 0.5); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Prawa ściana (czerwona)
+      ctx.fillStyle = c3;
+      ctx.beginPath(); ctx.moveTo(cx + s * 0.88, cy - s * 0.5); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx + s * 0.88, cy + s * 0.5); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Podział 3×3 na każdej ścianie
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2;
+      for (let i = 1; i <= 2; i++) {
+        const f = i / 3;
+        // Linie pionowe
+        const lx = cx - s * 0.88 * f, ly = cy - s * 0.5 * f;
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + s); ctx.stroke();
+        const rx = cx + s * 0.88 * f, ry = cy - s * 0.5 * f;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx, ry + s); ctx.stroke();
+        // Linie ukośne poziome
+        ctx.beginPath();
+        ctx.moveTo(cx - s * 0.88, cy - s * 0.5 + s * f); ctx.lineTo(cx, cy + s * f);
+        ctx.lineTo(cx + s * 0.88, cy - s * 0.5 + s * f);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    // --- 38. KOMIKS OSIEDLOWY #1 ---
+    if (sh === 'comic') {
+      ctx.fillStyle = c3; rRect(ctx, 18, 12, 84, 96, 5); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Górna belka komiksu
+      ctx.fillStyle = c1; ctx.fillRect(20, 14, 80, 22);
+      ctx.fillStyle = c2; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('KOMIKS #1', 60, 30);
+      // Gwiazda wybuchu akcji
+      ctx.fillStyle = c2;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const rad = i % 2 === 0 ? 30 : 17;
+        const px = 60 + Math.cos(a) * rad, py = 70 + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c1; ctx.font = '900 14px "Space Grotesk", sans-serif';
+      ctx.fillText('BAM!', 60, 75);
+      return;
+    }
+
+    // --- 39. PARASOL SKŁADANY ---
+    if (sh === 'umbrella') {
+      ctx.save(); ctx.translate(60, 62); ctx.rotate(-0.45);
+      // Stalowy szpic
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(0, -34); ctx.stroke();
+      // Złożony korpus w pokrowcu
+      const g = ctx.createLinearGradient(-16, -34, 16, 26);
+      g.addColorStop(0, c2); g.addColorStop(0.45, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-8, -36); ctx.lineTo(8, -36); ctx.lineTo(14, 24); ctx.lineTo(-14, 24); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4; ctx.stroke();
+      // Pasek zapinający
+      ctx.fillStyle = '#fde047'; ctx.fillRect(-13, -4, 26, 7);
+      // Haczykowata rączka
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(0, 24); ctx.lineTo(0, 38); ctx.arc(8, 38, 8, Math.PI, 0, true); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // --- 40. OKULARY PRZECIWSŁONECZNE ---
+    if (sh === 'sunglasses') {
+      ctx.strokeStyle = c2; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(14, 52); ctx.lineTo(106, 52); ctx.stroke();
+      for (let s = -1; s <= 1; s += 2) {
+        const gx = 60 + s * 25;
+        ctx.fillStyle = c1;
+        rRect(ctx, gx - 20, 44, 40, 28, 10); ctx.fill();
+        ctx.strokeStyle = c2; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(gx - 12, 50); ctx.lineTo(gx - 2, 64); ctx.stroke();
+      }
+      return;
+    }
+
+    // --- 41. KŁÓDKA MOSIĘŻNA ---
+    if (sh === 'padlock') {
+      // Stalowy pałąk
+      ctx.strokeStyle = c2; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(60, 44, 22, Math.PI, 0); ctx.lineTo(82, 54); ctx.moveTo(38, 44); ctx.lineTo(38, 54); ctx.stroke();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(60, 44, 27, Math.PI, 0); ctx.stroke();
+      // Mosiężny korpus
+      const g = ctx.createLinearGradient(26, 52, 94, 106);
+      g.addColorStop(0, '#fef08a'); g.addColorStop(0.5, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g; rRect(ctx, 26, 52, 68, 54, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      // Dziurka od klucza
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath(); ctx.arc(60, 74, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(56, 78); ctx.lineTo(64, 78); ctx.lineTo(66, 92); ctx.lineTo(54, 92); ctx.closePath(); ctx.fill();
+      return;
+    }
+
+    // --- 42. CHOINKA ZAPACHOWA ---
+    if (sh === 'tree_scent') {
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(60, 10); ctx.lineTo(60, 24); ctx.stroke();
+      ctx.fillStyle = c1;
+      ctx.beginPath();
+      ctx.moveTo(60, 20); ctx.lineTo(84, 48); ctx.lineTo(74, 48);
+      ctx.lineTo(92, 74); ctx.lineTo(78, 74); ctx.lineTo(96, 96);
+      ctx.lineTo(24, 96); ctx.lineTo(42, 74); ctx.lineTo(28, 74);
+      ctx.lineTo(46, 48); ctx.lineTo(36, 48); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = c3; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = '#78350f'; ctx.fillRect(53, 96, 14, 12);
+      ctx.fillStyle = c2; rRect(ctx, 36, 62, 48, 16, 4); ctx.fill();
+      ctx.fillStyle = '#090d16'; ctx.font = '900 9px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('FRESH', 60, 73);
+      return;
+    }
+
+    // --- 43. ZUPKA CHIŃSKA OSTRA ---
+    if (sh === 'ramen') {
+      const g = ctx.createLinearGradient(24, 34, 96, 106);
+      g.addColorStop(0, '#ef4444'); g.addColorStop(0.55, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(22, 34); ctx.lineTo(98, 34); ctx.lineTo(86, 106); ctx.lineTo(34, 106); ctx.closePath();
+      ctx.fill(); ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.8; ctx.stroke();
+      ctx.fillStyle = c2; rRect(ctx, 18, 24, 84, 13, 5); ctx.fill(); ctx.stroke();
+      // Falujący makaron + napis HOT
+      ctx.strokeStyle = c2; ctx.lineWidth = 3;
+      for (let my = 52; my <= 62; my += 5) {
+        ctx.beginPath(); ctx.moveTo(36, my); ctx.quadraticCurveTo(48, my - 5, 60, my); ctx.quadraticCurveTo(72, my + 5, 84, my); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 16px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('HOT!', 60, 88);
+      return;
+    }
+
+    // --- 44. KABANOSY ---
+    if (sh === 'kabanosy') {
+      ctx.fillStyle = c1; rRect(ctx, 22, 12, 76, 96, 8); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      // Okienko pokazujące kabanosy
+      ctx.fillStyle = '#18181b'; rRect(ctx, 30, 32, 60, 68, 5); ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = '#7c2d12'; rRect(ctx, 36 + i * 13, 36, 8, 60, 4); ctx.fill();
+        ctx.fillStyle = 'rgba(254,240,138,0.28)'; ctx.fillRect(38 + i * 13, 40, 2, 52);
+      }
+      ctx.fillStyle = c2; ctx.font = '900 10px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('KABANOSY', 60, 26);
+      return;
+    }
+
+    // --- 45. SŁOIK OGÓRKÓW KISZONYCH ---
+    if (sh === 'jar') {
+      // Złota zakrętka
+      ctx.fillStyle = '#eab308'; rRect(ctx, 36, 14, 48, 14, 4); ctx.fill();
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.4; ctx.stroke();
+      // Szklany słoik z zalewą
+      const g = ctx.createLinearGradient(24, 28, 96, 108);
+      g.addColorStop(0, '#bbf7d0'); g.addColorStop(0.5, '#86efac'); g.addColorStop(1, '#166534');
+      ctx.fillStyle = g; rRect(ctx, 26, 28, 68, 80, 14); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+      // Ogórki w środku
+      ctx.fillStyle = c1;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.ellipse(42 + i * 18, 68, 8, 28, (i - 1) * 0.14, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = c2; rRect(ctx, 32, 54, 56, 26, 4); ctx.fill();
+      ctx.fillStyle = c3; ctx.font = '900 10px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('OGÓRKI', 60, 70);
+      return;
+    }
+
+    // --- 46. WORECZKI NIKOTYNOWE (SNUS 18+) ---
+    if (sh === 'snus') {
+      const g = ctx.createRadialGradient(50, 48, 8, 60, 60, 44);
+      g.addColorStop(0, '#7dd3fc'); g.addColorStop(0.55, c1); g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(60, 60, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = c2; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(60, 60, 32, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#090d16'; ctx.beginPath(); ctx.arc(60, 60, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c2; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ICE', 60, 58);
+      ctx.fillStyle = '#38bdf8'; ctx.font = '800 9px monospace';
+      ctx.fillText('18+ SNUS', 60, 72);
+      return;
+    }
+
+    // Fallback (dla ewentualnych przyszłych produktów)
+    ctx.fillStyle = c1; rRect(ctx, 18, 22, 84, 76, 8); ctx.fill();
+    ctx.strokeStyle = '#090d16'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.fillStyle = c2; ctx.font = '900 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText((p.shortName || 'TOWAR').slice(0, 8), 60, 65);
   }
 
-  function getSpriteDpr(quality) {
-    if (quality === 'low') return 2.0;
-    if (quality === 'medium') return 2.5;
-    return 3.5;
+  // =========================================================================
+  // 2. CACHE SPRITE'ÓW OFFSCREEN, ANIMOWANA PARA I MINIATURY DO HURTOWNI
+  // =========================================================================
+  function getSpriteCanvas(prod, quality = 'ultra') {
+    const dpr = quality === 'low' ? 1.2 : (quality === 'medium' ? 2.0 : 2.6);
+    const key = `${prod.id}_${dpr}`;
+    if (spriteCache.has(key)) return spriteCache.get(key);
+
+    const c = document.createElement('canvas');
+    c.width = Math.round(120 * dpr);
+    c.height = Math.round(120 * dpr);
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+
+    if (customDrawers.has(prod.id)) {
+      customDrawers.get(prod.id)(g, prod);
+    } else {
+      drawShape120(g, prod);
+    }
+
+    if (spriteCache.size > 160) spriteCache.clear();
+    spriteCache.set(key, c);
+    return c;
+  }
+
+  function drawProductSprite(ctx, prod, x, y, w, h, opts = {}) {
+    if (!prod || !ctx) return;
+    const quality = opts.quality || 'ultra';
+    const sprite = getSpriteCanvas(prod, quality);
+
+    const side = Math.min(w, h);
+    const dx = x + (w - side) * 0.5;
+    const dy = y + (h - side) * 0.5;
+
+    ctx.drawImage(sprite, dx, dy, side, side);
+
+    // Subtelna para dla gorących produktów (kawa, herbata, hot-dog)
+    if (quality !== 'low' && !opts.backLayer && (prod.shape === 'coffee' || prod.shape === 'tea' || prod.shape === 'hotdog')) {
+      const t = Number(opts.time) || 0;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.42)';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 2; i++) {
+        const sx = dx + side * (0.38 + i * 0.24);
+        const sy = dy + side * 0.16;
+        const wob = Math.sin(t * 3.2 + i * 2.1) * 3;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + wob, sy - 7, sx - wob * 0.6, sy - 14);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawPriceTag(ctx, prod, r, stock, showPriceTags, opts = {}) {
+    const dane = D();
+    if (!prod || !r) return;
+
+    ctx.save();
+    // Licznik sztuk w prawym górnym rogu slotu (zawsze czytelny na półce)
+    if (stock > 0) {
+      const badgeW = stock >= 10 ? 22 : 17;
+      ctx.fillStyle = stock <= 2 ? 'rgba(185, 28, 28, 0.92)' : 'rgba(9, 13, 22, 0.80)';
+      rRect(ctx, r.x + r.w - badgeW - 2, r.y + 2, badgeW, 13, 3);
+      ctx.fill();
+      ctx.strokeStyle = stock <= 2 ? '#fca5a5' : 'rgba(230, 184, 92, 0.45)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.fillStyle = stock <= 2 ? '#fef2f2' : '#fef3c7';
+      ctx.font = '800 8px "Space Grotesk", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(stock), r.x + r.w - badgeW * 0.5 - 2, r.y + 11.2);
+    }
+
+    if (!showPriceTags && stock > 0) {
+      ctx.restore();
+      return;
+    }
+
+    const tagH = 14;
+    const tagY = r.y + r.h - tagH + 1;
+    const tagX = r.x + 3;
+    const tagW = r.w - 6;
+
+    if (stock <= 0) {
+      ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
+      rRect(ctx, tagX, tagY, tagW, tagH, 3); ctx.fill();
+      ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#fef2f2';
+      ctx.font = '800 7.6px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(tagW >= 68 ? 'BRAK TOWARU' : 'BRAK', tagX + tagW * 0.5, tagY + 10);
+    } else {
+      ctx.fillStyle = prod.age18 ? '#fef08a' : '#f8fafc';
+      rRect(ctx, tagX, tagY, tagW, tagH, 3); ctx.fill();
+      ctx.strokeStyle = opts.hovered ? '#eab308' : '#475569';
+      ctx.lineWidth = opts.hovered ? 1.4 : 0.9; ctx.stroke();
+
+      if (prod.age18 && tagW >= 54) {
+        ctx.fillStyle = '#dc2626';
+        rRect(ctx, tagX + 1.5, tagY + 1.5, 19, tagH - 3, 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 7px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('18+', tagX + 11, tagY + 10);
+      }
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 8.5px "Space Grotesk", monospace';
+      ctx.textAlign = prod.age18 && tagW >= 54 ? 'right' : 'center';
+      const tx = prod.age18 && tagW >= 54 ? tagX + tagW - 4 : tagX + tagW * 0.5;
+      ctx.fillText(dane.formatPlnShort(prod.priceGr), tx, tagY + 10.2);
+    }
+
+    ctx.restore();
+  }
+
+  function getProductThumbnail(prodId, w = 48, h = 48) {
+    const key = `${prodId}_${w}x${h}`;
+    if (thumbCache.has(key)) return thumbCache.get(key);
+    const prod = getProductById(prodId);
+    if (!prod) return '';
+
+    const c = document.createElement('canvas');
+    c.width = w * 2;
+    c.height = h * 2;
+    const g = c.getContext('2d');
+    g.scale(2, 2);
+    drawProductSprite(g, prod, 2, 2, w - 4, h - 4, { quality: 'medium' });
+    const url = c.toDataURL('image/png');
+    thumbCache.set(key, url);
+    return url;
+  }
+
+  function warmSpriteCache(quality = 'ultra') {
+    const list = getAllProducts();
+    for (let i = 0; i < Math.min(24, list.length); i++) {
+      getSpriteCanvas(list[i], quality);
+    }
   }
 
   function clearSpriteCache() {
@@ -116,1514 +1028,15 @@
     thumbCache.clear();
   }
 
-  function getAllProducts() {
-    const base = (D() && Array.isArray(D().PRODUCTS)) ? D().PRODUCTS : [];
-    return customProducts.length > 0 ? base.concat(customProducts) : base;
-  }
-
-  function getProductById(prodId) {
-    if (customProductMap.has(prodId)) return customProductMap.get(prodId);
-    return D() && D().PRODUCT_MAP ? D().PRODUCT_MAP.get(prodId) || null : null;
-  }
-
-  function registerCustomProduct(spec) {
-    if (!spec || !spec.id) return false;
-    const prod = Object.assign({
-      name: spec.id,
-      shortName: spec.name ? String(spec.name).slice(0, 11) : spec.id,
-      cat: 'drobne',
-      zone: 'right_ext',
-      shelfRow: undefined,
-      shelfCol: undefined,
-      priceGr: 499,
-      packSize: 8,
-      packCostGr: 2400,
-      age18: false,
-      unlockUpgrade: null,
-      shape: 'bar',
-      col1: '#3b82f6',
-      col2: '#f8fafc',
-      col3: '#1e3a8a',
-      tags: ['drobne'],
-      sweetness: 0,
-      strength: 0,
-      aliases: [],
-      customSlotRect: null
-    }, spec);
-
-    if (customProductMap.has(prod.id)) {
-      const idx = customProducts.findIndex((p) => p.id === prod.id);
-      if (idx >= 0) customProducts[idx] = prod;
-    } else {
-      customProducts.push(prod);
-    }
-    customProductMap.set(prod.id, prod);
-    thumbCache.delete(prod.id);
-    clearSpriteCache();
-    return true;
-  }
-
-  function registerCustomRenderer(shapeName, drawFn) {
-    if (!shapeName || typeof drawFn !== 'function') return false;
-    customRenderers.set(String(shapeName), drawFn);
-    clearSpriteCache();
-    return true;
-  }
-
-  function getCustomSlotRect(prod) {
-    return (prod && prod.customSlotRect) ? prod.customSlotRect : null;
-  }
-
-  // =========================================================================
-  // 2. SZCZEGÓŁOWE TEKSTURY HD — 30 KSZTAŁTÓW (ASPECT-LOCKED + CIENIOWANIE 3D)
-  // =========================================================================
-  function drawGum(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.88, h * 1.48);
-    const bh = Math.min(h * 0.62, bw * 0.56);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 3;
-
-    // Cień kontaktowy
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    roundedRect(ctx, x + 1, y + bh - 2, bw, 4, 2); ctx.fill();
-
-    // Główny korpus paczki listków/drażetek
-    const g = ctx.createLinearGradient(x, y, x, y + bh);
-    g.addColorStop(0, prod.col2);
-    g.addColorStop(0.24, prod.col1);
-    g.addColorStop(0.84, prod.col1);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, bw, bh, Math.min(6, bh * 0.22)); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Białe pole brandingowe + ornament smaku
-    const bandY = y + bh * 0.28;
-    const bandH = bh * 0.44;
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    roundedRect(ctx, x + 3, bandY, bw - 10, bandH, 2.5); ctx.fill();
-
-    ctx.fillStyle = prod.col3;
-    ctx.font = `800 ${clamp(Math.round(bandH * 0.68), 6, 11)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.id === 'gum_mint' ? 'MIĘTA' : 'OWOC', x + (bw - 7) * 0.5, bandY + bandH * 0.52);
-
-    // Drobne listki / jagódki smaku w rogu
-    if (prod.id === 'gum_mint') {
-      ctx.fillStyle = '#0ea5e9';
-      ctx.beginPath(); ctx.ellipse(x + 6, y + 6, 3.2, 1.8, -0.5, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.fillStyle = '#db2777';
-      ctx.beginPath(); ctx.arc(x + 5.5, y + 6, 2.0, 0, Math.PI * 2); ctx.arc(x + 8.5, y + 5, 1.7, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Złoty pasek zrywania folii
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(x + bw - 8, y + 1, 2.6, bh - 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(x + bw - 7.5, y + 1, 0.9, bh - 2);
-    drawGlossStreak(ctx, x + 3, y + 1.5, bw - 12, bh * 0.30, 0.38);
-  }
-
-  function drawBar(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.88, h * 1.95);
-    const bh = Math.min(h * 0.52, bw * 0.44);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 4;
-    const crimp = Math.max(3, bw * 0.07);
-
-    // Ząbkowane końcówki folii
-    ctx.fillStyle = prod.col3;
-    ctx.beginPath();
-    ctx.moveTo(x - crimp, y + 1); ctx.lineTo(x + 2, y + 1); ctx.lineTo(x + 2, y + bh - 1); ctx.lineTo(x - crimp, y + bh - 1);
-    for (let cy = y + bh - 1; cy > y + 1; cy -= 3.5) {
-      ctx.lineTo(x - crimp + ((Math.floor(cy) % 2 === 0) ? 1.5 : 0), cy - 1.7);
-    }
-    ctx.closePath(); ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(x + bw - 2, y + 1); ctx.lineTo(x + bw + crimp, y + 1); ctx.lineTo(x + bw + crimp, y + bh - 1); ctx.lineTo(x + bw - 2, y + bh - 1);
-    ctx.closePath(); ctx.fill();
-
-    // Główna błyszcząca folia batona
-    const g = ctx.createLinearGradient(x, y, x, y + bh);
-    g.addColorStop(0, prod.col1);
-    g.addColorStop(0.55, prod.col3);
-    g.addColorStop(1, '#140a04');
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, bw, bh, 3); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.62)'; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Ukośna błyszcząca wstęga
-    ctx.fillStyle = prod.col2;
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.14, y + bh - 1.5);
-    ctx.lineTo(x + bw * 0.30, y + 1.5);
-    ctx.lineTo(x + bw * 0.86, y + 1.5);
-    ctx.lineTo(x + bw * 0.72, y + bh - 1.5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = prod.col3;
-    ctx.font = `800 ${clamp(Math.round(bh * 0.36), 6.5, 11)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.id === 'bar_nut' ? 'ORZECH' : 'CZEKO', x + bw * 0.51, y + bh * 0.53);
-
-    // Mini kostki czekolady / połówki orzecha
-    ctx.fillStyle = prod.id === 'bar_nut' ? '#d97706' : '#451a03';
-    ctx.beginPath(); ctx.arc(x + bw * 0.14, y + bh * 0.32, Math.max(2, bh * 0.13), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(x + 2, y + 1.6, bw - 4, Math.max(2, bh * 0.14));
-  }
-
-  function drawWafer(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.88, h * 1.9);
-    const bh = Math.min(h * 0.54, bw * 0.48);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 4;
-
-    // Wystający brzeg chrupiącego wafelka z kratką po prawej stronie!
-    const wafW = bw * 0.28;
-    ctx.fillStyle = '#e7b870';
-    roundedRect(ctx, x + bw - wafW, y + 2, wafW + 2, bh - 4, 2); ctx.fill();
-    ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.8;
-    for (let gx = x + bw - wafW + 2; gx < x + bw + 1; gx += 4) {
-      ctx.beginPath(); ctx.moveTo(gx, y + 3); ctx.lineTo(gx, y + bh - 3); ctx.stroke();
-    }
-    ctx.fillStyle = '#fffbeb'; // Jasny krem waniliowy w środku
-    ctx.fillRect(x + bw - wafW, y + bh * 0.40, wafW + 2, bh * 0.18);
-
-    // Przednia część opakowania
-    const wrapW = bw * 0.78;
-    const g = ctx.createLinearGradient(x, y, x, y + bh);
-    g.addColorStop(0, '#fffbeb');
-    g.addColorStop(0.42, prod.col1);
-    g.addColorStop(1, prod.col2);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, wrapW, bh, 3); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Brązowy pas „WAFELEK”
-    ctx.fillStyle = prod.col3;
-    ctx.fillRect(x + 2, y + bh * 0.22, wrapW - 5, bh * 0.42);
-    ctx.fillStyle = '#fef3c7';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.30), 6, 10)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('WAFELEK', x + wrapW * 0.48, y + bh * 0.44);
-
-    // Złote paski i połysk
-    ctx.fillStyle = '#eab308';
-    ctx.fillRect(x + 2, y + bh * 0.70, wrapW - 5, 2.2);
-    drawGlossStreak(ctx, x + 2, y + 1.5, wrapW - 4, bh * 0.22, 0.36);
-  }
-
-  function drawLollipop(ctx, prod, w, h) {
-    const cx = w * 0.5;
-    const r = Math.min(w * 0.30, h * 0.28);
-    const cy = Math.max(r + 4, h * 0.33);
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(-0.22);
-
-    // Biały patyczek
-    const stickH = Math.max(12, h - cy - r * 0.15);
-    const sg = ctx.createLinearGradient(-2.5, 0, 2.5, 0);
-    sg.addColorStop(0, '#cbd5e1'); sg.addColorStop(0.5, '#ffffff'); sg.addColorStop(1, '#94a3b8');
-    ctx.fillStyle = sg;
-    roundedRect(ctx, -2.5, r * 0.65, 5, stickH, 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.9; ctx.stroke();
-
-    // Półprzezroczysta folia wiązana pod lizakiem
-    ctx.fillStyle = 'rgba(224,242,254,0.38)';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.4, r * 0.85);
-    ctx.lineTo(-r * 0.75, r * 1.38);
-    ctx.lineTo(r * 0.75, r * 1.38);
-    ctx.lineTo(r * 0.4, r * 0.85);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.9; ctx.stroke();
-
-    // Główka lizaka (wiśniowo-colowa kula)
-    const cg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
-    cg.addColorStop(0, '#fca5a5');
-    cg.addColorStop(0.45, prod.col1);
-    cg.addColorStop(1, prod.col3);
-    ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Spirala karmelowa w środku
-    ctx.strokeStyle = prod.col2;
-    ctx.lineWidth = Math.max(1.4, r * 0.16);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let a = 0; a < Math.PI * 3.8; a += 0.25) {
-      const rr = (a / (Math.PI * 4.2)) * r * 0.78;
-      const px = Math.cos(a) * rr;
-      const py = Math.sin(a) * rr;
-      if (a === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-
-    // Ostry szklany refleks
-    ctx.fillStyle = 'rgba(255,255,255,0.62)';
-    ctx.beginPath(); ctx.ellipse(-r * 0.36, -r * 0.34, r * 0.26, r * 0.14, -0.65, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
-  function drawTicket(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.88, h * 1.45);
-    const bh = Math.min(h * 0.72, bw * 0.72);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 4;
-
-    ctx.save();
-    // Ząbkowane wycięcie jak w prawdziwym bilecie papierowym
-    ctx.beginPath();
-    ctx.moveTo(x + 3, y); ctx.lineTo(x + bw - 3, y);
-    ctx.arcTo(x + bw, y, x + bw, y + 3, 3);
-    ctx.lineTo(x + bw, y + bh * 0.42);
-    ctx.arc(x + bw, y + bh * 0.5, 3, -Math.PI * 0.5, Math.PI * 0.5, true);
-    ctx.lineTo(x + bw, y + bh - 3);
-    ctx.arcTo(x + bw, y + bh, x + bw - 3, y + bh, 3);
-    ctx.lineTo(x + 3, y + bh);
-    ctx.arcTo(x, y + bh, x, y + bh - 3, 3);
-    ctx.lineTo(x, y + bh * 0.58);
-    ctx.arc(x, y + bh * 0.5, 3, Math.PI * 0.5, -Math.PI * 0.5, true);
-    ctx.lineTo(x, y + 3);
-    ctx.arcTo(x, y, x + 3, y, 3);
-    ctx.closePath();
-
-    ctx.fillStyle = prod.col2;
-    ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.3; ctx.stroke();
-
-    // Górny pasek ZTM
-    ctx.fillStyle = prod.col1;
-    ctx.fillRect(x + 2, y + 1.5, bw - 4, bh * 0.28);
-    ctx.fillStyle = '#090d16';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.18), 5.8, 9)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ZTM BILET', x + bw * 0.5, y + bh * 0.16);
-
-    // Czas ważności
-    ctx.fillStyle = prod.col3;
-    ctx.font = `800 ${clamp(Math.round(bh * 0.30), 7.5, 14)}px "Space Grotesk", monospace`;
-    ctx.fillText(prod.id === 'ticket_90' ? '90 MIN' : '20 MIN', x + bw * 0.5, y + bh * 0.55);
-
-    // Pasek magnetyczny
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(x + 5, y + bh - Math.max(4, bh * 0.16), bw - 10, Math.max(2.5, bh * 0.09));
-    ctx.restore();
-  }
-
-  function drawLighter(ctx, prod, w, h) {
-    const bh = h * 0.88;
-    const bw = Math.min(w * 0.48, bh * 0.44);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-    const hoodH = bh * 0.27;
-
-    // Półprzezroczysty korpus z gazem
-    const g = ctx.createLinearGradient(x, y + hoodH, x + bw, y + hoodH);
-    g.addColorStop(0, prod.col3);
-    g.addColorStop(0.35, prod.col1);
-    g.addColorStop(0.7, '#f87171');
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y + hoodH, bw, bh - hoodH, 3); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.58)'; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Poziom skroplonego gazu + rurka zanurzeniowa
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(x + 1.5, y + hoodH + 4, bw - 3, (bh - hoodH) * 0.28);
-    ctx.fillStyle = 'rgba(255,255,255,0.48)';
-    ctx.fillRect(x + bw * 0.46, y + hoodH + 1, 1.4, bh - hoodH - 4);
-
-    // Stalowa osłona płomienia z otworami wentylacyjnymi
-    const hg = ctx.createLinearGradient(x, y, x + bw * 0.62, y);
-    hg.addColorStop(0, '#64748b'); hg.addColorStop(0.5, '#f1f5f9'); hg.addColorStop(1, '#475569');
-    ctx.fillStyle = hg;
-    roundedRect(ctx, x + 0.5, y, bw * 0.60, hoodH + 1, 2); ctx.fill();
-    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x + 3, y + 4, bw * 0.32, 2.2);
-
-    // Kółko krzesiwa i czerwony przycisk gazu
-    ctx.fillStyle = '#475569';
-    ctx.beginPath(); ctx.arc(x + bw * 0.72, y + hoodH * 0.44, Math.max(3, bw * 0.22), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath(); ctx.arc(x + bw * 0.72, y + hoodH * 0.44, Math.max(1.2, bw * 0.08), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    roundedRect(ctx, x + bw * 0.60, y + hoodH * 0.64, bw * 0.40, hoodH * 0.42, 1.5); ctx.fill();
-  }
-
-  function drawCigPack(ctx, prod, w, h, isSlim = false) {
-    const bh = h * 0.92;
-    const bw = Math.min(w * (isSlim ? 0.56 : 0.68), bh * (isSlim ? 0.62 : 0.80));
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1.5;
-
-    // Baza pudełka (lekko perłowa biel)
-    const bg = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    bg.addColorStop(0, '#ffffff');
-    bg.addColorStop(1, '#e2e8f0');
-    ctx.fillStyle = bg;
-    roundedRect(ctx, x, y, bw, bh, 2.5); ctx.fill();
-    ctx.strokeStyle = 'rgba(15,23,42,0.75)'; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Górna klapka koloru marki
-    ctx.fillStyle = prod.col1;
-    ctx.beginPath();
-    ctx.moveTo(x + 1, y + 1);
-    ctx.lineTo(x + bw - 1, y + 1);
-    ctx.lineTo(x + bw - 1, y + bh * 0.44);
-    ctx.lineTo(x + bw * 0.5, y + bh * 0.30);
-    ctx.lineTo(x + 1, y + bh * 0.44);
-    ctx.closePath();
-    ctx.fill();
-
-    // Cień szczeliny klapki flip-top
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(x + 1, y + bh * 0.28); ctx.lineTo(x + bw - 1, y + bh * 0.28); ctx.stroke();
-
-    // Złota obwódka + banderola akcyzowa
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(x + 2, y + bh * 0.45, bw - 4, 1.8);
-    drawTaxStamp(ctx, x + bw * 0.28, y + 0.5, bw * 0.44, Math.max(2.5, bh * 0.08));
-
-    if (prod.id === 'cig_green') {
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath(); ctx.arc(x + bw * 0.5, y + bh * 0.20, Math.max(2.6, bh * 0.11), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.stroke();
-    } else if (isSlim) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `800 ${clamp(Math.round(bh * 0.17), 5.5, 8.5)}px "Space Grotesk", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('SLIM', x + bw * 0.5, y + bh * 0.22);
-    }
-
-    // Ramka ostrzeżenia zdrowotnego u dołu
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x + 2.2, y + bh * 0.55, bw - 4.4, bh * 0.37);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(x + 4, y + bh * 0.61, bw - 8, Math.max(1.4, bh * 0.05));
-    ctx.fillRect(x + 4, y + bh * 0.72, bw - 10, Math.max(1.4, bh * 0.05));
-    ctx.fillRect(x + 4, y + bh * 0.82, bw - 11, Math.max(1.4, bh * 0.05));
-
-    // Folia celofanowa (połysk pionowy)
-    drawGlossStreak(ctx, x + 2, y + 1, bw * 0.22, bh - 2, 0.34);
-  }
-
-  function drawVape(ctx, prod, w, h) {
-    const bh = h * 0.92;
-    const bw = Math.min(w * 0.44, bh * 0.42);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1.5;
-
-    // Ergonomiczny ustnik
-    ctx.fillStyle = '#1e293b';
-    roundedRect(ctx, x + bw * 0.20, y, bw * 0.60, bh * 0.18, 2.5); ctx.fill();
-
-    // Metaliczny gradient obudowy
-    const g = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    g.addColorStop(0, prod.col2);
-    g.addColorStop(0.38, prod.col1);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y + bh * 0.14, bw, bh * 0.86, Math.min(6, bw * 0.32)); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.62)'; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Mała ikonka smaku na obudowie
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.beginPath(); ctx.arc(x + bw * 0.5, y + bh * 0.54, Math.max(2.2, bw * 0.18), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = prod.col3;
-    ctx.beginPath(); ctx.arc(x + bw * 0.5, y + bh * 0.54, Math.max(1.2, bw * 0.09), 0, Math.PI * 2); ctx.fill();
-
-    // Świecąca dioda LED u podstawy
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath(); ctx.arc(x + bw * 0.5, y + bh - Math.max(4, bh * 0.1), Math.max(1.6, bw * 0.12), 0, Math.PI * 2); ctx.fill();
-    drawGlossStreak(ctx, x + bw * 0.12, y + bh * 0.16, bw * 0.28, bh * 0.72, 0.42);
-  }
-
-  function drawLiquid(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.52, bh * 0.56);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1.5;
-
-    // Nakrętka z zakraplaczem
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.26, y + bh * 0.28);
-    ctx.lineTo(x + bw * 0.40, y);
-    ctx.lineTo(x + bw * 0.60, y);
-    ctx.lineTo(x + bw * 0.74, y + bh * 0.28);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = prod.col1;
-    ctx.fillRect(x + bw * 0.18, y + bh * 0.24, bw * 0.64, Math.max(3, bh * 0.09));
-
-    // Buteleczka Chubby 10ml
-    ctx.fillStyle = prod.col3;
-    roundedRect(ctx, x, y + bh * 0.30, bw, bh * 0.70, 3); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.58)'; ctx.lineWidth = 1.1; ctx.stroke();
-
-    // Etykieta owijana
-    ctx.fillStyle = prod.col2;
-    ctx.fillRect(x + 1.5, y + bh * 0.39, bw - 3, bh * 0.50);
-    ctx.fillStyle = prod.col1;
-    ctx.fillRect(x + 1.5, y + bh * 0.39, bw - 3, bh * 0.17);
-
-    // Kropelka aromatu
-    ctx.fillStyle = prod.col1;
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.5, y + bh * 0.60);
-    ctx.quadraticCurveTo(x + bw * 0.72, y + bh * 0.78, x + bw * 0.5, y + bh * 0.84);
-    ctx.quadraticCurveTo(x + bw * 0.28, y + bh * 0.78, x + bw * 0.5, y + bh * 0.60);
-    ctx.fill();
-    drawGlossStreak(ctx, x + 2, y + bh * 0.32, bw * 0.24, bh * 0.62, 0.32);
-  }
-
-  function drawMalpka(ctx, prod, w, h) {
-    const bh = h * 0.92;
-    const bw = Math.min(w * 0.62, bh * 0.48);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1.5;
-    const neckW = bw * 0.38;
-    const neckX = x + (bw - neckW) * 0.5;
-
-    // Metalowa zakrętka w kolorze smaku + gwint
-    ctx.fillStyle = prod.col2;
-    roundedRect(ctx, neckX - 1, y, neckW + 2, bh * 0.14, 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 1.1; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.8;
-    ctx.beginPath(); ctx.moveTo(neckX, y + bh * 0.09); ctx.lineTo(neckX + neckW, y + bh * 0.09); ctx.stroke();
-
-    // Płaska szklana „setka” 100ml
-    ctx.beginPath();
-    ctx.moveTo(neckX, y + bh * 0.14);
-    ctx.lineTo(neckX, y + bh * 0.25);
-    ctx.quadraticCurveTo(x, y + bh * 0.30, x, y + bh * 0.41);
-    ctx.lineTo(x, y + bh - 3);
-    ctx.quadraticCurveTo(x, y + bh, x + 4, y + bh);
-    ctx.lineTo(x + bw - 4, y + bh);
-    ctx.quadraticCurveTo(x + bw, y + bh, x + bw, y + bh - 3);
-    ctx.lineTo(x + bw, y + bh * 0.41);
-    ctx.quadraticCurveTo(x + bw, y + bh * 0.30, neckX + neckW, y + bh * 0.25);
-    ctx.lineTo(neckX + neckW, y + bh * 0.14);
-    ctx.closePath();
-
-    const liqG = ctx.createLinearGradient(x, y + bh * 0.22, x + bw, y + bh);
-    liqG.addColorStop(0, prod.col1);
-    liqG.addColorStop(0.62, prod.col2);
-    liqG.addColorStop(1, prod.col3);
-    ctx.fillStyle = liqG;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(224,242,254,0.78)'; ctx.lineWidth = 1.3; ctx.stroke();
-
-    // Papierowa banderola akcyzowa na szyjce
-    drawTaxStamp(ctx, neckX - 1, y + bh * 0.12, neckW + 2, bh * 0.09);
-
-    // Kremowa etykieta vintage z podwójną ramką
-    const ey = y + bh * 0.45;
-    const eh = bh * 0.40;
-    ctx.fillStyle = '#fffbeb';
-    roundedRect(ctx, x + 2.5, ey, bw - 5, eh, 2); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.05; ctx.stroke();
-
-    ctx.fillStyle = prod.col3;
-    ctx.fillRect(x + 3.5, ey + 1.2, bw - 7, eh * 0.25);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.20), 5.8, 9)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.shortName.slice(0, 7).toUpperCase(), x + bw * 0.5, ey + eh * 0.52);
-
-    ctx.fillStyle = prod.col3;
-    ctx.font = `700 ${clamp(Math.round(bw * 0.18), 5.5, 8)}px monospace`;
-    ctx.fillText('100ml', x + bw * 0.5, ey + eh * 0.82);
-
-    // Błyski szkła po obu bokach
-    drawGlossStreak(ctx, x + 2.5, y + bh * 0.35, 4, bh * 0.60, 0.50);
-    drawGlossStreak(ctx, x + bw - 5.5, y + bh * 0.38, 2.5, bh * 0.55, 0.28);
-  }
-
-  function drawCan(ctx, prod, w, h) {
-    const bh = h * 0.88;
-    const bw = Math.min(w * 0.62, bh * 0.54);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1.5;
-
-    // Aluminiowe wieczko z zawleczką
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath();
-    ctx.moveTo(x + 3, y); ctx.lineTo(x + bw - 3, y);
-    ctx.lineTo(x + bw, y + bh * 0.09); ctx.lineTo(x, y + bh * 0.09);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.stroke();
-
-    // Metaliczny korpus
-    const g = ctx.createLinearGradient(x, y, x + bw, y);
-    g.addColorStop(0, prod.col3);
-    g.addColorStop(0.24, prod.col1);
-    g.addColorStop(0.50, prod.col1);
-    g.addColorStop(0.76, prod.col2);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    ctx.fillRect(x, y + bh * 0.09, bw, bh * 0.85);
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.15;
-    ctx.strokeRect(x, y + bh * 0.09, bw, bh * 0.85);
-
-    // Dolna fazowana stopka
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillRect(x + 1, y + bh * 0.94, bw - 2, bh * 0.06);
-
-    // Grafika puszki
-    if (prod.id.indexOf('energy') === 0) {
-      ctx.fillStyle = prod.col2;
-      const cx = x + bw * 0.5;
-      const cy = y + bh * 0.52;
-      const s = bh * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(cx + s * 0.25, cy - s); ctx.lineTo(cx - s * 0.55, cy + s * 0.1);
-      ctx.lineTo(cx, cy + s * 0.1); ctx.lineTo(cx - s * 0.25, cy + s);
-      ctx.lineTo(cx + s * 0.55, cy - s * 0.1); ctx.lineTo(cx, cy - s * 0.1);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.8; ctx.stroke();
-    } else {
-      ctx.strokeStyle = prod.col2; ctx.lineWidth = Math.max(2.4, bw * 0.09);
-      ctx.beginPath();
-      ctx.moveTo(x + 1.5, y + bh * 0.65);
-      ctx.quadraticCurveTo(x + bw * 0.5, y + bh * 0.34, x + bw - 1.5, y + bh * 0.48);
-      ctx.stroke();
-    }
-
-    // Kropelki schłodzonej rosy
-    ctx.fillStyle = 'rgba(224,242,254,0.72)';
-    const drops = [[0.22, 0.28, 1.5], [0.76, 0.52, 1.7], [0.28, 0.72, 1.3], [0.68, 0.24, 1.1]];
-    for (let i = 0; i < drops.length; i++) {
-      ctx.beginPath(); ctx.arc(x + bw * drops[i][0], y + bh * drops[i][1], drops[i][2], 0, Math.PI * 2); ctx.fill();
-    }
-    drawGlossStreak(ctx, x + bw * 0.14, y + bh * 0.10, bw * 0.18, bh * 0.82, 0.34);
-  }
-
-  function drawBottle(ctx, prod, w, h) {
-    const bh = h * 0.94;
-    const bw = Math.min(w * 0.58, bh * 0.44);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 1;
-    const capW = bw * 0.40;
-    const capX = x + (bw - capW) * 0.5;
-
-    // Zakrętka z ząbkami
-    ctx.fillStyle = prod.col3;
-    roundedRect(ctx, capX, y, capW, bh * 0.10, 2); ctx.fill();
-
-    // Profil butelki PET
-    ctx.beginPath();
-    ctx.moveTo(capX + 1, y + bh * 0.10);
-    ctx.quadraticCurveTo(x, y + bh * 0.22, x, y + bh * 0.34);
-    ctx.lineTo(x + bw * 0.06, y + bh * 0.58);
-    ctx.lineTo(x, y + bh * 0.68);
-    ctx.lineTo(x, y + bh - 3);
-    ctx.quadraticCurveTo(x, y + bh, x + 4, y + bh);
-    ctx.lineTo(x + bw - 4, y + bh);
-    ctx.quadraticCurveTo(x + bw, y + bh, x + bw, y + bh - 3);
-    ctx.lineTo(x + bw, y + bh * 0.68);
-    ctx.lineTo(x + bw - bw * 0.06, y + bh * 0.58);
-    ctx.lineTo(x + bw, y + bh * 0.34);
-    ctx.quadraticCurveTo(x + bw, y + bh * 0.22, capX + capW - 1, y + bh * 0.10);
-    ctx.closePath();
-
-    const bg = ctx.createLinearGradient(x, y + bh * 0.12, x + bw, y + bh);
-    bg.addColorStop(0, prod.col2);
-    bg.addColorStop(0.45, prod.col1);
-    bg.addColorStop(1, prod.col3);
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.62)'; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Poziom płynu w szyjce
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(x + bw * 0.5, y + bh * 0.22, bw * 0.22, 2, 0, 0, Math.PI * 2); ctx.stroke();
-
-    // Etykieta owinięta w talii
-    ctx.fillStyle = prod.col2;
-    ctx.fillRect(x + 1.5, y + bh * 0.44, bw - 3, bh * 0.24);
-    ctx.fillStyle = prod.col3;
-    ctx.font = `800 ${clamp(Math.round(bw * 0.19), 5.5, 8.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.id === 'drink_juice' ? 'SOK 100%' : 'WODA', x + bw * 0.5, y + bh * 0.56);
-
-    drawGlossStreak(ctx, x + bw * 0.12, y + bh * 0.28, bw * 0.16, bh * 0.66, 0.46);
-  }
-
-  function drawHotCup(ctx, prod, w, h, isTea = false) {
-    const bh = h * 0.80;
-    const topW = Math.min(w * 0.72, bh * 0.78);
-    const botW = topW * 0.70;
-    const cx = w * 0.5;
-    const y = h - bh - 2;
-
-    // Papierowy kubek
-    ctx.fillStyle = prod.col2;
-    ctx.beginPath();
-    ctx.moveTo(cx - topW * 0.5, y + bh * 0.14);
-    ctx.lineTo(cx + topW * 0.5, y + bh * 0.14);
-    ctx.lineTo(cx + botW * 0.5, y + bh);
-    ctx.lineTo(cx - botW * 0.5, y + bh);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Opaska termiczna
-    ctx.fillStyle = prod.col1;
-    ctx.beginPath();
-    ctx.moveTo(cx - topW * 0.46, y + bh * 0.36);
-    ctx.lineTo(cx + topW * 0.46, y + bh * 0.36);
-    ctx.lineTo(cx + topW * 0.39, y + bh * 0.74);
-    ctx.lineTo(cx - topW * 0.39, y + bh * 0.74);
-    ctx.closePath(); ctx.fill();
-
-    if (isTea) {
-      // Plasterek cytryny na opasce + nitka torebki herbaty zwisająca spod pokrywki!
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(cx, y + bh * 0.55, Math.max(4, topW * 0.16), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 1.1; ctx.stroke();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(cx + topW * 0.30, y + bh * 0.15); ctx.lineTo(cx + topW * 0.36, y + bh * 0.42); ctx.stroke();
-      ctx.fillStyle = '#16a34a';
-      ctx.fillRect(cx + topW * 0.28, y + bh * 0.42, 7, 8);
-    } else {
-      // Ziarenko kawy
-      ctx.fillStyle = prod.col2;
-      ctx.beginPath(); ctx.ellipse(cx, y + bh * 0.55, Math.max(3.5, topW * 0.13), Math.max(2.5, topW * 0.09), -0.45, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = prod.col1; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(cx - 2.5, y + bh * 0.53); ctx.quadraticCurveTo(cx, y + bh * 0.55, cx + 2.5, y + bh * 0.57); ctx.stroke();
-    }
-
-    // Pokrywka z dzióbkiem
-    ctx.fillStyle = prod.id === 'coffee_black' ? '#18181b' : '#f8fafc';
-    roundedRect(ctx, cx - topW * 0.54, y + bh * 0.05, topW * 1.08, bh * 0.10, 2); ctx.fill();
-    roundedRect(ctx, cx - topW * 0.44, y, topW * 0.88, bh * 0.08, 2); ctx.fill();
-    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.stroke();
-  }
-
-  function drawSteamOverlay(ctx, x, y, w, h, time) {
-    const bh = h * 0.80;
-    const cx = x + w * 0.5;
-    const topY = y + h - bh - 4;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(241,245,249,0.48)';
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = 'round';
-    for (let s = -1; s <= 1; s += 2) {
-      const wave = Math.sin(time * 3.1 + s * 1.2) * 3.2;
-      ctx.beginPath();
-      ctx.moveTo(cx + s * 6, topY);
-      ctx.quadraticCurveTo(cx + s * 6 + wave, topY - 7, cx + s * 6 - wave, topY - 14);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawNewspaper(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.86, bh * 1.32);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Grubość złożonego stosu gazet
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(x + 2, y + 2, bw, bh);
-    ctx.fillStyle = '#e5e7eb';
-    roundedRect(ctx, x, y, bw, bh, 2); ctx.fill();
-    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.35; ctx.stroke();
-
-    // Czerwony tytuł dziennika
-    ctx.fillStyle = prod.col3;
-    ctx.fillRect(x + 3.5, y + 3.5, bw - 7, bh * 0.19);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.115), 6, 11)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('DZIENNIK MECEPY', x + bw * 0.5, y + bh * 0.135);
-
-    // Mini zdjęcie + szpalty
-    const picY = y + bh * 0.28;
-    const picH = bh * 0.36;
-    ctx.fillStyle = '#64748b';
-    ctx.fillRect(x + 5, picY, bw * 0.42, picH);
-    ctx.fillStyle = '#94a3b8';
-    ctx.beginPath(); ctx.arc(x + 5 + bw * 0.21, picY + picH * 0.42, Math.max(3, picH * 0.24), 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#334155';
-    for (let ly = picY + 1; ly < y + bh - 5; ly += Math.max(4.5, bh * 0.085)) {
-      const startX = ly < picY + picH ? (x + 9 + bw * 0.42) : (x + 5);
-      ctx.fillRect(startX, ly, x + bw - 5 - startX, 2);
-    }
-
-    // Linia zagięcia w połowie gazety
-    ctx.strokeStyle = 'rgba(15,23,42,0.16)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, y + bh * 0.55); ctx.lineTo(x + bw, y + bh * 0.55); ctx.stroke();
-  }
-
-  function drawMagazine(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.80, bh * 1.12);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(x + 2, y + 2, bw, bh);
-    ctx.fillStyle = prod.col1;
-    roundedRect(ctx, x, y, bw, bh, 2.5); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.4; ctx.stroke();
-
-    ctx.fillStyle = prod.col2;
-    ctx.fillRect(x + 3, y + 3.5, bw - 6, bh * 0.19);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.115), 6, 10.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.id === 'crossword' ? 'KRZYŻÓWKI' : 'MOTO RETRO', x + bw * 0.5, y + bh * 0.13);
-
-    if (prod.id === 'crossword') {
-      const gx = x + bw * 0.11;
-      const gy = y + bh * 0.29;
-      const cell = Math.min((bw * 0.78) / 5, (bh * 0.60) / 4);
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 5; c++) {
-          ctx.fillStyle = ((r * 3 + c) % 4 === 1) ? '#0f172a' : '#ffffff';
-          ctx.fillRect(gx + c * cell, gy + r * cell, cell - 0.8, cell - 0.8);
-        }
-      }
-    } else {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(x + 5, y + bh * 0.28, bw - 10, bh * 0.56);
-      // Klasyczne sportowe auto retro w studiu
-      ctx.fillStyle = '#ef4444';
-      roundedRect(ctx, x + bw * 0.18, y + bh * 0.52, bw * 0.64, bh * 0.18, 4); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x + bw * 0.28, y + bh * 0.52); ctx.lineTo(x + bw * 0.40, y + bh * 0.38); ctx.lineTo(x + bw * 0.66, y + bh * 0.38); ctx.lineTo(x + bw * 0.76, y + bh * 0.52); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(x + bw * 0.40, y + bh * 0.41, bw * 0.22, bh * 0.09);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.arc(x + bw * 0.30, y + bh * 0.70, Math.max(3, bh * 0.075), 0, Math.PI * 2);
-      ctx.arc(x + bw * 0.70, y + bh * 0.70, Math.max(3, bh * 0.075), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    drawGlossStreak(ctx, x + 2, y + 1, bw * 0.14, bh - 2, 0.28);
-  }
-
-  function drawScratch(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.86, h * 2.15);
-    const bh = Math.min(h * 0.84, bw * 0.52);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 3;
-
-    const g = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    g.addColorStop(0, prod.col2);
-    g.addColorStop(0.45, prod.col1);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, bw, bh, 4); ctx.fill();
-    ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.6; ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.20), 6.5, 11)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prod.id === 'scratch_10' ? 'ZŁOTY LOS' : 'SZCZĘŚLIWY', x + 7, y + bh * 0.22);
-
-    ctx.fillStyle = '#090d16';
-    roundedRect(ctx, x + bw - 34, y + 4, 29, bh * 0.30, 3); ctx.fill();
-    ctx.fillStyle = '#fde047';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.19), 6.5, 10)}px monospace`;
-    ctx.textAlign = 'center';
-    ctx.fillText(prod.id === 'scratch_10' ? '10 zł' : '5 zł', x + bw - 19.5, y + 4 + bh * 0.16);
-
-    const boxW = (bw - 20) / 3;
-    for (let i = 0; i < 3; i++) {
-      const bx = x + 6 + i * (boxW + 4);
-      const by = y + bh * 0.44;
-      const boxH = bh * 0.44;
-      const sg = ctx.createLinearGradient(bx, by, bx + boxW, by + boxH);
-      sg.addColorStop(0, '#94a3b8'); sg.addColorStop(0.5, '#f8fafc'); sg.addColorStop(1, '#64748b');
-      ctx.fillStyle = sg;
-      roundedRect(ctx, bx, by, boxW, boxH, 3); ctx.fill();
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8; ctx.stroke();
-      ctx.fillStyle = '#334155';
-      ctx.font = `800 ${clamp(Math.round(boxH * 0.56), 7, 13)}px "Space Grotesk", sans-serif`;
-      ctx.fillText('?', bx + boxW * 0.5, by + boxH * 0.54);
-    }
-  }
-
-  function drawBatteries(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.78, h * 1.42);
-    const bh = Math.min(h * 0.88, bw * 0.72);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    ctx.fillStyle = '#fef9c3';
-    roundedRect(ctx, x, y, bw, bh, 4); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.3; ctx.stroke();
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(x + 2, y + 2, bw - 4, bh * 0.24);
-    ctx.fillStyle = '#fde047';
-    ctx.font = `800 ${clamp(Math.round(bh * 0.16), 6, 10)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('AA × 4 POWER', x + bw * 0.5, y + 2 + bh * 0.12);
-
-    const cw = (bw - 18) / 4;
-    for (let i = 0; i < 4; i++) {
-      const bx = x + 6 + i * (cw + 2);
-      const by = y + bh * 0.34;
-      const ch = bh * 0.56;
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(bx + cw * 0.24, by - 2.5, cw * 0.52, 2.5);
-      ctx.fillStyle = prod.col1;
-      ctx.fillRect(bx, by, cw, ch * 0.36);
-      ctx.fillStyle = prod.col2;
-      ctx.fillRect(bx, by + ch * 0.36, cw, ch * 0.64);
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.8;
-      ctx.strokeRect(bx, by, cw, ch);
-      drawGlossStreak(ctx, bx + 1, by + 1, cw * 0.34, ch - 2, 0.35);
-    }
-  }
-
-  function drawPen(ctx, prod, w, h) {
-    ctx.save();
-    ctx.translate(w * 0.5, h * 0.50);
-    ctx.rotate(-0.42);
-    const len = Math.min(Math.max(w, h) * 0.82, Math.hypot(w, h) * 0.64);
-    const thick = Math.max(6.5, len * 0.12);
-
-    ctx.fillStyle = prod.col1;
-    roundedRect(ctx, -len * 0.44, -thick * 0.5, len * 0.78, thick, thick * 0.4); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1; ctx.stroke();
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath();
-    ctx.moveTo(len * 0.34, -thick * 0.45);
-    ctx.lineTo(len * 0.50, 0);
-    ctx.lineTo(len * 0.34, thick * 0.45);
-    ctx.closePath(); ctx.fill();
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(-len * 0.48, -thick * 0.3, len * 0.06, thick * 0.6);
-    ctx.fillRect(-len * 0.38, -thick * 0.82, len * 0.32, Math.max(2, thick * 0.32));
-    drawGlossStreak(ctx, -len * 0.40, -thick * 0.36, len * 0.68, thick * 0.32, 0.42);
-    ctx.restore();
-  }
-
-  function drawTissues(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.82, h * 1.48);
-    const bh = Math.min(h * 0.66, bw * 0.58);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 3;
-
-    // Wystająca miękka chusteczka
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.30, y + 6);
-    ctx.quadraticCurveTo(x + bw * 0.44, y - bh * 0.32, x + bw * 0.54, y - bh * 0.16);
-    ctx.quadraticCurveTo(x + bw * 0.68, y - bh * 0.34, x + bw * 0.72, y + 6);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
-
-    const g = ctx.createLinearGradient(x, y, x, y + bh);
-    g.addColorStop(0, '#7dd3fc');
-    g.addColorStop(0.5, prod.col1);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y + 4, bw, bh - 4, 7); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-
-    ctx.fillStyle = 'rgba(255,255,255,0.94)';
-    ctx.beginPath(); ctx.ellipse(x + bw * 0.5, y + bh * 0.58, bw * 0.32, bh * 0.24, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = prod.col3;
-    ctx.font = `800 ${clamp(Math.round(bh * 0.22), 6, 10)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('SOFT ×10', x + bw * 0.5, y + bh * 0.59);
-    drawGlossStreak(ctx, x + 5, y + 6, bw - 10, bh * 0.20, 0.32);
-  }
-
-  // --- 10 NOWYCH KSZTAŁTÓW v2.0 HD ---
-  function drawChips(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.68, bh * 0.78);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Pękata poduszkowa paczka chipsów
-    const g = ctx.createLinearGradient(x, y, x + bw, y);
-    g.addColorStop(0, prod.col3);
-    g.addColorStop(0.28, prod.col1);
-    g.addColorStop(0.65, '#fb923c');
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-
-    ctx.beginPath();
-    ctx.moveTo(x + 2, y + 2);
-    ctx.lineTo(x + bw - 2, y + 2);
-    ctx.quadraticCurveTo(x + bw + 4, y + bh * 0.5, x + bw - 2, y + bh - 2);
-    ctx.lineTo(x + 2, y + bh - 2);
-    ctx.quadraticCurveTo(x - 4, y + bh * 0.5, x + 2, y + 2);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.3; ctx.stroke();
-
-    // Zgrzewy góra / dół
-    ctx.fillStyle = prod.col3;
-    ctx.fillRect(x + 1, y, bw - 2, Math.max(4, bh * 0.09));
-    ctx.fillRect(x + 1, y + bh - Math.max(4, bh * 0.09), bw - 2, Math.max(4, bh * 0.09));
-
-    // Żółty pas tytułowy
-    ctx.fillStyle = prod.col2;
-    ctx.beginPath();
-    ctx.ellipse(x + bw * 0.5, y + bh * 0.34, bw * 0.44, bh * 0.16, -0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#9a3412'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = '#7c2d12';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.21), 6, 12)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CHIPSY', x + bw * 0.5, y + bh * 0.34);
-
-    // Chrupiące falowane plastry chipsów u dołu
-    ctx.fillStyle = '#fde047';
-    ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(x + bw * 0.38, y + bh * 0.68, bw * 0.22, bh * 0.10, -0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(x + bw * 0.64, y + bh * 0.64, bw * 0.20, bh * 0.09, 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-    drawGlossStreak(ctx, x + bw * 0.16, y + bh * 0.12, bw * 0.22, bh * 0.76, 0.36);
-  }
-
-  function drawPeanuts(ctx, prod, w, h) {
-    const bh = h * 0.84;
-    const bw = Math.min(w * 0.66, bh * 0.74);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    const g = ctx.createLinearGradient(x, y, x, y + bh);
-    g.addColorStop(0, prod.col1);
-    g.addColorStop(1, prod.col3);
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, bw, bh, 5); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Okienko podglądu prażonych fistaszków
-    ctx.fillStyle = '#451a03';
-    roundedRect(ctx, x + bw * 0.14, y + bh * 0.44, bw * 0.72, bh * 0.42, 6); ctx.fill();
-    ctx.fillStyle = '#f5d08a';
-    const nuts = [[0.34, 0.62], [0.54, 0.58], [0.70, 0.66], [0.44, 0.74], [0.60, 0.76]];
-    for (let i = 0; i < nuts.length; i++) {
-      ctx.beginPath(); ctx.ellipse(x + bw * nuts[i][0], y + bh * nuts[i][1], bw * 0.12, bh * 0.075, (i % 2 ? 0.3 : -0.3), 0, Math.PI * 2); ctx.fill();
-    }
-
-    ctx.fillStyle = prod.col2;
-    ctx.font = `800 ${clamp(Math.round(bw * 0.18), 6, 10.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ORZESZKI', x + bw * 0.5, y + bh * 0.24);
-    drawGlossStreak(ctx, x + 3, y + 4, bw * 0.24, bh - 8, 0.28);
-  }
-
-  function drawPaluszki(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.58, bh * 0.58);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    ctx.fillStyle = prod.col2;
-    roundedRect(ctx, x, y, bw, bh, 3.5); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Pasek żółty u góry
-    ctx.fillStyle = prod.col1;
-    ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh * 0.32);
-    ctx.fillStyle = '#7f1d1d';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.18), 5.8, 10)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('PALUSZKI', x + bw * 0.5, y + bh * 0.18);
-
-    // Okienko pokazujące złociste paluszki z kryształkami soli
-    ctx.fillStyle = '#451a03';
-    roundedRect(ctx, x + bw * 0.16, y + bh * 0.38, bw * 0.68, bh * 0.52, 3); ctx.fill();
-    for (let i = 0; i < 4; i++) {
-      const sx = x + bw * (0.24 + i * 0.15);
-      ctx.fillStyle = '#d97706';
-      ctx.fillRect(sx, y + bh * 0.40, Math.max(2.6, bw * 0.09), bh * 0.48);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx + 0.5, y + bh * (0.48 + (i % 2) * 0.18), 1.6, 1.6);
-    }
-    drawGlossStreak(ctx, x + 2, y + 2, bw * 0.22, bh - 4, 0.32);
-  }
-
-  function drawChocolate(ctx, prod, w, h) {
-    const bh = h * 0.90;
-    const bw = Math.min(w * 0.64, bh * 0.66);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Srebrna folia i odkryte kostki czekolady w prawym górnym rogu
-    ctx.fillStyle = '#cbd5e1';
-    roundedRect(ctx, x, y, bw, bh, 3); ctx.fill();
-    ctx.fillStyle = '#451a03';
-    ctx.fillRect(x + bw * 0.46, y + 1, bw * 0.52, bh * 0.30);
-    // Rytowane kostki czekolady
-    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1;
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0; c < 2; c++) {
-        ctx.fillStyle = '#5c2408';
-        ctx.fillRect(x + bw * 0.50 + c * (bw * 0.22), y + 4 + r * (bh * 0.12), bw * 0.19, bh * 0.10);
-      }
-    }
-
-    // Fioletowy papier czekolady mlecznej z diagonalnym odcięciem
-    const wg = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    wg.addColorStop(0, '#7e22ce');
-    wg.addColorStop(0.55, prod.col1);
-    wg.addColorStop(1, prod.col3);
-    ctx.fillStyle = wg;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + bw * 0.48, y);
-    ctx.lineTo(x + bw, y + bh * 0.32);
-    ctx.lineTo(x + bw, y + bh);
-    ctx.lineTo(x, y + bh);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.3; ctx.stroke();
-
-    ctx.fillStyle = '#fde047';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.18), 5.8, 10.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('MLECZNA', x + bw * 0.5, y + bh * 0.58);
-    ctx.fillStyle = prod.col2;
-    ctx.font = `700 ${clamp(Math.round(bw * 0.16), 5.5, 9)}px monospace`;
-    ctx.fillText('100g', x + bw * 0.5, y + bh * 0.78);
-    drawGlossStreak(ctx, x + 3, y + 6, bw * 0.20, bh - 12, 0.28);
-  }
-
-  function drawCigarillo(ctx, prod, w, h) {
-    const bh = h * 0.88;
-    const bw = Math.min(w * 0.72, bh * 0.90);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Luksusowa metalowa puszka na cygaretki
-    const g = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    g.addColorStop(0, '#92400e');
-    g.addColorStop(0.5, prod.col1);
-    g.addColorStop(1, '#291205');
-    ctx.fillStyle = g;
-    roundedRect(ctx, x, y, bw, bh, 3.5); ctx.fill();
-    ctx.strokeStyle = prod.col2; ctx.lineWidth = 1.6; ctx.stroke();
-
-    // Wewnętrzna złota ramka + banderola
-    ctx.strokeStyle = 'rgba(253,224,71,0.55)'; ctx.lineWidth = 0.8;
-    roundedRect(ctx, x + 4, y + 4, bw - 8, bh - 8, 2); ctx.stroke();
-    drawTaxStamp(ctx, x + bw * 0.22, y + 0.5, bw * 0.56, Math.max(3, bh * 0.08));
-
-    ctx.fillStyle = prod.col2;
-    ctx.font = `800 ${clamp(Math.round(bw * 0.17), 5.8, 9.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CYGARETKI', x + bw * 0.5, y + bh * 0.42);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x + 6, y + bh * 0.58, bw - 12, bh * 0.28);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(x + 9, y + bh * 0.67, bw - 18, 2);
-    ctx.fillRect(x + 9, y + bh * 0.76, bw - 22, 2);
-  }
-
-  function drawBag(ctx, prod, w, h) {
-    const bh = h * 0.86;
-    const bw = Math.min(w * 0.76, bh * 0.84);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Kształt reklamówki z uszami (U-cut)
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.08, y);
-    ctx.lineTo(x + bw * 0.30, y);
-    ctx.lineTo(x + bw * 0.30, y + bh * 0.24);
-    ctx.quadraticCurveTo(x + bw * 0.5, y + bh * 0.34, x + bw * 0.70, y + bh * 0.24);
-    ctx.lineTo(x + bw * 0.70, y);
-    ctx.lineTo(x + bw * 0.92, y);
-    ctx.lineTo(x + bw, y + bh - 2);
-    ctx.quadraticCurveTo(x + bw, y + bh, x + bw - 4, y + bh);
-    ctx.lineTo(x + 4, y + bh);
-    ctx.quadraticCurveTo(x, y + bh, x, y + bh - 2);
-    ctx.closePath();
-
-    const g = ctx.createLinearGradient(x, y, x + bw, y + bh);
-    g.addColorStop(0, '#f8fafc');
-    g.addColorStop(1, '#cbd5e1');
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.25; ctx.stroke();
-
-    // Zielone paski i logo kiosku
-    ctx.fillStyle = prod.col2;
-    ctx.fillRect(x + 3, y + bh * 0.54, bw - 6, bh * 0.14);
-    ctx.fillRect(x + 3, y + bh * 0.72, bw - 6, bh * 0.06);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.16), 5.5, 9)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('KIOSK', x + bw * 0.5, y + bh * 0.61);
-  }
-
-  function drawMatches(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.84, h * 1.48);
-    const bh = Math.min(h * 0.60, bw * 0.62);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 4;
-
-    // Lekko wysunięta szufladka z drewnianymi zapałkami i czerwonymi łebkami!
-    const drawerOffset = bw * 0.14;
-    ctx.fillStyle = '#d6a26d';
-    roundedRect(ctx, x + drawerOffset, y + 3, bw * 0.86, bh - 6, 2); ctx.fill();
-    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1; ctx.stroke();
-    for (let i = 0; i < 4; i++) {
-      const my = y + 6 + i * ((bh - 14) / 3.4);
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(x + bw * 0.72, my, bw * 0.22, 2.5);
-      ctx.fillStyle = '#b91c1c';
-      ctx.beginPath(); ctx.ellipse(x + bw * 0.94, my + 1.2, 2.6, 1.9, 0, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Zewnętrzne pudełko z draską
-    const boxW = bw * 0.82;
-    ctx.fillStyle = prod.col1;
-    roundedRect(ctx, x, y, boxW, bh, 2.5); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.2; ctx.stroke();
-
-    // Brązowy pasek draski fosforycznej u dołu
-    ctx.fillStyle = '#5c2d0e';
-    ctx.fillRect(x + 1, y + bh - Math.max(4, bh * 0.18), boxW - 2, Math.max(4, bh * 0.18));
-
-    // Klasyczna czerwona etykieta PRL
-    ctx.fillStyle = prod.col2;
-    roundedRect(ctx, x + 4, y + 4, boxW - 8, bh * 0.62, 2); ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.font = `800 ${clamp(Math.round(boxW * 0.15), 5.5, 9)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('ZAPAŁKI', x + boxW * 0.5, y + bh * 0.34);
-  }
-
-  function drawWaterPack(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.90, h * 1.45);
-    const bh = Math.min(h * 0.78, bw * 0.72);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // 3 butelki w przednim rzędzie zgrzewki 6×
-    const botW = (bw - 8) / 3;
-    for (let i = 0; i < 3; i++) {
-      const bx = x + 4 + i * botW;
-      // Zakrętka
-      ctx.fillStyle = prod.col3;
-      ctx.fillRect(bx + botW * 0.30, y + 2, botW * 0.40, bh * 0.12);
-      // Korpus
-      const bg = ctx.createLinearGradient(bx, y, bx + botW, y);
-      bg.addColorStop(0, '#0369a1'); bg.addColorStop(0.5, '#7dd3fc'); bg.addColorStop(1, '#0284c7');
-      ctx.fillStyle = bg;
-      roundedRect(ctx, bx + 1.5, y + bh * 0.14, botW - 3, bh * 0.84, 3); ctx.fill();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(bx + 2, y + bh * 0.46, botW - 4, bh * 0.20);
-    }
-
-    // Przezroczysta folia termokurczliwa + taśma do noszenia
-    ctx.fillStyle = 'rgba(224,242,254,0.22)';
-    roundedRect(ctx, x, y + bh * 0.10, bw, bh * 0.90, 4); ctx.fill();
-    ctx.strokeStyle = 'rgba(186,230,253,0.75)'; ctx.lineWidth = 1.4; ctx.stroke();
-
-    ctx.fillStyle = prod.col1;
-    ctx.fillRect(x + bw * 0.18, y + bh * 0.04, bw * 0.64, bh * 0.10);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.11), 5.5, 8.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('6 × WODA', x + bw * 0.5, y + bh * 0.095);
-    drawGlossStreak(ctx, x + 5, y + bh * 0.18, bw * 0.18, bh * 0.72, 0.38);
-  }
-
-  function drawGlue(ctx, prod, w, h) {
-    const bw = Math.min(w * 0.72, h * 0.98);
-    const bh = Math.min(h * 0.88, bw * 1.25);
-    const x = (w - bw) * 0.5;
-    const y = h - bh - 2;
-
-    // Kartonik blistrowy
-    ctx.fillStyle = prod.col1;
-    roundedRect(ctx, x, y, bw, bh, 4); ctx.fill();
-    ctx.strokeStyle = prod.col3; ctx.lineWidth = 1.25; ctx.stroke();
-    ctx.fillStyle = prod.col2;
-    ctx.fillRect(x + 2, y + 2, bw - 4, bh * 0.22);
-    ctx.fillStyle = '#fef08a';
-    ctx.font = `800 ${clamp(Math.round(bw * 0.17), 5.8, 9.5)}px "Space Grotesk", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('KLEJ', x + bw * 0.5, y + 2 + bh * 0.11);
-
-    // Tubka super kleju w środku blistra
-    ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath();
-    ctx.moveTo(x + bw * 0.42, y + bh * 0.30);
-    ctx.lineTo(x + bw * 0.58, y + bh * 0.30);
-    ctx.lineTo(x + bw * 0.64, y + bh * 0.44);
-    ctx.lineTo(x + bw * 0.36, y + bh * 0.44);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = prod.col3;
-    ctx.fillRect(x + bw * 0.32, y + bh * 0.44, bw * 0.36, bh * 0.44);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(x + bw * 0.32, y + bh * 0.56, bw * 0.36, bh * 0.14);
-    drawGlossStreak(ctx, x + bw * 0.24, y + bh * 0.28, bw * 0.16, bh * 0.62, 0.34);
-  }
-
-  function renderRawShape(ctx, prod, w, h, opts) {
-    const customFn = customRenderers.get(prod.shape);
-    if (customFn) {
-      customFn(ctx, prod, w, h, opts);
-      return;
-    }
-
-    switch (prod.shape) {
-      case 'gum':        drawGum(ctx, prod, w, h); break;
-      case 'bar':        drawBar(ctx, prod, w, h); break;
-      case 'wafer':      drawWafer(ctx, prod, w, h); break;
-      case 'lollipop':   drawLollipop(ctx, prod, w, h); break;
-      case 'ticket':     drawTicket(ctx, prod, w, h); break;
-      case 'lighter':    drawLighter(ctx, prod, w, h); break;
-      case 'cig':        drawCigPack(ctx, prod, w, h, false); break;
-      case 'cig_slim':   drawCigPack(ctx, prod, w, h, true); break;
-      case 'vape':       drawVape(ctx, prod, w, h); break;
-      case 'liquid':     drawLiquid(ctx, prod, w, h); break;
-      case 'malpka':     drawMalpka(ctx, prod, w, h); break;
-      case 'can':        drawCan(ctx, prod, w, h); break;
-      case 'bottle':     drawBottle(ctx, prod, w, h); break;
-      case 'coffee':     drawHotCup(ctx, prod, w, h, false); break;
-      case 'tea':        drawHotCup(ctx, prod, w, h, true); break;
-      case 'newspaper':  drawNewspaper(ctx, prod, w, h); break;
-      case 'magazine':   drawMagazine(ctx, prod, w, h); break;
-      case 'scratch':    drawScratch(ctx, prod, w, h); break;
-      case 'batteries':  drawBatteries(ctx, prod, w, h); break;
-      case 'pen':        drawPen(ctx, prod, w, h); break;
-      case 'tissues':    drawTissues(ctx, prod, w, h); break;
-      case 'chips':      drawChips(ctx, prod, w, h); break;
-      case 'peanuts':    drawPeanuts(ctx, prod, w, h); break;
-      case 'paluszki':   drawPaluszki(ctx, prod, w, h); break;
-      case 'chocolate':  drawChocolate(ctx, prod, w, h); break;
-      case 'cigarillo':  drawCigarillo(ctx, prod, w, h); break;
-      case 'bag':        drawBag(ctx, prod, w, h); break;
-      case 'matches':    drawMatches(ctx, prod, w, h); break;
-      case 'water_pack': drawWaterPack(ctx, prod, w, h); break;
-      case 'glue':       drawGlue(ctx, prod, w, h); break;
-      default: {
-        ctx.fillStyle = prod.col1 || '#64748b';
-        roundedRect(ctx, 4, 4, w - 8, h - 8, 4); ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
-        break;
-      }
-    }
-  }
-
-  function getCachedSprite(prod, w, h, dpr) {
-    const bw = clamp(Math.round(w / 2) * 2, 16, 220);
-    const bh = clamp(Math.round(h / 2) * 2, 16, 220);
-    const key = `${prod.id}|${bw}x${bh}|${dpr}`;
-    if (spriteCache.has(key)) return spriteCache.get(key);
-
-    const pad = 4;
-    const c = document.createElement('canvas');
-    c.width = Math.round((bw + pad * 2) * dpr);
-    c.height = Math.round((bh + pad * 2) * dpr);
-    const g = c.getContext('2d');
-    g.scale(dpr, dpr);
-    g.translate(pad, pad);
-    renderRawShape(g, prod, bw, bh, { cached: true });
-
-    const entry = { canvas: c, bw, bh, pad };
-    if (spriteCache.size >= MAX_SPRITE_CACHE) {
-      const firstKey = spriteCache.keys().next().value;
-      if (firstKey !== undefined) spriteCache.delete(firstKey);
-    }
-    spriteCache.set(key, entry);
-    return entry;
-  }
-
-  /**
-   * Główna funkcja rysująca produkt w jakości HD (bufor offscreen DPR 2–3.5×).
-   */
-  function drawProductSprite(ctx, prod, x, y, w, h, opts = {}) {
-    if (!ctx || !prod) return;
-    const time = Number(opts.time) || 0;
-    const bypass = Boolean(opts.noCache) || customRenderers.has(prod.shape);
-
-    if (bypass) {
-      ctx.save();
-      ctx.translate(x, y);
-      renderRawShape(ctx, prod, w, h, opts);
-      ctx.restore();
-    } else {
-      const q = resolveQuality(opts);
-      const dpr = getSpriteDpr(q);
-      const sp = getCachedSprite(prod, w, h, dpr);
-      const scaleX = w / sp.bw;
-      const scaleY = h / sp.bh;
-      ctx.drawImage(
-        sp.canvas,
-        x - sp.pad * scaleX,
-        y - sp.pad * scaleY,
-        (sp.bw + sp.pad * 2) * scaleX,
-        (sp.bh + sp.pad * 2) * scaleY
-      );
-    }
-
-    // Żywa para nad gorącą kawą i herbatą
-    if ((prod.shape === 'coffee' || prod.shape === 'tea') && !opts.backLayer) {
-      drawSteamOverlay(ctx, x, y, w, h, time);
-    }
-  }
-
-  function warmSpriteCache(quality = 'ultra') {
-    const prods = getAllProducts();
-    const dpr = getSpriteDpr(quality);
-    for (let i = 0; i < prods.length; i++) {
-      getCachedSprite(prods[i], 64, 64, dpr);
-    }
-  }
-
-  // =========================================================================
-  // 3. CENÓWKI PÓŁKOWE (18+, LICZNIK SZTUK, TOOLTIP ZAKRESOWANY DO WORLD_W)
-  // =========================================================================
-  function drawPriceTag(ctx, prod, r, stock, showPriceTags, opts = {}) {
-    const dane = D();
-    const isHovered = Boolean(opts.hovered);
-    const tagH = 14;
-    const tagY = r.y + r.h - 2;
-    const worldW = Number(opts.worldW) || (window.KioskGrafika && window.KioskGrafika.WORLD_W) || 3020;
-
-    if (stock <= 0) {
-      ctx.save();
-      const bw = Math.min(r.w - 4, 78);
-      const bx = r.x + (r.w - bw) * 0.5;
-      ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
-      roundedRect(ctx, bx, tagY - 12, bw, 13, 2.5);
-      ctx.fill();
-      ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#fef2f2';
-      ctx.font = '800 7.5px "Space Grotesk", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(bw < 64 ? 'BRAK' : 'BRAK TOWARU', r.x + r.w * 0.5, tagY - 3);
-      ctx.restore();
-      return;
-    }
-
-    if (showPriceTags) {
-      ctx.save();
-      const tagW = clamp(r.w - 4, 52, 74);
-      const tx = r.x + (r.w - tagW) * 0.5;
-
-      ctx.fillStyle = prod.age18 ? '#fef08a' : '#f8fafc';
-      roundedRect(ctx, tx, tagY - 11, tagW, tagH - 1, 2);
-      ctx.fill();
-      ctx.strokeStyle = isHovered ? '#38bdf8' : (prod.age18 ? '#b45309' : '#475569');
-      ctx.lineWidth = isHovered ? 1.4 : 0.9;
-      ctx.stroke();
-
-      if (prod.age18) {
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(tx + 0.5, tagY - 10.5, 16, tagH - 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 6.8px "Space Grotesk", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('18+', tx + 8.5, tagY - 2.2);
-      }
-
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '800 8.5px "Space Grotesk", monospace';
-      ctx.textAlign = prod.age18 ? 'right' : 'center';
-      const priceTxt = dane.formatPlnShort(prod.priceGr);
-      ctx.fillText(priceTxt, prod.age18 ? (tx + tagW - 3) : (tx + tagW * 0.5), tagY - 1.8);
-
-      // Licznik sztuk w prawym górnym rogu
-      ctx.fillStyle = stock <= 2 ? 'rgba(220, 38, 38, 0.92)' : 'rgba(15, 23, 42, 0.74)';
-      roundedRect(ctx, r.x + r.w - 20, r.y + 2, 18, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = stock <= 2 ? '#fef08a' : '#e2e8f0';
-      ctx.font = '700 7.5px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(stock), r.x + r.w - 11, r.y + 10.5);
-      ctx.restore();
-    }
-
-    if (isHovered) {
-      ctx.save();
-      const label = `${prod.name} · ${dane.formatPln(prod.priceGr)}${prod.age18 ? ' [18+]' : ''}`;
-      ctx.font = '700 9.5px Inter, sans-serif';
-      const tw = ctx.measureText(label).width;
-      const bw = tw + 14;
-      const bx = clamp(r.x + (r.w - bw) * 0.5, 8, worldW - bw - 8);
-      const by = Math.max(54, r.y - 20);
-
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.94)';
-      roundedRect(ctx, bx, by, bw, 17, 4); ctx.fill();
-      ctx.strokeStyle = prod.age18 ? '#fde047' : '#38bdf8'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, bx + bw * 0.5, by + 11.5);
-      ctx.restore();
-    }
-  }
-
-  // =========================================================================
-  // 4. GENERATOR MINIATUREK HD DO ZESZYTU HURTOWNI I CENNIKA PRZY KASIE
-  // =========================================================================
-  function getProductThumbnail(prodId, w = 64, h = 64) {
-    const key = `${prodId}_${w}x${h}`;
-    if (thumbCache.has(key)) return thumbCache.get(key);
-    const prod = getProductById(prodId);
-    if (!prod) return '';
-
-    const c = document.createElement('canvas');
-    const dpr = 3;
-    c.width = w * dpr;
-    c.height = h * dpr;
-    const g = c.getContext('2d');
-    g.scale(dpr, dpr);
-    drawProductSprite(g, prod, 3, 3, w - 6, h - 6, { noCache: true, time: 0 });
-
-    const url = c.toDataURL('image/png');
-    thumbCache.set(key, url);
-    return url;
-  }
-
   window.KioskProdukty = Object.freeze({
     getAllProducts,
     getProductById,
-    registerCustomProduct,
-    registerCustomRenderer,
     getCustomSlotRect,
+    registerProduct,
     drawProductSprite,
     drawPriceTag,
     getProductThumbnail,
-    clearSpriteCache,
-    warmSpriteCache
+    warmSpriteCache,
+    clearSpriteCache
   });
 })();
