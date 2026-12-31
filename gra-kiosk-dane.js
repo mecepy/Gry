@@ -1,14 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v3.0 — Etap 1/5)
-   Nowości v3.0:
-     - 67 produktów (+19 nowych: Nowy Regał [3], Lewy Dół GSM/Retro [8],
-       Prawy Dół Kram/Spiżarnia [8]) + nowe luźne szablony próśb klientów
-     - 26 ulepszeń (+8: 5 licencji, Dyspenser Reszty PRO, Zaplecze XL 10
-       kartonów, Kolumny Unitra Hi-Fi)
-     - 12 ozdób do sklepu (DECORATIONS) z zakupem, przełączaniem (wystaw/schowaj)
-       i bonusem +2% napiwków za każdą wystawioną ozdobę + migracja zapisów v6
-     - Algorytm optymalnego doboru reszty (getAutoChangeDenoms) pod telefon i PRO
+   Plik: gra-kiosk-dane.js (v3.3 — Etap 1/5)
+   Nowości v3.3:
+     - Nadawanie paczek (direction: 'pickup' | 'send', slotIndex na regale,
+       wolne sloty na odkładanie paczek nadawczych, odbiór przez kuriera rano)
+     - Zeszyt „Na krechę” (creditTabs dla 8 stałych bywalców)
+     - Mini-Wyzwanie Dnia (DAILY_CHALLENGES + postęp i premia w Raporcie Dnia)
+     - Hit Dnia na szybie (hitOfDayProdId — +40% popytu na wybrany produkt)
+     - Doładowania Prepaid (TOPUP_AMOUNTS) i Zacięty Paragon (receiptJammed)
+     - Migracja zapisów schemaVersion: 7 (pełna zgodność z v1–v6)
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -218,7 +218,111 @@
   const BANKNOTE_WEAR_MAP = new Map(BANKNOTE_WEAR_TYPES.map((w) => [w.id, w]));
 
   // =========================================================================
-  // 3. KATALOG 67 PRODUKTÓW (48 BAZOWYCH + 19 NOWYCH CIEKAWYCH TOWARÓW v3.0)
+  // 2B. NOWOŚCI v3.3: DOŁADOWANIA PREPAID, KIERUNKI PACZEK I WYZWANIA DNIA
+  // =========================================================================
+  const TOPUP_OFFERS = Object.freeze([
+    { amountGr: 1000, label: '10 zł', feeGr: 150, operators: ['MecepyTel', 'OsiedleGSM', 'ŚląskNet'] },
+    { amountGr: 2000, label: '20 zł', feeGr: 200, operators: ['MecepyTel', 'OsiedleGSM', 'ŚląskNet'] },
+    { amountGr: 3000, label: '30 zł', feeGr: 250, operators: ['MecepyTel', 'OsiedleGSM', 'ŚląskNet'] },
+    { amountGr: 5000, label: '50 zł', feeGr: 350, operators: ['MecepyTel', 'OsiedleGSM', 'ŚląskNet'] }
+  ]);
+
+  const PARCEL_SEND_CITIES = Object.freeze([
+    'Katowice', 'Bytom', 'Kraków', 'Wrocław', 'Warszawa', 'Gdańsk', 'Poznań', 'Gliwice'
+  ]);
+
+  const DAILY_CHALLENGES = Object.freeze([
+    {
+      id: 'ch_perfect_4',
+      title: 'Obsłuż 4 klientów bezbłędnie',
+      metric: 'perfectServed',
+      target: 4,
+      rewardGr: 2500,
+      rewardRep: 3
+    },
+    {
+      id: 'ch_served_7',
+      title: 'Obsłuż łącznie 7 klientów',
+      metric: 'served',
+      target: 7,
+      rewardGr: 2800,
+      rewardRep: 3
+    },
+    {
+      id: 'ch_scanned_10',
+      title: 'Zeskanuj 10 produktów',
+      metric: 'scannedItems',
+      target: 10,
+      rewardGr: 2200,
+      rewardRep: 2
+    },
+    {
+      id: 'ch_parcels_2',
+      title: 'Obsłuż 2 paczki (odbiór lub nadanie)',
+      metric: 'parcelsHandled',
+      target: 2,
+      rewardGr: 3000,
+      rewardRep: 3
+    },
+    {
+      id: 'ch_services_2',
+      title: 'Wykonaj 2 usługi (doładowanie / rozmienienie / zdrapka)',
+      metric: 'servicesDone',
+      target: 2,
+      rewardGr: 2600,
+      rewardRep: 3
+    },
+    {
+      id: 'ch_revenue_120',
+      title: 'Zrób co najmniej 120,00 zł utargu',
+      metric: 'revenueGr',
+      target: 12000,
+      rewardGr: 3200,
+      rewardRep: 3
+    }
+  ]);
+
+  function rollDailyChallenge(dayNum = 1) {
+    const pool = dayNum <= 1
+      ? DAILY_CHALLENGES.filter((c) => c.id === 'ch_perfect_4' || c.id === 'ch_scanned_10' || c.id === 'ch_served_7')
+      : DAILY_CHALLENGES;
+    const tpl = pick(pool);
+    return {
+      id: tpl.id,
+      title: tpl.title,
+      metric: tpl.metric,
+      target: tpl.target,
+      progress: 0,
+      rewardGr: tpl.rewardGr,
+      rewardRep: tpl.rewardRep,
+      completed: false,
+      rewarded: false
+    };
+  }
+
+  function updateDailyChallengeProgress(session) {
+    if (!session || !session.dailyChallenge || !session.dayStats) return { justCompleted: false };
+    const ch = session.dailyChallenge;
+    const st = session.dayStats;
+    let val = 0;
+
+    if (ch.metric === 'perfectServed') val = st.perfectServed || 0;
+    else if (ch.metric === 'served') val = st.served || 0;
+    else if (ch.metric === 'scannedItems') val = st.scannedItems || 0;
+    else if (ch.metric === 'parcelsHandled') val = (st.parcelsPicked || 0) + (st.parcelsSent || 0);
+    else if (ch.metric === 'servicesDone') val = (st.topupsSold || 0) + (st.exchangesDone || 0) + (st.scratchPayoutsGr > 0 ? 1 : 0);
+    else if (ch.metric === 'revenueGr') val = st.revenueGr || 0;
+
+    ch.progress = Math.min(ch.target, val);
+    if (!ch.completed && ch.progress >= ch.target) {
+      ch.completed = true;
+      return { justCompleted: true, challenge: ch };
+    }
+    return { justCompleted: false, challenge: ch };
+  }
+
+  // =========================================================================
+  // 3. KATALOG 67 PRODUKTÓW (48 BAZOWYCH + 19 ROZSZERZONYCH)
   // =========================================================================
   const PRODUCTS = Object.freeze([
     // --- STREFA CENTRUM: PODAJNIKI PRZY LADZIE (row 2, col 0..8) ---
@@ -497,7 +601,7 @@
       id: 'tissues', name: 'Chusteczki Higieniczne', shortName: 'Chusteczki', cat: 'drobne', zone: 'left',
       shelfRow: 2, shelfCol: 2, priceGr: 219, packSize: 12, packCostGr: 1300, age18: false,
       unlockUpgrade: null, shape: 'tissues', col1: '#38bdf8', col2: '#ffffff', col3: '#0284c7',
-      tags: ['higiena', 'drobne', 'domowe'], sweetness: 0, strength: 0,
+      tags: ['higiena', 'drobne', 'domowe', 'deszcz'], sweetness: 0, strength: 0,
       aliases: ['paczkę chusteczek', 'chusteczki do nosa']
     },
 
@@ -541,10 +645,9 @@
       id: 'tea_hot', name: 'Herbata z Cytryną', shortName: 'Herbata', cat: 'kawa', zone: 'right_ext',
       shelfRow: 1, shelfCol: 2, priceGr: 749, packSize: 10, packCostGr: 2900, age18: false,
       unlockUpgrade: 'eq_coffee', shape: 'tea', col1: '#ca8a04', col2: '#fef9c3', col3: '#713f12',
-      tags: ['napoj', 'cieple', 'herbata', 'cytryna', 'lekkie'], sweetness: 1, strength: 0,
+      tags: ['napoj', 'cieple', 'herbata', 'cytryna', 'lekkie', 'deszcz'], sweetness: 1, strength: 0,
       aliases: ['gorącą herbatę z cytryną', 'herbatkę na rozgrzewkę']
     },
-    // NOWE v3.0 na Nowym Regale (row 2, col 0..2):
     {
       id: 'yerba_can', name: 'Yerba Mate w Puszce', shortName: 'Yerba Mate', cat: 'napoje', zone: 'right_ext',
       shelfRow: 2, shelfCol: 0, priceGr: 799, packSize: 8, packCostGr: 3600, age18: false,
@@ -597,7 +700,7 @@
       aliases: ['klej błyskawiczny', 'mocny klej do naprawy']
     },
 
-    // --- STREFA UNDER_LEFT: LEWY DÓŁ POD LADĄ — GSM & SKARBY RETRO/HOBBY (8 NOWYCH!) ---
+    // --- STREFA UNDER_LEFT: LEWY DÓŁ POD LADĄ — GSM & SKARBY RETRO/HOBBY ---
     {
       id: 'usb_cable', name: 'Kabel USB-C 1m', shortName: 'Kabel USB-C', cat: 'elektronika', zone: 'under_left',
       shelfRow: 0, shelfCol: 0, priceGr: 1999, packSize: 5, packCostGr: 5900, age18: false,
@@ -655,7 +758,7 @@
       aliases: ['komiks osiedlowy', 'kolorowy komiks do poczytania']
     },
 
-    // --- STREFA UNDER_RIGHT: PRAWY DÓŁ POD LADĄ — KRAM & SPIŻARNIA NOCNA (8 NOWYCH!) ---
+    // --- STREFA UNDER_RIGHT: PRAWY DÓŁ POD LADĄ — KRAM & SPIŻARNIA NOCNA ---
     {
       id: 'umbrella_fold', name: 'Parasol Składany', shortName: 'Parasol', cat: 'domowe', zone: 'under_right',
       shelfRow: 0, shelfCol: 0, priceGr: 2999, packSize: 4, packCostGr: 7200, age18: false,
@@ -823,7 +926,7 @@
   }
 
   // =========================================================================
-  // 5. LUŹNE PROŚBY KLIENTÓW + KOLOROWA OCENA DOPASOWANIA (ROZSZERZONE v3.0)
+  // 5. LUŹNE PROŚBY KLIENTÓW + KOLOROWA OCENA DOPASOWANIA
   // =========================================================================
   const REQUEST_TEMPLATES = Object.freeze([
     {
@@ -959,7 +1062,6 @@
       exactTags: ['torba'], partialTags: ['pod_lada'], excludeTags: ['alkohol', 'tyton'],
       requireAge18: false
     },
-    // NOWE v3.0:
     {
       id: 'tech_any',
       label: 'coś z elektroniki / GSM (pod ladą)',
@@ -1037,7 +1139,7 @@
   }
 
   // =========================================================================
-  // 6. DRZEWKO 26 ULEPSZEŃ W 4 GAŁĘZIACH (+8 NOWYCH W v3.0)
+  // 6. DRZEWKO 26 ULEPSZEŃ W 4 GAŁĘZIACH
   // =========================================================================
   const UPGRADE_CATEGORIES = Object.freeze([
     { id: 'towar',     label: 'Licencje i Towar' },
@@ -1155,7 +1257,7 @@
     {
       id: 'eq_parcels_pro', cat: 'logistyka', name: 'Magazyn Paczek PRO (12 slotów)',
       costGr: 16500, icon: 'parcel',
-      desc: 'Rozbudowuje lewy regał paczek do 12 miejsc, podświetla paczkę po wpisaniu kodu i daje prowizję 6,50 zł.'
+      desc: 'Rozbudowuje lewy regał paczek do 12 miejsc, podświetla paczkę po kodzie i podnosi prowizję (6,50 / 7,00 zł).'
     },
     {
       id: 'eq_warehouse_xl', cat: 'logistyka', name: 'Powiększone Zaplecze (10 kartonów)',
@@ -1325,10 +1427,10 @@
     const mult = (repTier.spawnMult || 1.0) * (Number(eventMult) || 1.0);
     const r = Math.random();
     let baseSec;
-    if (r < 0.24) baseSec = 7 + Math.random() * 10;
-    else if (r < 0.68) baseSec = 20 + Math.random() * 30;
-    else baseSec = 60 + Math.random() * 60;
-    return clamp(baseSec * mult, 5, 130);
+    if (r < 0.26) baseSec = 6 + Math.random() * 10;
+    else if (r < 0.70) baseSec = 18 + Math.random() * 28;
+    else baseSec = 52 + Math.random() * 54;
+    return clamp(baseSec * mult, 5, 115);
   }
 
   function getStreakBonusInfo(streak) {
@@ -1383,7 +1485,7 @@
   }
 
   // =========================================================================
-  // 9. PACZKI, DATY, POJEMNOŚĆ DOSTAW I ULEPSZENIA
+  // 9. PACZKI (ODBIÓR + NADAWANIE v3.3), DATY, POJEMNOŚĆ DOSTAW I ULEPSZENIA
   // =========================================================================
   function getParcelSlotCap(session) {
     return hasUpgrade(session, 'eq_parcels_pro') ? 12 : 8;
@@ -1411,22 +1513,102 @@
     return code;
   }
 
+  function getOccupiedParcelSlots(session) {
+    const occ = new Set();
+    const list = (session && Array.isArray(session.parcels)) ? session.parcels : [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.pickedUp) continue;
+      if (typeof p.slotIndex === 'number' && p.slotIndex >= 0) occ.add(p.slotIndex);
+    }
+    return occ;
+  }
+
+  function getFreeParcelSlotIndices(session) {
+    const cap = getParcelSlotCap(session);
+    const occ = getOccupiedParcelSlots(session);
+    const free = [];
+    for (let i = 0; i < cap; i++) {
+      if (!occ.has(i)) free.push(i);
+    }
+    return free;
+  }
+
+  function getParcelInSlot(session, slotIdx) {
+    const list = (session && Array.isArray(session.parcels)) ? session.parcels : [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p && !p.pickedUp && p.slotIndex === slotIdx) return p;
+    }
+    return null;
+  }
+
+  function normalizeParcelSlots(session) {
+    if (!session || !Array.isArray(session.parcels)) return;
+    const cap = getParcelSlotCap(session);
+    const used = new Set();
+    session.parcels.forEach((p) => {
+      if (!p) return;
+      if (!p.direction) p.direction = 'pickup';
+      if (p.pickedUp) return;
+      if (typeof p.slotIndex === 'number' && p.slotIndex >= 0 && p.slotIndex < cap && !used.has(p.slotIndex)) {
+        used.add(p.slotIndex);
+      } else {
+        let freeIdx = -1;
+        for (let i = 0; i < cap; i++) {
+          if (!used.has(i)) { freeIdx = i; break; }
+        }
+        if (freeIdx >= 0) {
+          p.slotIndex = freeIdx;
+          used.add(freeIdx);
+        } else {
+          p.pickedUp = true;
+        }
+      }
+    });
+  }
+
   function generateParcelsForDay(session) {
     const cap = getParcelSlotCap(session);
+    // Zostawiamy 3 wolne sloty na paczki do nadania (direction: 'send')
+    const pickupCount = Math.max(3, cap - 3);
     const pColors = ['#b5835a', '#9c6f44', '#c6996c', '#8a613b', '#ad7d51'];
     const used = new Set();
     const out = [];
-    for (let i = 0; i < cap; i++) {
+    for (let i = 0; i < pickupCount; i++) {
       out.push({
         id: `prc_${session.nextParcelId++}`,
         code: makeRandomParcelCode(used),
         decoyCode: '',
         color: pColors[i % pColors.length],
+        direction: 'pickup',
+        city: '',
+        slotIndex: i,
         pickedUp: false,
         verified: false
       });
     }
     return out;
+  }
+
+  function placeOutgoingParcelInSlot(session, parcelData, slotIndex) {
+    const cap = getParcelSlotCap(session);
+    if (slotIndex < 0 || slotIndex >= cap) return { ok: false, reason: 'Ten slot wymaga Magazynu Paczek PRO!' };
+    if (getParcelInSlot(session, slotIndex)) return { ok: false, reason: 'To miejsce na regale jest już zajęte!' };
+
+    const pObj = {
+      id: `prc_${session.nextParcelId++}`,
+      code: String(parcelData.code || '0000'),
+      decoyCode: String(parcelData.code || '0000'),
+      color: '#1d4ed8',
+      direction: 'send',
+      city: String(parcelData.city || 'Katowice'),
+      slotIndex,
+      pickedUp: false,
+      verified: true
+    };
+    session.parcels.push(pObj);
+    return { ok: true, parcel: pObj };
   }
 
   function assignParcelDecoyCodes(parcels, targetParcelId) {
@@ -1435,13 +1617,14 @@
     if (target) used.add(target.code);
 
     parcels.forEach((p) => {
-      if (p.pickedUp) return;
+      if (p.pickedUp || p.direction === 'send') return;
       p.decoyCode = p.id === targetParcelId ? p.code : makeRandomParcelCode(used);
     });
   }
 
   function clearParcelDecoyCodes(parcels) {
     parcels.forEach((p) => {
+      if (p.direction === 'send') return;
       p.decoyCode = '';
       p.verified = false;
     });
@@ -1468,7 +1651,7 @@
   }
 
   // =========================================================================
-  // 10. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v6)
+  // 10. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v7)
   // =========================================================================
   const DEFAULT_SETTINGS = Object.freeze({
     radioEnabled: true,
@@ -1575,7 +1758,14 @@
       minorsServed: 0,
       rethinkCount: 0,
       addOnCount: 0,
-      scannedItems: 0
+      scannedItems: 0,
+      parcelsPicked: 0,
+      parcelsSent: 0,
+      topupsSold: 0,
+      exchangesDone: 0,
+      creditGivenGr: 0,
+      creditRepaidGr: 0,
+      challengeRewardGr: 0
     };
   }
 
@@ -1589,7 +1779,7 @@
     });
 
     const session = {
-      version: 6,
+      version: 7,
       day: 1,
       date: Object.assign({}, START_DATE),
       dayEvent: 'normal',
@@ -1604,8 +1794,12 @@
       hifiBonusTick: 0,
       windowDirt: 0.08,
       shutterJammed: false,
+      receiptJammed: false,
       weather: 'clear',
       lightsOverride: null,
+      hitOfDayProdId: null,
+      creditTabs: {},
+      dailyChallenge: rollDailyChallenge(1),
       upgrades: [],
       decorations: [],
       activeDecorations: [],
@@ -1621,12 +1815,28 @@
         revenueGr: 0,
         fakesCaught: 0,
         minorsStopped: 0,
-        parcelsGiven: 0
+        parcelsGiven: 0,
+        parcelsSent: 0,
+        topupsSold: 0
       }
     };
 
     session.parcels = generateParcelsForDay(session);
     return session;
+  }
+
+  function setHitOfDay(session, prodId) {
+    if (!session) return { ok: false, reason: 'Brak sesji.' };
+    if (!prodId) {
+      session.hitOfDayProdId = null;
+      return { ok: true, prod: null };
+    }
+    const p = findProductDef(prodId);
+    if (!p || !isProductUnlocked(session, prodId)) {
+      return { ok: false, reason: 'Ten produkt nie jest jeszcze odblokowany.' };
+    }
+    session.hitOfDayProdId = p.id;
+    return { ok: true, prod: p };
   }
 
   function buyUpgrade(session, upgId) {
@@ -1648,15 +1858,21 @@
     });
 
     if (upgId === 'eq_parcels_pro') {
-      const cap = getParcelSlotCap(session);
+      normalizeParcelSlots(session);
+      const freeSlots = getFreeParcelSlotIndices(session);
       const used = new Set(session.parcels.map((x) => x.code));
       const pColors = ['#b5835a', '#9c6f44', '#c6996c', '#8a613b'];
-      while (session.parcels.filter((x) => !x.pickedUp).length < cap) {
+      // Dokładamy 2 nowe paczki odbiorcze, zostawiając resztę wolną na nadania
+      const addCount = Math.max(0, Math.min(2, freeSlots.length - 3));
+      for (let i = 0; i < addCount; i++) {
         session.parcels.push({
           id: `prc_${session.nextParcelId++}`,
           code: makeRandomParcelCode(used),
           decoyCode: '',
           color: pick(pColors),
+          direction: 'pickup',
+          city: '',
+          slotIndex: freeSlots[i],
           pickedUp: false,
           verified: false
         });
@@ -1707,6 +1923,8 @@
     rec.totalMinorsStopped += session.dayStats.minorsStopped;
     saveRecords(rec);
 
+    const courierPickedUpSent = (session.parcels || []).filter((p) => !p.pickedUp && p.direction === 'send').length;
+
     const rentGr = 2200 + session.upgrades.length * 360;
     session.moneyGr = Math.max(0, session.moneyGr - rentGr);
 
@@ -1716,8 +1934,10 @@
     session.dayTimeSec = 0;
     session.dayDurationSec = DAY_DURATION_SEC;
     session.lightsOverride = null;
+    session.receiptJammed = false;
     session._seenSpecialToday = [];
     session.dayStats = createEmptyDayStats();
+    session.dailyChallenge = rollDailyChallenge(session.day);
 
     const pickedEvt = (window.KioskKlienci && typeof window.KioskKlienci.pickDayEvent === 'function')
       ? window.KioskKlienci.pickDayEvent(session.day)
@@ -1730,16 +1950,17 @@
     session.windowDirt = clamp((session.windowDirt || 0) + dirtGain, 0, 1);
     session.shutterJammed = session.day >= 2 && Math.random() < 0.24;
 
+    // Wszystkie nadane paczki z poprzedniego dnia znikają (odebrane przez kuriera), regał dostaje świeże paczki odbiorcze + 3 wolne sloty
     session.parcels = generateParcelsForDay(session);
 
     saveAutosave(session);
-    return { rentGr, dayEvent: session.dayEvent };
+    return { rentGr, dayEvent: session.dayEvent, courierPickedUpSent };
   }
 
   function serializeSession(session) {
     return {
       signature: SAVE_SIG,
-      schemaVersion: 6,
+      schemaVersion: 7,
       savedAt: new Date().toISOString(),
       day: session.day,
       date: session.date,
@@ -1751,6 +1972,9 @@
       windowDirt: session.windowDirt,
       weather: session.weather,
       lightsOverride: session.lightsOverride === undefined ? null : session.lightsOverride,
+      hitOfDayProdId: session.hitOfDayProdId || null,
+      creditTabs: Object.assign({}, session.creditTabs || {}),
+      dailyChallenge: session.dailyChallenge ? Object.assign({}, session.dailyChallenge) : rollDailyChallenge(session.day),
       upgrades: session.upgrades.slice(),
       decorations: Array.isArray(session.decorations) ? session.decorations.slice() : [],
       activeDecorations: Array.isArray(session.activeDecorations) ? session.activeDecorations.slice() : [],
@@ -1778,12 +2002,16 @@
     base.windowDirt = clamp(Number(raw.windowDirt) || 0, 0, 1);
     base.weather = raw.weather || 'clear';
     base.lightsOverride = raw.lightsOverride === true ? true : (raw.lightsOverride === false ? false : null);
+    base.hitOfDayProdId = raw.hitOfDayProdId || null;
+    base.creditTabs = raw.creditTabs && typeof raw.creditTabs === 'object' ? Object.assign({}, raw.creditTabs) : {};
+    base.dailyChallenge = raw.dailyChallenge && raw.dailyChallenge.id
+      ? Object.assign({ progress: 0, completed: false, rewarded: false }, raw.dailyChallenge)
+      : rollDailyChallenge(base.day);
     base.upgrades = Array.isArray(raw.upgrades) ? raw.upgrades.slice() : [];
     base.decorations = Array.isArray(raw.decorations) ? raw.decorations.slice() : [];
     base.activeDecorations = Array.isArray(raw.activeDecorations) ? raw.activeDecorations.slice() : base.decorations.slice();
     base.stock = Object.assign(base.stock, raw.stock || {});
 
-    // Jeśli gracz miał wcześniej kupioną licencję, do której doszły nowe towary v3.0 (np. Yerba w lic_snacks, Snus w lic_premium18), uzupełniamy po 4 szt.
     PRODUCTS.forEach((p) => {
       if (base.stock[p.id] === undefined) {
         if (p.unlockUpgrade === null) base.stock[p.id] = Math.min(8, p.packSize);
@@ -1794,20 +2022,10 @@
 
     base.deliveries = Array.isArray(raw.deliveries) ? raw.deliveries.slice() : [];
     if (Array.isArray(raw.parcels) && raw.parcels.filter((p) => !p.pickedUp).length > 0) {
-      base.parcels = raw.parcels.map((p) => Object.assign({ decoyCode: '', verified: false, pickedUp: false }, p));
-      const cap = getParcelSlotCap(base);
-      const used = new Set(base.parcels.map((x) => x.code));
-      const pColors = ['#b5835a', '#9c6f44', '#c6996c', '#8a613b'];
-      while (base.parcels.filter((x) => !x.pickedUp).length < cap) {
-        base.parcels.push({
-          id: `prc_${base.nextParcelId++}`,
-          code: makeRandomParcelCode(used),
-          decoyCode: '',
-          color: pick(pColors),
-          pickedUp: false,
-          verified: false
-        });
-      }
+      base.parcels = raw.parcels.map((p, idx) => Object.assign({
+        decoyCode: '', verified: false, pickedUp: false, direction: 'pickup', city: '', slotIndex: idx
+      }, p));
+      normalizeParcelSlots(base);
     } else {
       base.parcels = generateParcelsForDay(base);
     }
@@ -1898,6 +2116,11 @@
     FAKE_DEFECTS,
     BANKNOTE_WEAR_TYPES,
     BANKNOTE_WEAR_MAP,
+    TOPUP_OFFERS,
+    PARCEL_SEND_CITIES,
+    DAILY_CHALLENGES,
+    rollDailyChallenge,
+    updateDailyChallengeProgress,
     PRODUCTS,
     PRODUCT_MAP,
     REQUEST_TEMPLATES,
@@ -1930,7 +2153,12 @@
     getDeliveryCap,
     getWindowDirtGainMult,
     getScannerHitboxBonus,
+    getOccupiedParcelSlots,
+    getFreeParcelSlotIndices,
+    getParcelInSlot,
+    normalizeParcelSlots,
     generateParcelsForDay,
+    placeOutgoingParcelInSlot,
     assignParcelDecoyCodes,
     clearParcelDecoyCodes,
     advanceDate,
@@ -1945,6 +2173,7 @@
     getWholesaleDiscountPct,
     getWholesalePackCostGr,
     createSession,
+    setHitOfDay,
     buyUpgrade,
     orderWholesalePack,
     unpackDeliveryBox,
