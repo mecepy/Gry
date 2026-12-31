@@ -1,9 +1,9 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Katalog Produktów v3.3
-   Plik: gra-kiosk-produkty.js (v3.3 MASTERPIECE+ — Część 1/2)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Katalog Produktów v3.4
+   Plik: gra-kiosk-produkty.js (v3.4 MASTERPIECE+ — Część 1/2)
    Silnik materiałów PBR-2D (DPR do 3.5×, zgrzewy folii, załamania światła,
    szkło, metal, hologramy, cienie kontaktowe) + Kształty 1–24
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.3+)
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.4+)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskProdukty
    ========================================================================== */
@@ -187,7 +187,7 @@
   // 2. KSZTAŁTY PRODUKTÓW 1–24 (PRZESTRZEŃ ROBOCZA 120×120, WYSOKI DETAL)
   // =========================================================================
 
-  // --- 1. GUMA DO ŻUCIA (MIĘTOWA / OWOCOWA — PUDEŁKO 2.5D, CZYTELNA TYPOGRAFIA v3.3) ---
+  // --- 1. GUMA DO ŻUCIA (MIĘTOWA / OWOCOWA — PUDEŁKO 2.5D, CZYTELNA TYPOGRAFIA) ---
   SHAPE_DRAWERS.gum = function (ctx, p) {
     const isFruit = p.id === 'gum_fruit';
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
@@ -218,7 +218,6 @@
     ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(15, 43.2); ctx.lineTo(101, 43.2); ctx.stroke();
 
-    // Półprzezroczyste okienko z 4 drażetkami
     ctx.fillStyle = 'rgba(10, 22, 34, 0.42)';
     rRect(ctx, 21, 46, 74, 22, 11); ctx.fill();
     for (let i = 0; i < 4; i++) {
@@ -233,7 +232,6 @@
       ctx.beginPath(); ctx.ellipse(dx - 2.2, dy - 2.2, 3.2, 1.4, -0.2, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Ikona smakowa: listki mięty lub owoce leśne
     if (!isFruit) {
       for (let s = -1; s <= 1; s += 2) {
         ctx.save(); ctx.translate(27 + (s > 0 ? 4 : 0), 80); ctx.rotate(s * 0.45);
@@ -253,7 +251,6 @@
       });
     }
 
-    // Czytelniejsza, grubsza nazwa w małym slocie na ladzie
     ctx.fillStyle = 'rgba(9, 13, 22, 0.42)';
     ctx.font = '900 14.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(isFruit ? 'BERRY' : 'MINT', 67, 84.5);
@@ -269,7 +266,7 @@
     rRect(ctx, 16.4, 26.4, 83.2, 65.2, 9); ctx.stroke();
   };
 
-  // --- 2. BATON CZEKOLADOWY / ORZECHOWY (METALICZNA FOLIA + ZGRZEWY + MOCNIEJSZY KONTRAST v3.3) ---
+  // --- 2. BATON CZEKOLADOWY / ORZECHOWY ---
   SHAPE_DRAWERS.bar = function (ctx, p) {
     const isNut = p.id === 'bar_nut';
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
@@ -331,7 +328,6 @@
       ctx.restore();
     }
 
-    // Wyraźna nazwa widoczna również na małym blacie
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.font = '900 13.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(isNut ? 'ORZECH' : 'CHOCO', -11, 5.5);
@@ -348,7 +344,7 @@
     ctx.restore();
   };
 
-  // --- 3. WAFELEK WANILIOWY (CHRUPIĄCA KRATKA + ZGRZEWANA FOLIA, CZYTELNY v3.3) ---
+  // --- 3. WAFELEK WANILIOWY ---
   SHAPE_DRAWERS.wafer = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 88, 48, 9, 0.34);
@@ -401,7 +397,7 @@
     ctx.restore();
   };
 
-  // --- 4. LIZAK COLA (SZKLANA KULA Z ZAWIJASEM + CELOFAN + ZŁOTY DRUCIK) ---
+  // --- 4. LIZAK COLA ---
   SHAPE_DRAWERS.lollipop = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 111, 20, 4.5, 0.30);
@@ -454,7 +450,7 @@
     ctx.strokeStyle = '#713f12'; ctx.lineWidth = 0.8; ctx.stroke();
   };
 
-  // --- 5. BILET KOMUNIKACJI ZTM (HOLOGRAM, PERFORACJA, DUŻA CZYTELNA LICZBA v3.3) ---
+  // --- 5. BILET KOMUNIKACJI ZTM ---
   SHAPE_DRAWERS.ticket = function (ctx, p) {
     const is90 = p.id === 'ticket_90';
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
@@ -520,7 +516,7 @@
     ctx.restore();
   };
 
-  // --- 6. ZAPALNICZKA GAZOWA (ZĄBKI ISKROWNIKA, OTWORY WENTYLACYJNE I DYSZA v3.3) ---
+  // --- 6. ZAPALNICZKA GAZOWA ---
   SHAPE_DRAWERS.lighter = function (ctx, p) {
     const c1 = p.col1, c3 = p.col3;
     drawContactShadow(ctx, 60, 110, 26, 5.5, 0.36);
@@ -565,7 +561,6 @@
     rRect(ctx, 63, 22, 16, 10, 3); ctx.fill();
     ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 0.9; ctx.stroke();
 
-    // Metalowa osłona płomienia z otworami wentylacyjnymi i mosiężną dyszą
     const metG = drawMetallicSheenVertical(ctx, 40, 12, 24, 21, '#cbd5e1', '#64748b', 0.55);
     ctx.fillStyle = metG;
     rRect(ctx, 40, 12, 24, 21, 4); ctx.fill();
@@ -573,7 +568,6 @@
 
     ctx.fillStyle = '#0f172a';
     rRect(ctx, 46, 15, 9, 10, 3); ctx.fill();
-    // Mosiężna dysza gazu wewnątrz otworu + 3 otwory wentylacyjne
     ctx.fillStyle = '#eab308';
     ctx.fillRect(49.2, 21.5, 2.6, 3.5);
     ctx.fillStyle = '#1e293b';
@@ -583,7 +577,6 @@
     ctx.arc(58.2, 24, 1.3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ząbkowane kółko iskrownika (10 wyraźnych nacięć na obwodzie!)
     const wx = 65, wy = 20, wr = 6.2;
     ctx.fillStyle = '#334155';
     for (let t = 0; t < 10; t++) {
@@ -601,7 +594,7 @@
     ctx.beginPath(); ctx.arc(wx, wy, 1.6, 0, Math.PI * 2); ctx.fill();
   };
 
-  // --- 7. PAPIEROSY 2.5D (CZERWONE / NIEBIESKIE / ZIELONE KLIK) ---
+  // --- 7. PAPIEROSY 2.5D ---
   SHAPE_DRAWERS.cig = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const isGreen = p.id === 'cig_green';
@@ -684,7 +677,7 @@
     rRect(ctx, x, y, w, h, 4.5); ctx.stroke();
   };
 
-  // --- 8. PAPIEROSY SLIM 100s (SMUKŁE, PERŁOWO-RÓŻOWE ZE ZŁOTYM RANTEM) ---
+  // --- 8. PAPIEROSY SLIM 100s ---
   SHAPE_DRAWERS.cig_slim = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const x = 35, y = 10, w = 46, h = 100, dx = 5;
@@ -734,7 +727,7 @@
     rRect(ctx, x, y, w, h, 4); ctx.stroke();
   };
 
-  // --- 9. E-PET JEDNORAZOWY (ANODOWANE ALUMINIUM, USTNIK, DIODA LED, SMAKI) ---
+  // --- 9. E-PET JEDNORAZOWY ---
   SHAPE_DRAWERS.vape = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const isMango = p.id === 'vape_mango';
@@ -802,7 +795,7 @@
     rRect(ctx, 39, 29, 42, 80, 13); ctx.stroke();
   };
 
-  // --- 10. LIQUID 10ML (BUTELECZKA Z ZAKRAPLACZEM, ŻEBROWANĄ NAKRĘTKĄ I CIECZĄ) ---
+  // --- 10. LIQUID 10ML ---
   SHAPE_DRAWERS.liquid = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const lbl = p.id === 'liq_berry' ? 'JAGODA' : (p.id === 'liq_tobacco' ? 'TYTOŃ' : 'COLA');
@@ -867,7 +860,7 @@
     ctx.stroke();
   };
 
-  // --- 11. MAŁPKA 100ML (SZKŁO Z GRUBYM DNEM, MENISK, BANDEROLA AKCYZOWA, 4 SMAKI) ---
+  // --- 11. MAŁPKA 100ML ---
   SHAPE_DRAWERS.malpka = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const isPure = p.id === 'malpka_pure';
@@ -975,7 +968,7 @@
     drawDroplets(ctx, [[39, 46, 1.8], [79, 45, 2.1], [83, 76, 1.7], [36, 86, 1.9]]);
   };
 
-  // --- 12. PUSZKA ALUMINIOWA 330ML (COLA / ENERGETYK KLASYK / ZERO + KROPLE ROSY) ---
+  // --- 12. PUSZKA ALUMINIOWA 330ML ---
   SHAPE_DRAWERS.can = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     const isCola = p.id === 'drink_cola';
@@ -1052,7 +1045,7 @@
     drawDroplets(ctx, [[39, 34, 2.0], [45, 74, 1.8], [76, 40, 2.2], [81, 66, 1.6], [70, 88, 1.9], [41, 52, 1.5]]);
   };
 
-  // --- 13. BUTELKA PET 500ML (ŻEBROWANA WODA MINERALNA / SOK POMARAŃCZOWY) ---
+  // --- 13. BUTELKA PET 500ML ---
   SHAPE_DRAWERS.bottle = function (ctx, p) {
     const isJuice = p.id === 'drink_juice';
     const c1 = p.col1, c3 = p.col3;
@@ -1143,7 +1136,7 @@
     drawDroplets(ctx, [[41, 42, 1.9], [79, 49, 2.1], [43, 94, 1.7], [77, 92, 1.8]]);
   };
 
-  // --- 14. KUBEK KAWY NA WYNOS (KARBOWANA OWIJKA TERMICZNA + WIECZKO) ---
+  // --- 14. KUBEK KAWY NA WYNOS ---
   SHAPE_DRAWERS.coffee = function (ctx, p) {
     const isLatte = p.id === 'coffee_latte';
     const c2 = p.col2, c3 = p.col3;
@@ -1216,7 +1209,7 @@
     rRect(ctx, 68, 19.5, 9, 3.2, 1.4); ctx.fill();
   };
 
-  // --- 15. HERBATA Z CYTRYNĄ NA WYNOS (ZŁOTY KUBEK + SZNURECZEK I ZAWIESZKA + CYTRYNA) ---
+  // --- 15. HERBATA Z CYTRYNĄ NA WYNOS ---
   SHAPE_DRAWERS.tea = function (ctx, p) {
     drawContactShadow(ctx, 60, 111, 28, 5.5, 0.36);
 
@@ -1270,7 +1263,7 @@
     ctx.restore();
   };
 
-  // --- 16. DZIENNIK PORANNY (ZŁOŻONA GAZETA Z ZAGNIECENIEM, ZDJĘCIEM I KOLUMNAMI) ---
+  // --- 16. DZIENNIK PORANNY ---
   SHAPE_DRAWERS.newspaper = function (ctx, p) {
     drawContactShadow(ctx, 62, 108, 44, 6.5, 0.36);
 
@@ -1388,7 +1381,7 @@
     rRect(ctx, 18, 12, 80, 92, 3); ctx.stroke();
   };
 
-  // --- 18. ZDRAPKA 18+ (ZŁOTA/SZMARAGDOWA KARTA Z METALICZNĄ FOLIĄ ŚCIERALNĄ) ---
+  // --- 18. ZDRAPKA 18+ ---
   SHAPE_DRAWERS.scratch = function (ctx, p) {
     const is10 = p.id === 'scratch_10';
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
@@ -1449,7 +1442,7 @@
     ctx.restore();
   };
 
-  // --- 19. BATERIE AA (BLISTER Z ZAWIESZKĄ, 4 ALKALICZNE PALUSZKI Z MIEDZIANĄ GŁÓWKĄ) ---
+  // --- 19. BATERIE AA ---
   SHAPE_DRAWERS.batteries = function (ctx, p) {
     drawContactShadow(ctx, 60, 111, 44, 6, 0.36);
 
@@ -1523,7 +1516,7 @@
     rRect(ctx, 14, 10, 92, 98, 7); ctx.stroke();
   };
 
-  // --- 20. DŁUGOPIS NIEBIESKI (PÓŁPRZEZROCZYSTA OBUDOWA, WKŁAD Z TUSZEM, STALOWY KLIPS) ---
+  // --- 20. DŁUGOPIS NIEBIESKI ---
   SHAPE_DRAWERS.pen = function (ctx, p) {
     const c1 = p.col1, c3 = p.col3;
     drawContactShadow(ctx, 61, 98, 38, 6, 0.28);
@@ -1584,7 +1577,7 @@
     ctx.restore();
   };
 
-  // --- 21. CHUSTECZKI HIGIENICZNE (MIĘKKA PACZKA Z FAŁDAMI + WYSTAJĄCA BIBUŁKA) ---
+  // --- 21. CHUSTECZKI HIGIENICZNE ---
   SHAPE_DRAWERS.tissues = function (ctx, p) {
     const c1 = p.col1, c3 = p.col3;
     drawContactShadow(ctx, 60, 96, 46, 8, 0.34);
@@ -1638,7 +1631,7 @@
     rRect(ctx, 16, 30, 88, 60, 12); ctx.stroke();
   };
 
-  // --- 22. CHIPSY PAPRYKOWE (PĘKATA FOLIA Z ZĄBKOWANYMI ZGRZEWAMI I FALISTYMI CHIPSAMI) ---
+  // --- 22. CHIPSY PAPRYKOWE ---
   SHAPE_DRAWERS.chips = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 108, 39, 6.5, 0.40);
@@ -1710,7 +1703,7 @@
     ctx.strokeStyle = 'rgba(69, 26, 3, 0.65)'; ctx.lineWidth = 1.25; ctx.stroke();
   };
 
-  // --- 23. ORZESZKI SOLONE (TOREBKA Z OKIENKIEM NA PRAŻONE FISTASZKI I KRYSZTAŁKI SOLI) ---
+  // --- 23. ORZESZKI SOLONE ---
   SHAPE_DRAWERS.peanuts = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 107, 36, 6, 0.36);
@@ -1759,7 +1752,7 @@
     rRect(ctx, 23, 19, 74, 82, 7); ctx.stroke();
   };
 
-  // --- 24. PALUSZKI SŁONE (OTWARTY KARTONIK 2.5D Z WYSTAJĄCYMI WYPIECZONYMI PALUSZKAMI) ---
+  // --- 24. PALUSZKI SŁONE ---
   SHAPE_DRAWERS.paluszki = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 108, 36, 6, 0.36);
@@ -2208,12 +2201,11 @@
     drawDroplets(ctx, [[39, 36, 2.0], [79, 44, 2.2], [44, 82, 1.8], [76, 85, 1.6]]);
   };
 
-  // --- 32. PĄCZEK Z LUKREM v3.3 (FALOWANY PERGAMIN + PRAWDZIWA PRZEZROCZYSTA DZIURKA!) ---
+  // --- 32. PĄCZEK Z LUKREM (FALOWANY PERGAMIN + PRAWDZIWA PRZEZROCZYSTA DZIURKA) ---
   SHAPE_DRAWERS.donut = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 98, 45, 11, 0.36);
 
-    // Falowany pergamin cukierniczy (serwetka pod dolną częścią pączka)
     ctx.save();
     ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.0;
@@ -2230,7 +2222,6 @@
     ctx.fill(); ctx.stroke();
     ctx.restore();
 
-    // Puszysty korpus ciasta drożdżowego z prawdziwym otworem (evenodd)
     const doughG = ctx.createRadialGradient(54, 48, 8, 60, 62, 44);
     doughG.addColorStop(0, '#fcd34d');
     doughG.addColorStop(0.55, c1);
@@ -2242,7 +2233,6 @@
     ctx.ellipse(60, 56, 10.5, 5.2, 0, 0, Math.PI * 2);
     ctx.fill('evenodd');
 
-    // Jasna obwódka smażenia po bokach
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(60, 64, 42, 30, 0, 0, Math.PI * 2);
@@ -2259,11 +2249,9 @@
     ctx.strokeStyle = 'rgba(120, 53, 15, 0.58)'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.ellipse(60, 64, 42, 30, 0, 0, Math.PI * 2); ctx.stroke();
 
-    // Wewnętrzna przyciemniona ścianka otworu pączka (3D głębia bez białego korka!)
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.ellipse(60, 55.2, 11.4, 5.8, 0, Math.PI, Math.PI * 2); ctx.stroke();
 
-    // Gęsty, spływający różowy lukier z otworem w środku
     const traceGlazeOuter = () => {
       ctx.moveTo(22, 56);
       ctx.bezierCurveTo(22, 34, 98, 34, 98, 56);
@@ -2298,12 +2286,10 @@
     ctx.beginPath(); traceGlazeOuter(); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(60, 55.5, 11.5, 6.0, 0, 0, Math.PI * 2); ctx.stroke();
 
-    // Mokre bliki świetlne na lukrze
     ctx.strokeStyle = 'rgba(255,255,255,0.68)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(60, 54, 27, Math.PI * 1.12, Math.PI * 1.44); ctx.stroke();
     ctx.beginPath(); ctx.arc(60, 54, 27, Math.PI * 1.62, Math.PI * 1.74); ctx.stroke();
 
-    // Kolorowa posypka cukrowa 3D z mikrocieniami
     const sprinkles = [
       [38, 49, 0.4, '#fde047'], [48, 41, -0.5, '#38bdf8'], [64, 39, 0.25, '#ffffff'],
       [77, 45, -0.3, '#4ade80'], [84, 56, 0.7, '#fef08a'], [75, 64, -0.6, '#38bdf8'],
@@ -2318,7 +2304,7 @@
     });
   };
 
-  // --- 33. HOT-DOG Z ROLKI v3.3 (PRZYRUMIENIONA BUŁKA Z ZIARENKAMI SEZAMU, GRILL, SOSY) ---
+  // --- 33. HOT-DOG Z ROLKI (PRZYRUMIENIONA BUŁKA Z ZIARENKAMI SEZAMU, GRILL, SOSY) ---
   SHAPE_DRAWERS.hotdog = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 96, 46, 10, 0.36);
@@ -2333,7 +2319,6 @@
     rRect(ctx, -44, -22, 88, 22, 11); ctx.fill();
     ctx.strokeStyle = 'rgba(120,53,15,0.6)'; ctx.lineWidth = 1; ctx.stroke();
 
-    // Prażone ziarenka sezamu na tylnej krawędzi bułki
     const topSeeds = [[-28, -17, 0.3], [-12, -18, -0.2], [5, -17.5, 0.4], [21, -18, -0.35], [33, -16.5, 0.2]];
     topSeeds.forEach(([sx, sy, rot]) => {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
@@ -2367,7 +2352,6 @@
     rRect(ctx, -44, -2, 88, 21, 10); ctx.fill();
     ctx.strokeStyle = 'rgba(120,53,15,0.62)'; ctx.lineWidth = 1.1; ctx.stroke();
 
-    // Prażone ziarenka sezamu na przedniej połówce bułki (v3.3)
     const frontSeeds = [[16, 4.5, 0.25], [27, 8.5, -0.35], [35, 3.8, 0.5], [21, 13, 0.15], [33, 12.5, -0.25], [12, 11, -0.4]];
     frontSeeds.forEach(([sx, sy, rot]) => {
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(rot);
@@ -2417,7 +2401,7 @@
     ctx.restore();
   };
 
-  // --- 34. KABEL USB-C 1M (OPLOT NYLONOWY, ZWIJANY Z RZEPEM, ALUMINIOWE WTYCZKI) ---
+  // --- 34. KABEL USB-C 1M ---
   SHAPE_DRAWERS.cable = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 102, 42, 7.5, 0.36);
@@ -2469,7 +2453,7 @@
     ctx.fillText('USB-C PD', 60, 68.5);
   };
 
-  // --- 35. MINI POWERBANK 5000 (SZCZOTKOWANE ALUMINIUM 2.5D, PORTY, 4 DIODY LED) ---
+  // --- 35. MINI POWERBANK 5000 ---
   SHAPE_DRAWERS.powerbank = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 62, 110, 38, 6, 0.42);
@@ -2521,7 +2505,7 @@
     rRect(ctx, 26, 14, 64, 92, 11); ctx.stroke();
   };
 
-  // --- 36. SŁUCHAWKI DOUSZNE (PUDEŁKO Z SZYBKĄ, ERGONOMICZNE DOKANAŁÓWKI + JACK) ---
+  // --- 36. SŁUCHAWKI DOUSZNE ---
   SHAPE_DRAWERS.earbuds = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 109, 44, 6, 0.38);
@@ -2577,7 +2561,7 @@
     rRect(ctx, 15, 11, 86, 94, 7); ctx.stroke();
   };
 
-  // --- 37. STARTER SIM 5G (KARTA 3W1 ZE ZŁOTYM CHIPEM STYKOWYM I FALAMI 5G) ---
+  // --- 37. STARTER SIM 5G ---
   SHAPE_DRAWERS.simcard = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 109, 43, 6, 0.36);
@@ -2639,7 +2623,7 @@
     rRect(ctx, 17, 11, 86, 96, 7); ctx.stroke();
   };
 
-  // --- 38. TALIA KART KLASYCZNA (PUDEŁKO 2.5D + WYSUNIĘTY AS KARO Z INDEKSAMI) ---
+  // --- 38. TALIA KART KLASYCZNA ---
   SHAPE_DRAWERS.cards = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2;
     drawContactShadow(ctx, 60, 109, 42, 6.5, 0.38);
@@ -2690,7 +2674,7 @@
     rRect(ctx, bx, by, bw, bh, 5); ctx.stroke();
   };
 
-  // --- 39. KASETA MAGNETOFONOWA C-60 (KORPUS UNITRA/STILON, 5 ŚRUBEK, TAŚMA I SZPULE) ---
+  // --- 39. KASETA MAGNETOFONOWA C-60 ---
   SHAPE_DRAWERS.cassette = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2;
     drawContactShadow(ctx, 60, 99, 50, 7, 0.42);
@@ -2771,7 +2755,7 @@
     rRect(ctx, 8, 24, 104, 70, 5.5); ctx.stroke();
   };
 
-  // --- 40. KOSTKA LOGICZNA 3×3 (IZOMETRYCZNA 3D Z FAZOWANYMI KAFELKAMI I POŁYSKIEM ABS) ---
+  // --- 40. KOSTKA LOGICZNA 3×3 ---
   SHAPE_DRAWERS.cube = function (ctx, p) {
     drawContactShadow(ctx, 60, 108, 38, 7, 0.40);
 
@@ -2848,7 +2832,7 @@
     ctx.stroke();
   };
 
-  // --- 41. KOMIKS OSIEDLOWY #1 (BŁYSZCZĄCY ZESZYT Z KADRĄ AKCJI I ZNACZKIEM CENY) ---
+  // --- 41. KOMIKS OSIEDLOWY #1 ---
   SHAPE_DRAWERS.comic = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 61, 109, 43, 6.5, 0.38);
@@ -2913,7 +2897,7 @@
     rRect(ctx, 18, 11, 80, 94, 2.5); ctx.stroke();
   };
 
-  // --- 42. PARASOL SKŁADANY (W POKROWCU Z RZEPEM, STALOWY SZPIC, LAKIEROWANA RĄCZKA) ---
+  // --- 42. PARASOL SKŁADANY ---
   SHAPE_DRAWERS.umbrella = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 62, 102, 42, 7.5, 0.34);
@@ -2979,7 +2963,7 @@
     ctx.restore();
   };
 
-  // --- 43. OKULARY PRZECIWSŁONECZNE RETRO (AVIATOR / WAYFARER ZE ZŁOTYMI OPRAWKAMI) ---
+  // --- 43. OKULARY PRZECIWSŁONECZNE RETRO ---
   SHAPE_DRAWERS.sunglasses = function (ctx, p) {
     const c2 = p.col2;
     drawContactShadow(ctx, 60, 86, 48, 8, 0.34);
@@ -3042,7 +3026,7 @@
     ctx.fillRect(14.5, 48, 3.5, 2.2); ctx.fillRect(102, 48, 3.5, 2.2);
   };
 
-  // --- 44. KŁÓDKA MOSIĘŻNA (HARTOWANY PAŁĄK, SZCZOTKOWANY MOSIĄDZ 2.5D, NITY I ZAMEK) ---
+  // --- 44. KŁÓDKA MOSIĘŻNA ---
   SHAPE_DRAWERS.padlock = function (ctx, p) {
     const c1 = p.col1, c3 = p.col3;
     drawContactShadow(ctx, 60, 109, 39, 6.5, 0.42);
@@ -3101,7 +3085,7 @@
     rRect(ctx, 25, 51, 68, 55, 7); ctx.stroke();
   };
 
-  // --- 45. CHOINKA ZAPACHOWA (FLOKOWANA SYLWETKA SOSNY, SZNURECZEK, OPASKA ZAPACHOWA) ---
+  // --- 45. CHOINKA ZAPACHOWA ---
   SHAPE_DRAWERS.tree_scent = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 111, 28, 5, 0.30);
@@ -3154,7 +3138,7 @@
     drawGlossSweep(ctx, 22, 62, 76, 48, 0.22);
   };
 
-  // --- 46. ZUPKA CHIŃSKA OSTRA (KUBEK INSTANT Z FOLIOWYM WIECZKIEM, MAKARONEM I CHILI) ---
+  // --- 46. ZUPKA CHIŃSKA OSTRA ---
   SHAPE_DRAWERS.ramen = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 109, 34, 6, 0.40);
@@ -3219,7 +3203,7 @@
     ctx.stroke();
   };
 
-  // --- 47. KABANOSY WIEPRZOWE (ZGRZEWANE OPAKOWANIE Z OKIENKIEM I RZĘDEM WĘDZONYCH KIEŁBASEK) ---
+  // --- 47. KABANOSY WIEPRZOWE ---
   SHAPE_DRAWERS.kabanosy = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 110, 41, 6, 0.38);
@@ -3271,7 +3255,7 @@
     rRect(ctx, 20, 12, 80, 95, 6); ctx.stroke();
   };
 
-  // --- 48. SŁOIK OGÓRKÓW KISZONYCH (SZKŁO, ZALEWA, OGÓRKI Z BRODAWKAMI, KOPER, TWIST-OFF) ---
+  // --- 48. SŁOIK OGÓRKÓW KISZONYCH ---
   SHAPE_DRAWERS.jar = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 111, 36, 6, 0.40);
@@ -3356,7 +3340,7 @@
     }
   };
 
-  // --- 49. WORECZKI NIKOTYNOWE SNUS 18+ (METALIZOWANA OKRĄGŁA PUSZKA Z GRAWEREM I KROPKAMI MOCY) ---
+  // --- 49. WORECZKI NIKOTYNOWE SNUS 18+ ---
   SHAPE_DRAWERS.snus = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 102, 42, 9, 0.42);
@@ -3410,7 +3394,7 @@
   };
 
   // =========================================================================
-  // 3. DISPATCHER, CACHE OFFSCREEN (DPR 3.5×), LEPSZY UKŁAD 18+ I CENÓWKI HIT
+  // 3. DISPATCHER, CACHE OFFSCREEN (DPR 3.5×), PÓŁKA 18+ I CENÓWKI RYNKOWE v3.4
   // =========================================================================
   function drawFallback120(ctx, p) {
     const c1 = (p && p.col1) || '#38bdf8';
@@ -3482,7 +3466,6 @@
     const quality = opts.quality || 'ultra';
     const sprite = getSpriteCanvas(prod, quality);
 
-    // W szerokich, niskich slotach (np. górna szafka 18+: 114×50) rysujemy większy, lepiej wypełniony front!
     const isWideShelf = Boolean(opts.inShelf && !opts.backLayer && w > h * 1.65);
     const side = isWideShelf ? Math.min(w * 0.54, h * 1.16) : Math.min(w, h);
     const dx = x + (w - side) * 0.5;
@@ -3503,7 +3486,6 @@
     }
 
     if (isWideShelf && (opts.stock || 0) >= 2) {
-      // Estetyczny układ 2 paczek obok siebie na szerokiej półce 18+
       const spread = Math.min(side * 0.42, (w - side) * 0.46);
       ctx.save();
       ctx.globalAlpha = 0.84;
@@ -3516,7 +3498,6 @@
     }
     ctx.restore();
 
-    // Delikatna animowana para nad gorącymi produktami (kawa, herbata, hot-dog)
     if (quality !== 'low' && !opts.backLayer && (prod.shape === 'coffee' || prod.shape === 'tea' || prod.shape === 'hotdog')) {
       const t = Number(opts.time) || 0;
       ctx.save();
@@ -3544,7 +3525,6 @@
 
     ctx.save();
 
-    // Złota odznaka HIT DNIA w lewym górnym rogu slotu
     if (opts.isHitOfDay) {
       ctx.fillStyle = '#eab308';
       rRect(ctx, r.x + 2, r.y + 2, 24, 12.5, 3); ctx.fill();
@@ -3554,7 +3534,6 @@
       ctx.fillText('HIT', r.x + 14, r.y + 10.6);
     }
 
-    // Czytelny licznik sztuk w prawym górnym narożniku slotu
     if (stock > 0) {
       const badgeW = stock >= 10 ? 22 : 17;
       const bx = r.x + r.w - badgeW - 2;
@@ -3574,6 +3553,11 @@
       ctx.restore();
       return;
     }
+
+    const displayPriceGr = (opts && typeof opts.effectivePriceGr === 'number' && opts.effectivePriceGr > 0)
+      ? opts.effectivePriceGr
+      : prod.priceGr;
+    const trend = (opts && Number(opts.priceTrend)) || 0;
 
     const tagH = 14.5;
     const tagY = r.y + r.h - tagH + 1;
@@ -3596,10 +3580,13 @@
       const tagG = ctx.createLinearGradient(tagX, tagY, tagX, tagY + tagH);
       if (opts.isHitOfDay) { tagG.addColorStop(0, '#fef08a'); tagG.addColorStop(1, '#f59e0b'); }
       else if (prod.age18) { tagG.addColorStop(0, '#fef9c3'); tagG.addColorStop(1, '#fde047'); }
+      else if (trend < 0) { tagG.addColorStop(0, '#dcfce7'); tagG.addColorStop(1, '#bbf7d0'); }
+      else if (trend > 0) { tagG.addColorStop(0, '#fee2e2'); tagG.addColorStop(1, '#fecaca'); }
       else { tagG.addColorStop(0, '#ffffff'); tagG.addColorStop(1, '#e2e8f0'); }
+
       ctx.fillStyle = tagG;
       rRect(ctx, tagX, tagY, tagW, tagH, 3); ctx.fill();
-      ctx.strokeStyle = (opts.hovered || opts.isHitOfDay) ? '#eab308' : '#475569';
+      ctx.strokeStyle = (opts.hovered || opts.isHitOfDay) ? '#eab308' : (trend < 0 ? '#16a34a' : (trend > 0 ? '#dc2626' : '#475569'));
       ctx.lineWidth = (opts.hovered || opts.isHitOfDay) ? 1.45 : 0.9; ctx.stroke();
 
       if (prod.age18 && tagW >= 54) {
@@ -3610,11 +3597,16 @@
         ctx.fillText('18+', tagX + 11.2, tagY + 10.2);
       }
 
-      ctx.fillStyle = '#0f172a';
+      const trendMark = trend > 0 ? '▲' : (trend < 0 ? '▼' : '');
+      const priceTxt = (trendMark && tagW >= 62)
+        ? `${trendMark}${dane.formatPlnShort(displayPriceGr)}`
+        : dane.formatPlnShort(displayPriceGr);
+
+      ctx.fillStyle = trend > 0 ? '#991b1b' : (trend < 0 ? '#14532d' : '#0f172a');
       ctx.font = '800 8.5px "Space Grotesk", monospace';
       ctx.textAlign = prod.age18 && tagW >= 54 ? 'right' : 'center';
-      const tx = prod.age18 && tagW >= 54 ? tagX + tagW - 4 : tagX + tagW * 0.5;
-      ctx.fillText(dane.formatPlnShort(prod.priceGr), tx, tagY + 10.4);
+      const tx = prod.age18 && tagW >= 54 ? tagX + tagW - 3.5 : tagX + tagW * 0.5;
+      ctx.fillText(priceTxt, tx, tagY + 10.4);
     }
 
     ctx.restore();
