@@ -1,10 +1,10 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.0
-   Plik: gra-kiosk.js (v3.0 — Część 1/2: Loader Modułów v3.0, 6-Stacyjne
-   Radio PRL A/B + 21 SFX, Arkusz Stylów Desktop + Mobile [touch-action,
-   100dvh, Pasek Dotykowy] oraz Generatory Modali [Dowód 18+, Lupa/UV,
-   Hurtownia 67 Towarów, 26 Ulepszeń, Wystrój Kiosku 12 Ozdób, Raport Dnia]
-   i Kompaktowej Konsoli Płatniczej 3×4 z Dyspenserem Reszty PRO)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.3
+   Plik: gra-kiosk.js (v3.3 — Część 1/2: Loader Modułów v3.3, 6-Stacyjne
+   Radio PRL A/B + 21 SFX, Arkusz Stylów Desktop + Mobile, Generatory Modali
+   [Dowód 18+, Lupa/UV, Hurtownia + HIT DNIA, 26 Ulepszeń, Wystrój 12 Ozdób,
+   Raport Dnia z Wyzwaniem] oraz Konsola Płatnicza 3×4 obsługująca zakupy,
+   odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie i krechę)
    Rejestracja: GameEngine.register('kiosk', ...)
    Zero emoji · 100% Canvas 2D + SVG + Web Audio API
    ========================================================================== */
@@ -12,8 +12,8 @@
   'use strict';
 
   const GAME_ID = 'kiosk';
-  const STYLE_ID = 'ksk-v3-0-styles';
-  const CACHE_VER = '3.2';
+  const STYLE_ID = 'ksk-v3-3-styles';
+  const CACHE_VER = '3.3';
 
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kiosk-dane.js',     globalName: 'KioskDane' },
@@ -97,7 +97,7 @@
   }
 
   // =========================================================================
-  // 1. STUDYJNY SILNIK MUZYCZNY RADIA PRL v3.0 (6 STACJI FM · SEKCJE A/B)
+  // 1. STUDYJNY SILNIK MUZYCZNY RADIA PRL (6 STACJI FM · SEKCJE A/B)
   // =========================================================================
   const RADIO_STATIONS = Object.freeze([
     {
@@ -624,11 +624,11 @@
   }
 
   // =========================================================================
-  // 2. STYLE CSS KIOSKU v3.0 (DESKTOP + PEŁNY TRYB MOBILNY POD TELEFON!)
+  // 2. STYLE CSS KIOSKU v3.3 (DESKTOP + PEŁNY TRYB MOBILNY POD TELEFON)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
-    ['ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles', 'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles'].forEach((id) => {
+    ['ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles', 'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles'].forEach((id) => {
       const old = document.getElementById(id);
       if (old) old.remove();
     });
@@ -759,6 +759,8 @@
       .ksk-rep-track { height: 5px; border-radius: 3px; background: #1e293b; overflow: hidden; }
       .ksk-rep-fill { height: 100%; transition: width 0.25s ease, background 0.25s ease; }
       .ksk-streak-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.42); font-family: 'Space Grotesk', monospace; font-size: 0.65rem; font-weight: 800; color: #fde047; }
+      .ksk-challenge-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.64rem; font-weight: 800; color: #bae6fd; cursor: pointer; }
+      .ksk-challenge-pill.is-done { background: rgba(22, 163, 74, 0.24); border-color: #4ade80; color: #bbf7d0; }
       .ksk-event-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; font-size: 0.61rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor; background: rgba(9, 13, 22, 0.78); }
       .ksk-cam-nav { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
       .ksk-cam-nav::-webkit-scrollbar { display: none; }
@@ -818,12 +820,14 @@
       .ksk-req-chip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 7px; border-radius: 4px; font-size: 0.71rem; font-weight: 700; background: rgba(30, 41, 59, 0.84); border: 1px solid rgba(148, 163, 184, 0.30); color: #e2e8f0; }
       .ksk-req-chip.is-green { background: rgba(22, 163, 74, 0.26); border-color: #4ade80; color: #bbf7d0; }
       .ksk-req-chip.is-yellow { background: rgba(202, 138, 4, 0.28); border-color: #facc15; color: #fef08a; }
+      .ksk-req-chip.is-blue { background: rgba(14, 165, 233, 0.24); border-color: #38bdf8; color: #e0f2fe; }
       .ksk-req-chip.is-red { background: rgba(185, 28, 28, 0.32); border-color: #f87171; color: #fecaca; }
       .ksk-req-chip.is-cancelled { background: rgba(127, 29, 29, 0.36); border-color: #ef4444; color: #fca5a5; text-decoration: line-through; }
       .ksk-req-chip.is-addon { border-color: #fde047; background: rgba(234, 179, 8, 0.18); }
       .ksk-req-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #64748b; }
       .ksk-req-chip.is-green .ksk-req-dot { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
       .ksk-req-chip.is-yellow .ksk-req-dot { background: #facc15; box-shadow: 0 0 6px #facc15; }
+      .ksk-req-chip.is-blue .ksk-req-dot { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
       .ksk-req-chip.is-red .ksk-req-dot, .ksk-req-chip.is-cancelled .ksk-req-dot { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
       .ksk-wrong-alert { padding: 4px 7px; border-radius: 4px; font-size: 0.69rem; font-weight: 800; background: rgba(185, 28, 28, 0.44); border: 1px solid #f87171; color: #fef2f2; }
       .ksk-cli-actions { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
@@ -904,6 +908,12 @@
         border: 1.5px solid #fde047; color: #fef9c3; font-size: 0.71rem; font-weight: 700;
         animation: kskQuietPulse 1.5s ease-in-out infinite;
       }
+      .ksk-credit-banner {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding: 5px 9px; border-radius: 5px;
+        background: linear-gradient(90deg, rgba(22, 101, 52, 0.52) 0%, rgba(14, 116, 144, 0.45) 100%);
+        border: 1.5px solid #4ade80; color: #dcfce7; font-size: 0.71rem; font-weight: 700;
+      }
 
       .ksk-drawer-right { display: flex; flex-direction: column; gap: 4px; }
       .ksk-change-chips { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; padding: 3px 6px; border-radius: 4px; background: rgba(15, 23, 42, 0.74); border: 1px solid rgba(56, 189, 248, 0.28); min-height: 24px; }
@@ -924,7 +934,7 @@
       .ksk-modal-bg { position: absolute; inset: 0; z-index: 40; background: rgba(4, 8, 12, 0.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 12px; }
       .ksk-modal-bg.is-floating { background: transparent; backdrop-filter: none; pointer-events: none; }
       .ksk-modal-bg.is-floating .ksk-modal-card { pointer-events: auto; position: absolute; }
-      .ksk-modal-card { width: 100%; max-width: 700px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
+      .ksk-modal-card { width: 100%; max-width: 720px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
       .ksk-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid rgba(230, 184, 92, 0.24); background: linear-gradient(90deg, rgba(22, 56, 43, 0.72), rgba(12, 22, 20, 0.45)); }
       .ksk-modal-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-family: 'Space Grotesk', sans-serif; font-size: 0.90rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef08a; }
       .ksk-modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -958,19 +968,20 @@
       .ksk-shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .ksk-shop-card { padding: 8px 10px; border-radius: 5px; background: rgba(15, 28, 25, 0.84); border: 1px solid rgba(148, 163, 184, 0.22); display: flex; align-items: center; gap: 9px; }
       .ksk-shop-card.is-owned { border-color: rgba(74, 222, 128, 0.55); background: rgba(22, 163, 74, 0.12); }
+      .ksk-shop-card.is-hit { border-color: rgba(250, 204, 21, 0.75); background: rgba(234, 179, 8, 0.12); }
       .ksk-shop-card.is-decor-off { border-color: rgba(148, 163, 184, 0.40); background: rgba(30, 41, 59, 0.45); }
       .ksk-shop-thumb { width: 46px; height: 46px; border-radius: 4px; background: #091014; border: 1px solid rgba(230, 184, 92, 0.28); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
       .ksk-shop-thumb img { width: 42px; height: 42px; display: block; }
       .ksk-shop-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
       .ksk-shop-info strong { font-size: 0.78rem; color: #fef3c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ksk-shop-info span { font-size: 0.67rem; color: #94a3b8; line-height: 1.3; }
+      .ksk-shop-btns { display: flex; flex-direction: column; gap: 4px; align-items: stretch; flex-shrink: 0; }
 
       .ksk-report-rows { display: flex; flex-direction: column; gap: 6px; }
       .ksk-report-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 4px; background: rgba(15, 25, 24, 0.78); font-size: 0.79rem; }
       .ksk-report-row.is-total { background: rgba(230, 184, 92, 0.18); border: 1px solid rgba(230, 184, 92, 0.48); font-weight: 800; color: #fef08a; }
       .ksk-row-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 4px; background: rgba(15, 28, 25, 0.78); border: 1px solid rgba(148, 163, 184, 0.18); font-size: 0.78rem; flex-wrap: wrap; }
 
-      /* --- PEŁNA RESPONSYWNOŚĆ MOBILNA (TELEFONY I TABLETY) --- */
       @media (pointer: coarse) {
         .ksk-btn { min-height: 32px; }
         .ksk-btn-xs { min-height: 29px; padding: 4px 8px; }
@@ -1003,7 +1014,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATORY MODALI (W TYM WYSTRÓJ KIOSKU!) I KONSOLI PŁATNICZEJ v3.0
+  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.3)
   // =========================================================================
   function buildModalHeaderControls(canMinimize = true, canClose = true, closeTitle = 'Zamknij [Esc]') {
     return `
@@ -1128,6 +1139,7 @@
     const discPct = typeof dane.getWholesaleDiscountPct === 'function' ? dane.getWholesaleDiscountPct(session) : 0;
     const delCap = typeof dane.getDeliveryCap === 'function' ? dane.getDeliveryCap(session) : 6;
     const hasFastRestock = dane.hasUpgrade(session, 'eq_fast_restock');
+    const hitId = session.hitOfDayProdId || null;
 
     const cards = filtered.length === 0
       ? '<div style="grid-column:1/-1;font-size:0.78rem;color:#94a3b8;text-align:center;padding:18px;">Brak odblokowanych towarów w tej strefie — sprawdź Licencje w Ulepszeniach!</div>'
@@ -1138,24 +1150,29 @@
           const profit = p.priceGr - unitBuy;
           const canBuy = session.moneyGr >= packCostGr && session.deliveries.length < delCap;
           const thumb = prodMod.getProductThumbnail(p.id, 48, 48);
+          const isHit = hitId === p.id;
           const costHtml = discPct > 0
             ? `<s style="opacity:0.55;margin-right:4px;">${esc(dane.formatPln(p.packCostGr))}</s><b style="color:#4ade80;">${esc(dane.formatPln(packCostGr))}</b>`
             : `<b>${esc(dane.formatPln(packCostGr))}</b>`;
 
           return `
-            <div class="ksk-shop-card">
+            <div class="ksk-shop-card ${isHit ? 'is-hit' : ''}">
               <div class="ksk-shop-thumb"><img src="${thumb}" alt="" /></div>
               <div class="ksk-shop-info">
-                <strong>${esc(p.name)} ${p.age18 ? '<span style="color:#f87171;">[18+]</span>' : ''}</strong>
+                <strong>${isHit ? '<span style="color:#fde047;">★ </span>' : ''}${esc(p.name)} ${p.age18 ? '<span style="color:#f87171;">[18+]</span>' : ''}</strong>
                 <span>Stan: <b style="color:${stock <= 2 ? '#f87171' : '#86efac'};">${stock} szt.</b> · Detal: ${esc(dane.formatPln(p.priceGr))} (+${esc(dane.formatPln(profit))}/szt.)</span>
                 <span>Paczka: ${p.packSize} szt. za ${costHtml}</span>
               </div>
-              <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-order-prod="${esc(p.id)}" ${canBuy ? '' : 'disabled'}>Zamów</button>
+              <div class="ksk-shop-btns">
+                <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-order-prod="${esc(p.id)}" ${canBuy ? '' : 'disabled'}>Zamów</button>
+                <button type="button" class="ksk-btn ksk-btn-xs ${isHit ? 'ksk-btn-green' : ''}" data-set-hit="${esc(p.id)}" title="Wystaw karteczkę HIT DNIA na szybie (większy popyt!)">${isHit ? '★ HIT' : 'Hit Dnia'}</button>
+              </div>
             </div>
           `;
         }).join('');
 
-    const delInfo = `Kartony pod ladą: <strong style="color:#fef08a;">${session.deliveries.length}/${delCap}</strong>${discPct > 0 ? ` · <span style="color:#4ade80;">Rabat -${discPct}%!</span>` : ''}`;
+    const hitProd = hitId ? prodMod.getProductById(hitId) : null;
+    const delInfo = `Kartony pod ladą: <strong style="color:#fef08a;">${session.deliveries.length}/${delCap}</strong>${discPct > 0 ? ` · <span style="color:#4ade80;">Rabat -${discPct}%!</span>` : ''}${hitProd ? ` · Hit: <strong style="color:#fde047;">${esc(hitProd.shortName)}</strong>` : ''}`;
 
     return `
       <div class="ksk-modal-card">
@@ -1232,9 +1249,6 @@
     `;
   }
 
-  /**
-   * NOWE MENU WYSTROJU KIOSKU v3.0 (12 ŻYWYCH OZDOB: KUP / WYSTAW / SCHOWAJ!)
-   */
   function buildDecorationsModalHtml(session, activeTab, dane, gfx) {
     const isReportPhase = session.phase === 'report';
     const tabs = dane.DECORATION_CATEGORIES || [
@@ -1297,12 +1311,14 @@
   function buildDayReportModalHtml(session, dane, kli) {
     const st = session.dayStats;
     const rentGr = 2200 + session.upgrades.length * 360;
-    const netGr = st.revenueGr + st.tipsGr + st.parcelFeesGr - st.wholesaleSpentGr - st.finesGr - rentGr;
+    const netGr = st.revenueGr + st.tipsGr + st.parcelFeesGr + (st.challengeRewardGr || 0) - st.wholesaleSpentGr - st.finesGr - rentGr;
     const repTier = dane.getReputationTier(session.reputation);
     const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+    const ch = session.dailyChallenge;
+    const openCreditGr = Object.values(session.creditTabs || {}).reduce((s, v) => s + (Number(v) || 0), 0);
 
     return `
-      <div class="ksk-modal-card" style="max-width:560px;">
+      <div class="ksk-modal-card" style="max-width:575px;">
         <div class="ksk-modal-head" data-win-drag="modal">
           <h3>Raport Dnia ${session.day} · ${esc(dane.formatDatePl(session.date))}</h3>
           <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
@@ -1310,10 +1326,12 @@
         <div class="ksk-modal-body">
           <div class="ksk-report-rows">
             <div class="ksk-report-row"><span>Obsłużeni klienci (Bezbłędne / Brak towaru)</span><strong>${st.served} (<span style="color:#4ade80;">${st.perfectServed || 0}</span> / <span style="color:#f59e0b;">${st.dismissedNoStock || 0}</span>)</strong></div>
-            <div class="ksk-report-row"><span>Zeskanowane towary (Rezygnacje / Dokładki)</span><strong>${st.scannedItems || 0} szt. (${st.rethinkCount || 0} / ${st.addOnCount || 0})</strong></div>
+            <div class="ksk-report-row"><span>Paczki (Odbiory / Nadania) · Usługi (Doład. / Rozm.)</span><strong>${st.parcelsPicked || 0} / ${st.parcelsSent || 0} · ${st.topupsSold || 0} / ${st.exchangesDone || 0}</strong></div>
             <div class="ksk-report-row"><span>Utarg ze sprzedaży</span><strong style="color:#86efac;">+${esc(dane.formatPln(st.revenueGr))}</strong></div>
             <div class="ksk-report-row"><span>Napiwki, wystrój i premie VIP</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
-            <div class="ksk-report-row"><span>Prowizja za Paczki i Zdrapki</span><strong style="color:#7dd3fc;">+${esc(dane.formatPln(st.parcelFeesGr))}</strong></div>
+            <div class="ksk-report-row"><span>Prowizje (Paczki, Doładowania, Zdrapki)</span><strong style="color:#7dd3fc;">+${esc(dane.formatPln(st.parcelFeesGr))}</strong></div>
+            ${ch ? `<div class="ksk-report-row"><span>Wyzwanie: ${esc(ch.title)}</span><strong style="color:${ch.completed ? '#4ade80' : '#94a3b8'};">${ch.completed ? `UKOŃCZONE (+${esc(dane.formatPln(ch.rewardGr))})` : 'NIEUKOŃCZONE'}</strong></div>` : ''}
+            ${openCreditGr > 0 ? `<div class="ksk-report-row"><span>Zeszyt „Na krechę” (do oddania przez bywalców)</span><strong style="color:#fde047;">${esc(dane.formatPln(openCreditGr))}</strong></div>` : ''}
             <div class="ksk-report-row"><span>Zakupy w Hurtowni</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(st.wholesaleSpentGr))}</strong></div>
             ${st.finesGr > 0 ? `<div class="ksk-report-row"><span>Mandaty (18+ / fałszywki)</span><strong style="color:#ef4444;">-${esc(dane.formatPln(st.finesGr))}</strong></div>` : ''}
             <div class="ksk-report-row"><span>Czynsz i prąd na kolejny dzień</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(rentGr))}</strong></div>
@@ -1358,8 +1376,13 @@
 
     const isCard = active.paymentMethod === 'card';
     const isScratch = active.visitType === 'scratch_win';
-    const isParcelCode = active.visitType === 'parcel' && !active.parcelVerified;
-    const isPayingCash = (active.visitType === 'shopping' && !isCard && active.state === 'paying') || isScratch;
+    const isExchange = active.visitType === 'exchange';
+    const isParcelPickupCode = active.visitType === 'parcel' && !active.parcelVerified;
+    const isParcelSendCode = active.visitType === 'parcel_send' && !active.sendRegistered;
+    const isParcelCode = isParcelPickupCode || isParcelSendCode;
+    const isTopupEntry = active.visitType === 'topup' && !active.topupVerified;
+    const isTopupPaying = active.visitType === 'topup' && active.topupVerified && active.state === 'paying';
+    const isPayingCash = (active.visitType === 'shopping' && !isCard && active.state === 'paying') || isScratch || isExchange || isTopupPaying;
     const scanSumGr = Math.max(0, Number(state.scannerTotalGr) || 0);
     const hasPendingRemove = Boolean(active.pendingRemoveItemUid);
     const hasClientScreen = dane.hasUpgrade(session, 'eq_pricelist');
@@ -1369,12 +1392,15 @@
       let btnLabel = 'Otwórz kasę [Tab]';
       let btnCls = 'ksk-btn-gold';
 
-      if (isParcelCode) { miniLabel = `Paczka · Kod ${active.parcelCode}`; btnLabel = 'Wpisz kod'; }
+      if (isParcelPickupCode) { miniLabel = `Odbiór · Kod ${active.parcelCode}`; btnLabel = 'Wpisz kod'; }
+      else if (isParcelSendCode) { miniLabel = `Nadanie · Kod ${active.sendCode}`; btnLabel = 'Wpisz kod'; btnCls = 'ksk-btn-blue'; }
+      else if (isTopupEntry) { miniLabel = `Doładowanie: ${dane.formatPln(active.topupAmountGr)}`; btnLabel = 'Terminal'; btnCls = 'ksk-btn-blue'; }
+      else if (isExchange) { miniLabel = `Rozmień: ${dane.formatPln(active.exchangeNoteGr)}`; btnLabel = 'Szuflada'; btnCls = 'ksk-btn-green'; }
       else if (isScratch) { miniLabel = `Zdrapka: ${dane.formatPln(active.scratchPrizeGr || 0)}`; btnLabel = 'Szuflada'; btnCls = 'ksk-btn-green'; }
       else if (isPayingCash) { miniLabel = `Reszta · Dał ${dane.formatPln(active.paidTotalGr)}`; btnLabel = 'Szuflada'; btnCls = 'ksk-btn-green'; }
       else if (hasPendingRemove) { miniLabel = 'KLIENT ZREZYGNOWAŁ!'; btnLabel = 'Usuń z kasy!'; btnCls = 'ksk-btn-red'; }
 
-      const miniPills = (!isPayingCash && !isParcelCode && state.trayItems.length > 0)
+      const miniPills = (!isPayingCash && !isParcelCode && !isTopupEntry && state.trayItems.length > 0)
         ? state.trayItems.map((it) => {
             const p = prodMod.getProductById(it.prodId);
             const isTarget = active.pendingRemoveItemUid && active.pendingRemoveItemUid === it.trayUid;
@@ -1386,13 +1412,13 @@
         : '';
 
       return `
-        <span class="ksk-pos-mini-sum">${gfx.renderIconSvg(isParcelCode ? 'box' : (isCard ? 'card' : 'cash'), 14)}<span>${esc(miniLabel)}</span></span>
+        <span class="ksk-pos-mini-sum">${gfx.renderIconSvg(isParcelCode ? 'box' : (isTopupEntry ? 'phone' : (isExchange ? 'exchange' : (isCard ? 'card' : 'cash'))), 14)}<span>${esc(miniLabel)}</span></span>
         ${miniPills}
         <button type="button" class="ksk-btn ksk-btn-xs ${btnCls}" data-pos-act="expand-pos">${esc(btnLabel)}</button>
       `;
     }
 
-    const scannedPillsHtml = (!isPayingCash && !isParcelCode && state.trayItems.length > 0)
+    const scannedPillsHtml = (!isPayingCash && !isParcelCode && !isTopupEntry && state.trayItems.length > 0)
       ? state.trayItems.map((it) => {
           const p = prodMod.getProductById(it.prodId);
           const isTarget = active.pendingRemoveItemUid && active.pendingRemoveItemUid === it.trayUid;
@@ -1401,7 +1427,7 @@
           return `<span class="ksk-scan-pill ${cls}"><span>${esc(p ? p.shortName : it.prodId)}${esc(pricePart)}</span><button type="button" class="ksk-scan-rm" data-remove-tray-uid="${esc(it.trayUid)}">${isTarget ? 'USUŃ!' : '×'}</button></span>`;
         }).join('')
       : `<span style="font-size:0.68rem;font-weight:800;color:#94a3b8;letter-spacing:0.05em;text-transform:uppercase;">
-           ${isParcelCode ? 'TERMINAL PACZEK' : (isPayingCash ? 'SZUFLADA KASOWA BANKU MECEPY' : 'KONSOLA PŁATNICZA 3×4')}
+           ${isParcelSendCode ? 'TERMINAL PACZEK — NADANIE' : (isParcelPickupCode ? 'TERMINAL PACZEK — ODBIÓR' : (isTopupEntry ? 'TERMINAL DOŁADOWAŃ PREPAID' : (isExchange ? 'SZUFLADA — ROZMIENIANIE BANKNOTU' : (isPayingCash ? 'SZUFLADA KASOWA BANKU MECEPY' : 'KONSOLA PŁATNICZA 3×4'))))}
          </span>`;
 
     const barHeadHtml = `
@@ -1414,6 +1440,7 @@
       </div>
     `;
 
+    // --- TRYB A: KOD PACZKI (ODBIÓR LUB NADANIE) ---
     if (isParcelCode) {
       const codeStr = state.parcelCodeInput || '';
       const keys3x4 = [
@@ -1423,17 +1450,44 @@
       return `
         ${barHeadHtml}
         <div class="ksk-pay-grid">
-          <div class="ksk-readout-panel is-parcel">
-            <div class="ksk-ro-header"><span>${gfx.renderIconSvg('box', 13)} TERMINAL PACZEK</span><span class="ksk-ro-badge">KOD 4-CYFR.</span></div>
+          <div class="ksk-readout-panel ${isParcelSendCode ? 'is-card' : 'is-parcel'}">
+            <div class="ksk-ro-header"><span>${gfx.renderIconSvg('box', 13)} ${isParcelSendCode ? 'NADANIE PACZKI' : 'ODBIÓR PACZKI'}</span><span class="ksk-ro-badge">KOD 4-CYFR.</span></div>
             <div class="ksk-ro-row is-active"><span>KOD</span><strong>${esc(codeStr.padEnd(4, '_'))}</strong></div>
             <div class="ksk-ro-row"><span>KROK 1</span><strong style="font-size:0.70rem;color:#cbd5e1;">Przepisz kod klienta</strong></div>
-            <div class="ksk-ro-row"><span>KROK 2</span><strong style="font-size:0.70rem;color:#fef08a;">Odsłoni magazyn [1]</strong></div>
+            <div class="ksk-ro-row"><span>KROK 2</span><strong style="font-size:0.70rem;color:#fef08a;">${isParcelSendCode ? 'Odłóż paczkę na regał [1]' : 'Odsłoni magazyn [1]'}</strong></div>
           </div>
           <div class="ksk-keypad-shell">
             <div class="ksk-numpad-3x4">${keys3x4.map((item) => `<button type="button" class="ksk-key3d ${item.cls || ''}" data-parcel-key="${esc(item.k)}">${esc(item.lbl || item.k)}</button>`).join('')}</div>
             <div class="ksk-keypad-actions">
               <button type="button" class="ksk-btn ksk-btn-red" data-parcel-key="C">Wyczyść</button>
-              <button type="button" class="ksk-btn ksk-btn-gold ksk-btn-enter" data-pos-act="verify-parcel" ${codeStr.length < 4 ? 'disabled' : ''}>${gfx.renderIconSvg('check', 14)} Sprawdź kod</button>
+              <button type="button" class="ksk-btn ${isParcelSendCode ? 'ksk-btn-blue' : 'ksk-btn-gold'} ksk-btn-enter" data-pos-act="verify-parcel" ${codeStr.length < 4 ? 'disabled' : ''}>${gfx.renderIconSvg('check', 14)} ${isParcelSendCode ? 'Zarejestruj' : 'Sprawdź kod'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- TRYB B: DOŁADOWANIE TELEFONU PREPAID (WPISANIE KWOTY) ---
+    if (isTopupEntry) {
+      const curGr = dane.parsePlnInputToGr(state.posInputStr || '0');
+      const keys3x4 = [
+        { k: '7' }, { k: '8' }, { k: '9' }, { k: '4' }, { k: '5' }, { k: '6' },
+        { k: '1' }, { k: '2' }, { k: '3' }, { k: ',', cls: 'is-util', lbl: ',' }, { k: '0' }, { k: '⌫', cls: 'is-back', lbl: '⌫' }
+      ];
+      return `
+        ${barHeadHtml}
+        <div class="ksk-pay-grid">
+          <div class="ksk-readout-panel is-card">
+            <div class="ksk-ro-header"><span>${gfx.renderIconSvg('phone', 13)} DOŁADOWANIE GSM</span><span class="ksk-ro-badge">${esc(active.topupOperator)}</span></div>
+            <div class="ksk-ro-row"><span>PROŚBA KLIENTA</span><strong style="color:#fef08a;">${esc(dane.formatPln(active.topupAmountGr))}</strong></div>
+            <div class="ksk-ro-row is-active"><span>WPISANA KWOTA</span><strong>${esc(dane.formatPln(curGr))}</strong></div>
+            <div class="ksk-ro-row"><span>TWOJA PROWIZJA</span><strong style="color:#4ade80;">+${esc(dane.formatPln(active.topupFeeGr))}</strong></div>
+          </div>
+          <div class="ksk-keypad-shell">
+            <div class="ksk-numpad-3x4">${keys3x4.map((item) => `<button type="button" class="ksk-key3d ${item.cls || ''}" data-np-key="${esc(item.k)}">${esc(item.lbl || item.k)}</button>`).join('')}</div>
+            <div class="ksk-keypad-actions">
+              <button type="button" class="ksk-btn ksk-btn-red" data-np-key="C">Wyczyść</button>
+              <button type="button" class="ksk-btn ksk-btn-blue ksk-btn-enter" data-pos-act="confirm-charge">${gfx.renderIconSvg('check', 14)} Doładuj [Enter]</button>
             </div>
           </div>
         </div>
@@ -1445,8 +1499,10 @@
     const hasAutoChange = dane.hasUpgrade(session, 'eq_auto_change');
     const hasUv = dane.hasUpgrade(session, 'eq_uv_lamp');
     const curInputGr = dane.parsePlnInputToGr(state.posInputStr || '0');
-    const chargedGr = isPayingCash ? (isScratch ? 0 : active.chargedGr) : curInputGr;
-    const targetOutGr = isScratch ? (active.scratchPrizeGr || 0) : (isPayingCash ? Math.max(0, active.paidTotalGr - active.chargedGr) : 0);
+    const chargedGr = isPayingCash ? ((isScratch || isExchange) ? 0 : active.chargedGr) : curInputGr;
+    const targetOutGr = isScratch
+      ? (active.scratchPrizeGr || 0)
+      : (isExchange ? (active.exchangeNoteGr || 0) : (isPayingCash ? Math.max(0, active.paidTotalGr - active.chargedGr) : 0));
     const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
 
     let suspectBannerHtml = '';
@@ -1456,6 +1512,20 @@
         <div class="ksk-suspect-banner">
           <span style="display:inline-flex;align-items:center;gap:6px;">${gfx.renderIconSvg('alert', 15)}<span>${esc(active.suspectAlertReason || 'Sprawdź banknot pod lupą!')}</span></span>
           <button type="button" class="ksk-btn ksk-btn-xs ${hasUv ? 'ksk-btn-uv' : 'ksk-btn-gold'}" data-pos-act="inspect-note">${gfx.renderIconSvg(hasUv ? 'spark' : 'search', 12)} ${hasUv ? 'Lupa + UV' : 'Lupa'}</button>
+        </div>
+      `;
+    }
+
+    // Baner Zeszytu „Na krechę” (gdy stałemu bywalcowi brakuje 2–5 zł!)
+    let creditBannerHtml = '';
+    if (active.visitType === 'shopping' && active.state === 'paying' && active.wantsCreditShortageGr > 0 && active.creditDecision === null) {
+      creditBannerHtml = `
+        <div class="ksk-credit-banner">
+          <span style="display:inline-flex;align-items:center;gap:6px;">${gfx.renderIconSvg('book', 14)}<span>Stały bywalec prosi o <strong>${esc(dane.formatPln(active.wantsCreditShortageGr))} na zeszyt („na krechę”)</strong> — odda przy następnej wizycie!</span></span>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-green" data-pos-act="credit-grant">Zapisz na krechę (+2 Ren.)</button>
+            <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-pos-act="credit-refuse">Odmów</button>
+          </div>
         </div>
       `;
     }
@@ -1470,6 +1540,15 @@
           <div class="ksk-ro-row"><span>PROWIZJA</span><strong style="color:#86efac;">+2,50 zł</strong></div>
         </div>
       `;
+    } else if (isExchange) {
+      readoutHtml = `
+        <div class="ksk-readout-panel is-card">
+          <div class="ksk-ro-header"><span>${gfx.renderIconSvg('exchange', 13)} ROZMIENIANIE</span><span class="ksk-ro-badge">DROBNE</span></div>
+          <div class="ksk-ro-row"><span>BANKNOT KLIENTA</span><strong style="color:#fef08a;">${esc(dane.formatPln(active.exchangeNoteGr))}</strong></div>
+          <div class="ksk-ro-row is-change-target"><span>WYDAJ W DROBNYCH</span><strong>${esc(dane.formatPln(targetOutGr))}</strong></div>
+          <div class="ksk-ro-row is-change-given"><span>UŁOŻONO</span><strong style="color:${givenGr === targetOutGr ? '#4ade80' : '#38bdf8'};">${esc(dane.formatPln(givenGr))}</strong></div>
+        </div>
+      `;
     } else {
       const changeTargetText = !isPayingCash ? '—' : ((hasChangeHelper || hasAutoChange) ? dane.formatPln(targetOutGr) : 'Policz sam');
       const changeGivenText = !isPayingCash ? '—' : dane.formatPln(givenGr);
@@ -1477,8 +1556,8 @@
 
       readoutHtml = `
         <div class="ksk-readout-panel ${isCard ? 'is-card' : ''}">
-          <div class="ksk-ro-header"><span>${gfx.renderIconSvg(isCard ? 'card' : 'cash', 13)} ${isCard ? 'TERMINAL KART' : 'KASA POS-99'}</span><span class="ksk-ro-badge">${active.minorBribeActive ? '+35% 18+' : (isCard ? 'KARTA' : 'GOTÓWKA')}</span></div>
-          <div class="ksk-ro-row"><span>SUMA ZE SKANERA</span><strong style="color:#fef08a;">${esc(dane.formatPln(scanSumGr))}</strong></div>
+          <div class="ksk-ro-header"><span>${gfx.renderIconSvg(isTopupPaying ? 'phone' : (isCard ? 'card' : 'cash'), 13)} ${isTopupPaying ? 'DOŁADOWANIE' : (isCard ? 'TERMINAL KART' : 'KASA POS-99')}</span><span class="ksk-ro-badge">${active.minorBribeActive ? '+35% 18+' : (isCard ? 'KARTA' : 'GOTÓWKA')}</span></div>
+          <div class="ksk-ro-row"><span>${isTopupPaying ? 'KWOTA PREPAID' : 'SUMA ZE SKANERA'}</span><strong style="color:#fef08a;">${esc(dane.formatPln(isTopupPaying ? active.topupAmountGr : scanSumGr))}</strong></div>
           <div class="ksk-ro-row ${!isPayingCash ? 'is-active' : ''}"><span>${isCard ? 'NA TERMINALU' : 'NA KASIE'}</span><strong>${esc(dane.formatPln(chargedGr))}</strong></div>
           <div class="ksk-ro-row"><span>OD KLIENTA</span><strong style="color:#86efac;">${isPayingCash ? esc(dane.formatPln(active.paidTotalGr)) : (isCard ? 'KARTA' : '—')}</strong></div>
           <div class="ksk-ro-row ${isPayingCash ? 'is-change-target' : ''}"><span>DO WYDANIA</span><strong>${esc(changeTargetText)}</strong></div>
@@ -1531,9 +1610,12 @@
         ? `<button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="inspect-note">${gfx.renderIconSvg('search', 11)} Lupa</button>`
         : '';
 
+      const giveBtnLabel = isScratch ? 'Wypłać nagrodę' : (isExchange ? 'Wydaj drobne' : 'Wydaj resztę');
+
       return `
         ${barHeadHtml}
         ${suspectBannerHtml}
+        ${creditBannerHtml}
         <div class="ksk-pay-grid">
           ${readoutHtml}
           <div class="ksk-drawer-right">
@@ -1546,7 +1628,7 @@
                 <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-pos-act="clear-denom" ${state.changeTray.length === 0 ? 'disabled' : ''}>Wyczyść</button>
                 ${hasAutoChange ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-blue" data-pos-act="auto-change" title="Automatycznie dobierz nominały reszty">${gfx.renderIconSvg('spark', 11)} Dobierz resztę</button>` : ''}
               </div>
-              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change">${gfx.renderIconSvg('check', 13)} ${isScratch ? 'Wypłać nagrodę' : 'Wydaj resztę'}</button>
+              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change">${gfx.renderIconSvg('check', 13)} ${giveBtnLabel}</button>
             </div>
           </div>
         </div>
@@ -1555,9 +1637,9 @@
 
     return '';
   }
-  // === KONIEC CZĘŚCI 1/2 — WKLEJ ETAP 5/5 (CZĘŚĆ 2/2) BEZPOŚREDNIO PONIŻEJ ===
+  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.0 (DESKTOP + MOBILE)
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.3 (DESKTOP + MOBILE)
   // =========================================================================
   const WINPOS_KEY = 'mecepy_kiosk_winpos_v1';
 
@@ -1647,7 +1729,7 @@
       scanFlashTimer: 0,
       wrongItemAlert: null,
       dragging: null,
-      heldItem: null, // Tryb dotykowy (telefon): { kind: 'product'|'parcel', prodId?, parcelId?, code?, displayCode?, color?, scanned? }
+      heldItem: null,
       touchAssist: isLikelyTouchDevice(),
       hoverProductId: null,
       hoverZone: null,
@@ -1679,7 +1761,7 @@
     let pointerScreen = { x: 0, y: 0, inside: false, overUi: false };
     let winDrag = null;
     let midPanDrag = null;
-    let touchGesture = null; // { id, startX, startY, lastX, lastY, moved, downWorld }
+    let touchGesture = null;
     let canvasApi = null;
     let loop = null;
     let resizeObs = null;
@@ -1855,7 +1937,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4B. KAMERA, RADIO, ŚWIATŁO, TRYB DOTYKOWY (HELD ITEM) I KASA
+    // 4B. KAMERA, RADIO, ŚWIATŁO, WYZWANIE DNIA, HELD ITEM I KASA
     // -----------------------------------------------------------------------
     function cycleRadioStation(dir = 1) {
       if (!settings.radioEnabled) {
@@ -1944,6 +2026,29 @@
       syncHudTop();
     }
 
+    function checkDailyChallenge() {
+      if (!dane || typeof dane.updateDailyChallengeProgress !== 'function') return;
+      const res = dane.updateDailyChallengeProgress(session);
+      if (res && res.justCompleted && res.challenge && !res.challenge.rewarded) {
+        const ch = res.challenge;
+        ch.rewarded = true;
+        session.moneyGr += ch.rewardGr;
+        session.dayStats.challengeRewardGr = (session.dayStats.challengeRewardGr || 0) + ch.rewardGr;
+        applyReputation(ch.rewardRep || 2);
+        audio.playWin();
+        ctx.toast(`WYZWANIE DNIA UKOŃCZONE! „${ch.title}” — premia +${dane.formatPln(ch.rewardGr)} i +${ch.rewardRep} Renomy!`, 'ok');
+        syncHudTop();
+      }
+    }
+
+    function maybeTriggerReceiptJam() {
+      if (session.day >= 2 && !session.receiptJammed && Math.random() < 0.085) {
+        session.receiptJammed = true;
+        audio.playError();
+        ctx.toast('Zaciął się papier w kasie! Kliknij kasę POS-99, by wyrwać zacięty paragon.', 'warn');
+      }
+    }
+
     function recordMistake(client, repDelta = 0, breakStreak = true) {
       if (client) client.mistakes = (client.mistakes || 0) + 1;
       if (breakStreak && (session.streak || 0) > 0) session.streak = 0;
@@ -2018,7 +2123,7 @@
       const gr = dane.parsePlnInputToGr(str);
       const formatted = dane.formatPlnShort(gr);
       state.registerDisplay = formatted;
-      if (state.activeClient && state.activeClient.paymentMethod === 'card' && state.terminalStatus !== 'processing') {
+      if (state.activeClient && (state.activeClient.paymentMethod === 'card' || state.activeClient.visitType === 'topup') && state.terminalStatus !== 'processing') {
         state.terminalDisplay = formatted;
       }
       syncPosDock();
@@ -2026,9 +2131,11 @@
 
     function appendPosKey(key) {
       const cli = state.activeClient;
-      if (!cli || cli.visitType !== 'shopping' || !cli.orderRevealed) return;
-      if (cli.pendingRemoveItemUid) { audio.playError(); ctx.toast('Najpierw usuń anulowany produkt z listy na kasie!', 'warn'); return; }
-      if (cli.state === 'paying' || state.terminalStatus === 'ready' || state.terminalStatus === 'processing') return;
+      if (!cli || !cli.orderRevealed) return;
+      const canTypeShop = cli.visitType === 'shopping' && cli.state !== 'paying' && state.terminalStatus !== 'ready' && state.terminalStatus !== 'processing';
+      const canTypeTopup = cli.visitType === 'topup' && !cli.topupVerified;
+      if (!canTypeShop && !canTypeTopup) return;
+      if (canTypeShop && cli.pendingRemoveItemUid) { audio.playError(); ctx.toast('Najpierw usuń anulowany produkt z listy na kasie!', 'warn'); return; }
 
       audio.playKey();
       let cur = state.posInputStr || '';
@@ -2047,7 +2154,11 @@
 
     function appendParcelKey(key) {
       const cli = state.activeClient;
-      if (!cli || cli.visitType !== 'parcel' || !cli.orderRevealed || cli.parcelVerified) return;
+      if (!cli || !cli.orderRevealed) return;
+      const isPickup = cli.visitType === 'parcel' && !cli.parcelVerified;
+      const isSend = cli.visitType === 'parcel_send' && !cli.sendRegistered;
+      if (!isPickup && !isSend) return;
+
       audio.playKey();
       let cur = state.parcelCodeInput || '';
       if (key === 'C') { state.parcelCodeInput = ''; syncPosDock(); return; }
@@ -2057,31 +2168,92 @@
 
     function verifyParcelCodeOnTerminal() {
       const cli = state.activeClient;
-      if (!cli || cli.visitType !== 'parcel' || !cli.orderRevealed || cli.parcelVerified) return;
-      const entered = String(state.parcelCodeInput || '').trim();
-      if (entered.length < 4) { audio.playError(); ctx.toast('Wpisz pełny 4-cyfrowy kod odbioru paczki!', 'warn'); return; }
+      if (!cli || !cli.orderRevealed) return;
+      const isPickup = cli.visitType === 'parcel' && !cli.parcelVerified;
+      const isSend = cli.visitType === 'parcel_send' && !cli.sendRegistered;
+      if (!isPickup && !isSend) return;
 
-      if (entered === String(cli.parcelCode)) {
-        cli.parcelVerified = true;
-        state.parcelCodeInput = '';
-        state.posCollapsed = true;
-        dane.assignParcelDecoyCodes(session.parcels, cli.parcelId);
-        audio.playParcelBeep(true);
-        cli.currentSpeech = `Kod ${cli.parcelCode} potwierdzony! Odsłoniło etykiety w Magazynie Paczek [1] — podaj proszę moje pudełko!`;
-        cli.talkTimer = 1.9;
-        ctx.toast(`Kod ${cli.parcelCode} zatwierdzony! Przejdź najbardziej w lewo [1] do Magazynu Paczek.`, 'ok');
-        if (state.viewMode === 'under') setViewMode('main', 'keep', true);
-        state.targetCamX = dane.ZONES.parcels.camX;
-        syncClientBubble(); syncPosDock(); syncHudTop();
-      } else {
-        state.parcelCodeInput = '';
-        recordMistake(cli, -1, false);
-        audio.playParcelBeep(false);
-        cli.currentSpeech = `Nie, ${entered} to zły kod! Mój kod odbioru to ${cli.parcelCode}.`;
-        cli.talkTimer = 1.8;
-        ctx.toast(`Błędny kod paczki! Klient podał ${cli.parcelCode}.`, 'warn');
-        syncClientBubble(); syncPosDock();
+      const entered = String(state.parcelCodeInput || '').trim();
+      if (entered.length < 4) { audio.playError(); ctx.toast('Wpisz pełny 4-cyfrowy kod paczki!', 'warn'); return; }
+
+      if (isPickup) {
+        if (entered === String(cli.parcelCode)) {
+          cli.parcelVerified = true;
+          state.parcelCodeInput = '';
+          state.posCollapsed = true;
+          dane.assignParcelDecoyCodes(session.parcels, cli.parcelId);
+          audio.playParcelBeep(true);
+          cli.currentSpeech = `Kod ${cli.parcelCode} potwierdzony! Odsłoniło etykiety w Magazynie Paczek [1] — podaj proszę moje pudełko!`;
+          cli.talkTimer = 1.9;
+          ctx.toast(`Kod ${cli.parcelCode} zatwierdzony! Przejdź najbardziej w lewo [1] do Magazynu Paczek.`, 'ok');
+          if (state.viewMode === 'under') setViewMode('main', 'keep', true);
+          state.targetCamX = dane.ZONES.parcels.camX;
+          syncClientBubble(); syncPosDock(); syncHudTop();
+        } else {
+          state.parcelCodeInput = '';
+          recordMistake(cli, -1, false);
+          audio.playParcelBeep(false);
+          cli.currentSpeech = `Nie, ${entered} to zły kod! Mój kod odbioru to ${cli.parcelCode}.`;
+          cli.talkTimer = 1.8;
+          ctx.toast(`Błędny kod odbioru! Klient podał ${cli.parcelCode}.`, 'warn');
+          syncClientBubble(); syncPosDock();
+        }
+      } else if (isSend) {
+        if (entered === String(cli.sendCode)) {
+          cli.sendRegistered = true;
+          cli.handState = 'idle';
+          state.parcelCodeInput = '';
+          state.posCollapsed = true;
+          audio.playParcelBeep(true);
+          cli.currentSpeech = `Kod nadania ${cli.sendCode} zatwierdzony! Chwyć moją niebieską paczkę z tacki i odłóż na wolny slot w Magazynie Paczek [1].`;
+          cli.talkTimer = 1.9;
+          ctx.toast(`Paczka ${cli.sendCode} (${cli.sendCity}) zarejestrowana! Chwyć ją z tacki i odłóż na wolny slot regału [1].`, 'ok');
+          syncClientBubble(); syncPosDock(); syncHeldBar(); syncHudTop();
+        } else {
+          state.parcelCodeInput = '';
+          recordMistake(cli, -1, false);
+          audio.playParcelBeep(false);
+          cli.currentSpeech = `Nie, kod nadania mojej paczki to ${cli.sendCode}, nie ${entered}!`;
+          cli.talkTimer = 1.8;
+          ctx.toast(`Błędny kod nadania! Klient podał ${cli.sendCode}.`, 'warn');
+          syncClientBubble(); syncPosDock();
+        }
       }
+    }
+
+    function completeParcelSend(slotIdx) {
+      const cli = state.activeClient;
+      if (!cli || cli.visitType !== 'parcel_send' || !cli.sendRegistered || cli.state === 'leaving') return false;
+
+      const res = dane.placeOutgoingParcelInSlot(session, { code: cli.sendCode, city: cli.sendCity }, slotIdx);
+      if (!res.ok) {
+        audio.playError();
+        ctx.toast(res.reason || 'Nie można odłożyć paczki w to miejsce!', 'warn');
+        return false;
+      }
+
+      const feeGr = dane.hasUpgrade(session, 'eq_parcels_pro') ? 700 : 450;
+      session.moneyGr += feeGr;
+      session.dayStats.parcelFeesGr += feeGr;
+      session.dayStats.parcelsSent = (session.dayStats.parcelsSent || 0) + 1;
+      session.dayStats.served += 1;
+      session.totalStats.served += 1;
+      session.totalStats.parcelsSent = (session.totalStats.parcelsSent || 0) + 1;
+
+      if ((cli.mistakes || 0) === 0) {
+        session.streak = (session.streak || 0) + 1;
+        session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+        session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+      }
+      applyReputation(2);
+      checkDailyChallenge();
+      audio.playCashBell();
+      ctx.toast(`Nadano paczkę ${cli.sendCode} → ${cli.sendCity}! Prowizja +${dane.formatPln(feeGr)} (kurier odbierze jutro).`, 'ok');
+      if (state.viewMode === 'under') setViewMode('main', 'keep', true);
+      state.targetCamX = CENTER_CAM_X;
+      makeClientLeave('happy', `Dzięki wielkie! Fajnie, że można u was szybko nadać paczkę do ${cli.sendCity}!`);
+      syncHudTop(); updateConsoleScore();
+      return true;
     }
 
     function syncScannerToPos() {
@@ -2099,8 +2271,17 @@
     function autoFillChangeTray() {
       const cli = state.activeClient;
       if (!cli || !dane.hasUpgrade(session, 'eq_auto_change')) return;
-      const isScratch = cli.visitType === 'scratch_win';
-      const targetGr = isScratch ? (cli.scratchPrizeGr || 0) : Math.max(0, (cli.paidTotalGr || 0) - (cli.chargedGr || 0));
+      let targetGr = 0;
+      if (cli.visitType === 'scratch_win') targetGr = cli.scratchPrizeGr || 0;
+      else if (cli.visitType === 'exchange') {
+        // Przy rozmienianiu zawsze dobieramy mniejsze nominały (nie oddajemy identycznego banknotu!)
+        const half = Math.floor((cli.exchangeNoteGr || 5000) / 2);
+        state.changeTray = dane.getAutoChangeDenoms(half).concat(dane.getAutoChangeDenoms((cli.exchangeNoteGr || 5000) - half));
+        audio.playCoin(); syncPosDock();
+        return;
+      } else {
+        targetGr = Math.max(0, (cli.paidTotalGr || 0) - (cli.chargedGr || 0));
+      }
       state.changeTray = dane.getAutoChangeDenoms(targetGr);
       audio.playCoin();
       syncPosDock();
@@ -2145,6 +2326,7 @@
         const feeGr = dane.hasUpgrade(session, 'eq_parcels_pro') ? 650 : 350;
         session.moneyGr += feeGr;
         session.dayStats.parcelFeesGr += feeGr;
+        session.dayStats.parcelsPicked = (session.dayStats.parcelsPicked || 0) + 1;
         session.dayStats.served += 1;
         session.totalStats.served += 1;
         session.totalStats.parcelsGiven += 1;
@@ -2154,6 +2336,7 @@
           session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
         }
         applyReputation(2);
+        checkDailyChallenge();
         audio.playCashBell();
         ctx.toast(`Wydano Paczkę ${parcelObj.code}! Prowizja +${dane.formatPln(feeGr)}`, 'ok');
         makeClientLeave('happy', 'Dzięki! Świetnie, że macie tu Magazyn Paczek!');
@@ -2224,6 +2407,7 @@
       }
       audio.playDrop();
       recalcScannerTotal();
+      checkDailyChallenge();
 
       if (kli.areAllRequestsFulfilled(cli)) {
         const rethink = kli.tryTriggerRethink(cli, state.trayItems);
@@ -2355,7 +2539,7 @@
       return `
         <div class="ksk-modal-card" style="max-width:560px;">
           <div class="ksk-modal-head" data-win-drag="modal">
-            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu (v3.0)</h3>
+            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu (v3.3)</h3>
             ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
           </div>
           <div class="ksk-modal-body">
@@ -2409,9 +2593,9 @@
               </div>
             ` : ''}
             <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.71rem;color:#cbd5e1;">
-              <strong style="color:#fde047;">Sterowanie v3.0 (PC + Telefon):</strong>
-              <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru, by wziąć do ręki, potem „Zeskanuj” i „Połóż na tackę”.</span>
-              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
+              <strong style="color:#fde047;">Sterowanie v3.3 (PC + Telefon):</strong>
+              <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru lub paczki, by wziąć do ręki.</span>
+              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia + Hit) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
             </div>
           </div>
           <div class="ksk-modal-foot">
@@ -2476,15 +2660,41 @@
     // -----------------------------------------------------------------------
     // 4C. PRZEPŁYW KLIENTA, PRZEWIJANIE CISZY, PŁATNOŚCI I RAPORT DNIA
     // -----------------------------------------------------------------------
+    function settleRegularCreditRepayment(cli) {
+      if (!cli || !cli.regularId || !(cli.repayCreditGr > 0) || cli.creditRepaid) return;
+      cli.creditRepaid = true;
+      const tipExtraGr = 100;
+      session.moneyGr += cli.repayCreditGr + tipExtraGr;
+      session.dayStats.creditRepaidGr = (session.dayStats.creditRepaidGr || 0) + cli.repayCreditGr;
+      session.dayStats.tipsGr += tipExtraGr;
+      if (session.creditTabs) delete session.creditTabs[cli.regularId];
+      audio.playCashBell();
+      ctx.toast(`${cli.name} oddaje ${dane.formatPln(cli.repayCreditGr)} z zeszytu na krechę (+1,00 zł napiwku)!`, 'ok');
+      syncHudTop();
+    }
+
+    function onOrderRevealed(cli) {
+      if (!cli) return;
+      settleRegularCreditRepayment(cli);
+      if (cli.visitType === 'scratch_win' || cli.visitType === 'exchange') {
+        state.drawerOpen = true;
+        state.posCollapsed = false;
+        if (cli.visitType === 'exchange' && cli.hasSuspectAlert) {
+          audio.playSuspectAlert();
+          ctx.toast('Zwróć uwagę na banknot do rozmienienia — sprawdź pod lupą!', 'warn');
+        }
+      } else if (cli.visitType === 'parcel' || cli.visitType === 'parcel_send' || cli.visitType === 'topup') {
+        state.posCollapsed = false;
+      }
+    }
+
     function handleDialogAdvance(skipAll = false) {
       const cli = state.activeClient;
       if (!cli || cli.state === 'leaving') return;
+      settleRegularCreditRepayment(cli);
       const res = skipAll ? kli.skipDialogToOrder(cli) : kli.advanceDialog(cli);
       audio.playDialogTick();
-      if (res.revealedNow && cli.visitType === 'scratch_win') {
-        state.drawerOpen = true;
-        state.posCollapsed = false;
-      }
+      if (res.revealedNow) onOrderRevealed(cli);
       syncClientBubble(); syncPosDock(); syncHeldBar();
     }
 
@@ -2523,7 +2733,7 @@
 
       if (nextCli.isSpecialVip) ctx.toast(`Gość specjalny przy okienku: ${nextCli.fullName} (${nextCli.specialBadge})!`, 'info');
       else if (nextCli.regularId && nextCli.visitCount >= 2) ctx.toast(`Stały bywalec wraca: ${nextCli.fullName} (wizyta #${nextCli.visitCount})`, 'info');
-      if (nextCli.visitType === 'scratch_win' && nextCli.orderRevealed) { state.drawerOpen = true; state.posCollapsed = false; }
+      if (nextCli.orderRevealed) onOrderRevealed(nextCli);
 
       syncClientBubble(); syncPosDock(); syncHeldBar(); syncHudTop();
     }
@@ -2646,6 +2856,9 @@
       const tipTxt = tipGr > 0 ? ` + ${dane.formatPln(tipGr)} napiwku` : '';
       ctx.toast(`Obsłużono: ${dane.formatPln(cli.chargedGr)}${tipTxt}`, 'ok');
 
+      checkDailyChallenge();
+      maybeTriggerReceiptJam();
+
       const byeLine = typeof kli.getFarewellLine === 'function' ? kli.getFarewellLine(cli, hasYellow ? 'yellow' : 'happy') : 'Dzięki, do widzenia!';
       makeClientLeave(hasYellow ? 'neutral' : 'happy', byeLine);
       syncHudTop(); updateConsoleScore();
@@ -2654,7 +2867,50 @@
 
     function confirmCharge() {
       const cli = state.activeClient;
-      if (!cli || cli.visitType !== 'shopping' || !cli.orderRevealed || cli.state === 'leaving' || cli.state === 'paying') return;
+      if (!cli || !cli.orderRevealed || cli.state === 'leaving' || cli.state === 'paying') return;
+
+      if (session.receiptJammed) {
+        audio.playError();
+        ctx.toast('Kasa zablokowana — kliknij kasę POS-99, aby wyciągnąć zacięty paragon!', 'warn');
+        return;
+      }
+
+      // --- OBSŁUGA DOŁADOWANIA PREPAID ---
+      if (cli.visitType === 'topup' && !cli.topupVerified) {
+        const enteredGr = dane.parsePlnInputToGr(state.posInputStr);
+        if (enteredGr !== cli.topupAmountGr) {
+          recordMistake(cli, -1, false);
+          audio.playError();
+          cli.currentSpeech = `Hej, prosiłem o doładowanie za dokładnie ${dane.formatPln(cli.topupAmountGr)}, nie ${dane.formatPln(enteredGr)}!`;
+          cli.talkTimer = 1.7;
+          ctx.toast(`Wpisz dokładnie ${dane.formatPln(cli.topupAmountGr)}!`, 'warn');
+          syncClientBubble();
+          return;
+        }
+        cli.topupVerified = true;
+        cli.chargedGr = cli.topupAmountGr;
+        cli.handState = 'idle';
+        const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+        const pay = kli.buildCashPayment(cli.topupAmountGr, cli.tier, true, session.day || 1, { fakeBonus: dayEvt.fakeBonus || 0 });
+        cli.paymentNotes = pay.notes;
+        cli.paidTotalGr = pay.paidGr;
+        cli.hasFakeNote = pay.hasFake;
+        cli.hasSuspectAlert = Boolean(pay.hasSuspectAlert);
+        cli.suspectAlertReason = pay.suspectReason || '';
+        cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+        cli.state = 'paying';
+        state.drawerOpen = true;
+        state.posCollapsed = false;
+        state.changeTray = [];
+        cli.currentSpeech = `Super, kod doładowania ${cli.topupOperator} doszedł! Proszę, daję ${dane.formatPln(cli.paidTotalGr)}.`;
+        cli.talkTimer = 1.7;
+        audio.playParcelBeep(true);
+        if (cli.hasSuspectAlert) { audio.playSuspectAlert(); ctx.toast('Zwróć uwagę na banknot — sprawdź pod lupą!', 'warn'); }
+        syncClientBubble(); syncPosDock(); syncHudTop();
+        return;
+      }
+
+      if (cli.visitType !== 'shopping') return;
       if (cli.pendingRemoveItemUid) { audio.playError(); ctx.toast('Najpierw kliknij USUŃ przy anulowanym produkcie!', 'warn'); return; }
       if (!kli.areAllRequestsFulfilled(cli)) { audio.playError(); ctx.toast('Najpierw zeskanuj i połóż na tacce wszystkie zamówione rzeczy!', 'warn'); return; }
 
@@ -2693,9 +2949,15 @@
           cli.paymentNotes = rebuilt.notes; cli.paidTotalGr = rebuilt.paidGr; cli.hasFakeNote = rebuilt.hasFake;
           cli.hasSuspectAlert = Boolean(rebuilt.hasSuspectAlert); cli.suspectAlertReason = rebuilt.suspectReason || '';
         }
-        cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - chargedGr);
+        // Jeśli stały bywalec ma prosić o krechę, upewniamy się, że kwota zakupów jest większa niż brakująca kwota
+        if (cli.wantsCreditShortageGr > 0 && cli.chargedGr <= cli.wantsCreditShortageGr + 100) {
+          cli.wantsCreditShortageGr = 0;
+        }
+        cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
         cli.state = 'paying'; state.drawerOpen = true; state.posCollapsed = false; state.changeTray = [];
-        cli.currentSpeech = `${ev.remark} Proszę, daję ${dane.formatPln(cli.paidTotalGr)}.`;
+        cli.currentSpeech = cli.wantsCreditShortageGr > 0
+          ? `${ev.remark} Daję ${dane.formatPln(cli.paidTotalGr)}, ale możesz zapisać ${dane.formatPln(cli.wantsCreditShortageGr)} na krechę do zeszytu? Oddam następnym razem!`
+          : `${ev.remark} Proszę, daję ${dane.formatPln(cli.paidTotalGr)}.`;
         cli.talkTimer = 1.6;
         audio.playCashBell();
         if (cli.hasSuspectAlert) { audio.playSuspectAlert(); ctx.toast('Zwróć uwagę na banknot — sprawdź pod lupą!', 'warn'); }
@@ -2709,6 +2971,7 @@
       if (!cli || cli.state === 'leaving') return;
       const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
 
+      // --- WYPŁATA ZDRAPKI ---
       if (cli.visitType === 'scratch_win') {
         const prize = cli.scratchPrizeGr || 0;
         if (givenGr < prize) {
@@ -2727,9 +2990,94 @@
           session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
           session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
         }
-        applyReputation(2); audio.playCashBell();
+        applyReputation(2);
+        checkDailyChallenge();
+        audio.playCashBell();
         ctx.toast(`Wypłacono zdrapkę ${dane.formatPln(prize)} (+2,50 zł prowizji)!`, 'ok');
         makeClientLeave('happy', 'Ale fart! Dzięki za szybką wypłatę!');
+        syncHudTop(); updateConsoleScore();
+        return;
+      }
+
+      // --- ROZMIENIANIE GRUBEGO BANKNOTU ---
+      if (cli.visitType === 'exchange') {
+        const target = cli.exchangeNoteGr || 5000;
+        if (givenGr !== target) {
+          recordMistake(cli, -2, true);
+          cli.currentSpeech = givenGr < target
+            ? `Brakuje jeszcze ${dane.formatPln(target - givenGr)} do równych ${dane.formatPln(target)}!`
+            : `Dałeś aż ${dane.formatPln(givenGr)}, a ja dawałem ${dane.formatPln(target)}!`;
+          cli.talkTimer = 1.7; audio.playError(); syncClientBubble(); return;
+        }
+        if (state.changeTray.length === 1 && state.changeTray[0] === target) {
+          audio.playError();
+          cli.currentSpeech = `Haha, nie rozmieniaj ${dane.formatPln(target)} na taki sam banknot — daj mniejsze!`;
+          cli.talkTimer = 1.7; syncClientBubble(); return;
+        }
+
+        if (cli.hasFakeNote) {
+          session.moneyGr = Math.max(0, session.moneyGr - target);
+          session.dayStats.fakesMissed += 1;
+          applyReputation(-4);
+          audio.playError();
+          ctx.toast(`UWAGA: Rozmieniłeś FAŁSZYWY banknot! Strata -${dane.formatPln(target)}.`, 'error');
+        } else {
+          const tipGr = 100;
+          session.moneyGr += tipGr;
+          session.dayStats.tipsGr += tipGr;
+          applyReputation(2);
+          if ((cli.mistakes || 0) === 0) {
+            session.streak = (session.streak || 0) + 1;
+            session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+            session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+          }
+          ctx.toast('Rozmieniono banknot! (+2 Renomy i +1,00 zł podziękowania)', 'ok');
+        }
+        session.dayStats.exchangesDone = (session.dayStats.exchangesDone || 0) + 1;
+        session.dayStats.served += 1;
+        session.totalStats.served += 1;
+        checkDailyChallenge();
+        audio.playCashBell();
+        makeClientLeave('happy', 'Wielkie dzięki za pomoc z drobnymi! Dobrego dnia!');
+        syncHudTop(); updateConsoleScore();
+        return;
+      }
+
+      // --- DOŁADOWANIE TELEFONU PREPAID (WYDANIE RESZTY) ---
+      if (cli.visitType === 'topup' && cli.state === 'paying') {
+        const expected = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+        const ev = dane.evaluateChange(expected, givenGr, cli.strictChange);
+        if (!ev.ok) {
+          recordMistake(cli, ev.repDelta || -3, Boolean(ev.breaksStreak));
+          cli.currentSpeech = ev.remark; cli.talkTimer = 1.8; audio.playError(); ctx.toast(ev.remark, 'warn'); syncClientBubble(); return;
+        }
+        let deltaGr = cli.topupFeeGr - (ev.lossGr || 0);
+        if (cli.hasFakeNote) {
+          const fakeNote = (cli.paymentNotes || []).find((n) => n.isFake);
+          const fakeLoss = fakeNote ? fakeNote.valueGr : 2000;
+          deltaGr -= fakeLoss;
+          session.dayStats.fakesMissed += 1;
+          applyReputation(-4);
+          audio.playError();
+          ctx.toast(`UWAGA: Przyjąłeś FAŁSZYWY banknot przy doładowaniu (-${dane.formatPln(fakeLoss)})!`, 'error');
+        } else {
+          applyReputation(2);
+          if ((cli.mistakes || 0) === 0) {
+            session.streak = (session.streak || 0) + 1;
+            session.bestStreak = Math.max(session.bestStreak || 0, session.streak);
+            session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
+          }
+          ctx.toast(`Doładowanie ${cli.topupOperator} (${dane.formatPln(cli.topupAmountGr)}) gotowe! Prowizja +${dane.formatPln(cli.topupFeeGr)}`, 'ok');
+        }
+        session.moneyGr = Math.max(0, session.moneyGr + deltaGr);
+        session.dayStats.parcelFeesGr += cli.topupFeeGr;
+        session.dayStats.topupsSold = (session.dayStats.topupsSold || 0) + 1;
+        session.dayStats.served += 1;
+        session.totalStats.served += 1;
+        session.totalStats.topupsSold = (session.totalStats.topupsSold || 0) + 1;
+        checkDailyChallenge();
+        audio.playCashBell();
+        makeClientLeave('happy', 'Super, już mam środki na koncie! Dzięki i do zobaczenia!');
         syncHudTop(); updateConsoleScore();
         return;
       }
@@ -2794,7 +3142,6 @@
         return;
       }
 
-      // W trybie dotykowym (albo gdy terminal gotowy) pokazujemy wygodny przycisk podania terminala!
       if (!state.heldItem && state.terminalStatus === 'ready' && state.touchAssist) {
         heldBarEl.innerHTML = `
           <div class="ksk-held-thumb" style="color:#38bdf8;">${gfx.renderIconSvg('card', 20)}</div>
@@ -2839,6 +3186,17 @@
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-held-act="cancel">Odłóż</button>
         `;
         heldBarEl.style.display = 'flex';
+      } else if (h.kind === 'parcel_send') {
+        heldBarEl.innerHTML = `
+          <div class="ksk-held-thumb" style="color:#38bdf8;">${gfx.renderIconSvg('box', 20)}</div>
+          <div class="ksk-held-info">
+            <strong>Nadanie #${esc(h.code)} → ${esc(h.city || '')}</strong>
+            <span style="color:#7dd3fc;">Odłóż na wolny slot w Magazynie Paczek [1]</span>
+          </div>
+          <button type="button" class="ksk-btn ksk-btn-blue" data-held-act="place-send-auto">${gfx.renderIconSvg('check', 13)} Odłóż na regał</button>
+          <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-held-act="cancel">Anuluj</button>
+        `;
+        heldBarEl.style.display = 'flex';
       }
     }
 
@@ -2852,6 +3210,7 @@
       const repLblEl = hudTopEl.querySelector('[data-hud="rep-lbl"]');
       const repFillEl = hudTopEl.querySelector('[data-hud="rep-fill"]');
       const streakEl = hudTopEl.querySelector('[data-hud="streak"]');
+      const chalEl = hudTopEl.querySelector('[data-hud="challenge"]');
       const evtEl = hudTopEl.querySelector('[data-hud="event"]');
       const dayEl = hudTopEl.querySelector('[data-hud="day"]');
       const qEl = hudTopEl.querySelector('[data-hud="queue"]');
@@ -2866,6 +3225,15 @@
       if (repLblEl) { repLblEl.textContent = `${Math.round(session.reputation)} · ${repTier.label}`; repLblEl.style.color = repTier.color; }
       if (repFillEl) { repFillEl.style.width = `${Math.round(session.reputation)}%`; repFillEl.style.background = repTier.color; }
       if (streakEl) { const s = session.streak || 0; streakEl.style.display = s > 0 ? 'inline-flex' : 'none'; streakEl.textContent = `Combo ×${s}`; }
+      if (chalEl && session.dailyChallenge) {
+        const ch = session.dailyChallenge;
+        const progTxt = ch.metric === 'revenueGr'
+          ? `${Math.floor((ch.progress || 0) / 100)}/${Math.floor(ch.target / 100)}zł`
+          : `${ch.progress || 0}/${ch.target}`;
+        chalEl.classList.toggle('is-done', Boolean(ch.completed));
+        chalEl.innerHTML = `${gfx.renderIconSvg('trophy', 11)}<span>${ch.completed ? 'Cel ✓' : `Cel ${progTxt}`}</span>`;
+        chalEl.title = `${ch.title} (Nagroda: +${dane.formatPln(ch.rewardGr)})`;
+      }
       if (evtEl) { evtEl.style.display = dayEvt.id !== 'normal' ? 'inline-flex' : 'none'; evtEl.style.color = dayEvt.color; evtEl.textContent = dayEvt.badge; }
       if (dayEl) dayEl.textContent = `D${session.day} · ${formatDayClock(session.dayTimeSec, session.dayDurationSec)}`;
       if (qEl) qEl.textContent = `Kol: ${state.queue.length + (state.activeClient ? 1 : 0)}`;
@@ -2985,7 +3353,13 @@
           }).join('');
           reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-head"><span>Prośba klienta</span><span style="color:${doneCount >= activeReqs.length ? '#4ade80' : '#fef08a'};">${doneCount}/${activeReqs.length} szt.</span></div>${chips}</div>`;
         } else if (cli.visitType === 'parcel') {
-          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip ${cli.parcelVerified ? 'is-green' : 'is-addon'}"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Paczka · Kod: <b>${esc(cli.parcelCode)}</b></span></span><span style="font-size:0.60rem;">${cli.parcelVerified ? 'MAGAZYN [1]' : 'WPISZ KOD'}</span></div></div>`;
+          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip ${cli.parcelVerified ? 'is-green' : 'is-addon'}"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Odbiór · Kod: <b>${esc(cli.parcelCode)}</b></span></span><span style="font-size:0.60rem;">${cli.parcelVerified ? 'MAGAZYN [1]' : 'WPISZ KOD'}</span></div></div>`;
+        } else if (cli.visitType === 'parcel_send') {
+          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip is-blue"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Nadanie → ${esc(cli.sendCity)} · <b>${esc(cli.sendCode)}</b></span></span><span style="font-size:0.60rem;">${cli.sendRegistered ? 'ODŁÓŻ [1]' : 'WPISZ KOD'}</span></div></div>`;
+        } else if (cli.visitType === 'topup') {
+          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip ${cli.topupVerified ? 'is-green' : 'is-blue'}"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Doładowanie ${esc(cli.topupOperator)}: <b>${esc(dane.formatPln(cli.topupAmountGr))}</b></span></span><span style="font-size:0.60rem;">${cli.topupVerified ? 'RESZTA' : 'TERMINAL'}</span></div></div>`;
+        } else if (cli.visitType === 'exchange') {
+          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip is-addon"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Rozmienić: <b>${esc(dane.formatPln(cli.exchangeNoteGr))}</b></span></span><span style="font-size:0.60rem;">DROBNE</span></div></div>`;
         } else if (cli.visitType === 'scratch_win') {
           reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip is-green"><span>Wygrana zdrapka: <b>${esc(dane.formatPln(cli.scratchPrizeGr))}</b></span><span style="font-size:0.60rem;">WYPŁAĆ</span></div></div>`;
         }
@@ -2995,7 +3369,7 @@
       const idBtnHtml = cli.orderRevealed && cli.hasAge18Item && cli.state !== 'leaving'
         ? `<button type="button" class="ksk-btn ksk-btn-xs ${cli.askedForId ? 'is-active' : 'ksk-btn-red'}" data-cli-act="ask-id">${gfx.renderIconSvg('idcard', 12)} Dowód 18+</button>` : '';
       const dismissBtnHtml = cli.orderRevealed && cli.state !== 'leaving' && state.terminalStatus !== 'processing'
-        ? '<button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="no-stock">Brak produktu</button>' : '';
+        ? `<button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="no-stock">${cli.visitType === 'shopping' ? 'Brak produktu' : 'Odmów usługi'}</button>` : '';
 
       clientBubbleEl.innerHTML = `
         <div class="ksk-cli-head" data-win-drag="bubble">
@@ -3018,10 +3392,15 @@
     function syncPosDock() {
       if (!posDockEl) return;
       const cli = state.activeClient;
-      const isParcelEntry = Boolean(cli && cli.visitType === 'parcel' && cli.orderRevealed && !cli.parcelVerified && cli.state !== 'leaving');
+      const isParcelEntry = Boolean(cli && cli.orderRevealed && cli.state !== 'leaving' && (
+        (cli.visitType === 'parcel' && !cli.parcelVerified) ||
+        (cli.visitType === 'parcel_send' && !cli.sendRegistered)
+      ));
+      const isTopupActive = Boolean(cli && cli.visitType === 'topup' && cli.orderRevealed && cli.state !== 'leaving');
+      const isExchangeActive = Boolean(cli && cli.visitType === 'exchange' && cli.orderRevealed && cli.state !== 'leaving');
       const hasAnyProgress = Boolean(
-        isParcelEntry ||
-        cli && (cli.visitType === 'scratch_win' || cli.state === 'charging' || cli.state === 'paying' || Boolean(cli.pendingRemoveItemUid) || (cli.visitType === 'shopping' && (state.trayItems.length > 0 || state.registerFocused)))
+        isParcelEntry || isTopupActive || isExchangeActive ||
+        (cli && (cli.visitType === 'scratch_win' || cli.state === 'charging' || cli.state === 'paying' || Boolean(cli.pendingRemoveItemUid) || (cli.visitType === 'shopping' && (state.trayItems.length > 0 || state.registerFocused))))
       );
 
       const shouldShow = Boolean(
@@ -3061,6 +3440,7 @@
         state.scanFlashTimer = 1.0;
         session.dayStats.scannedItems = (session.dayStats.scannedItems || 0) + 1;
         audio.playScan();
+        checkDailyChallenge();
       }
     }
 
@@ -3100,8 +3480,11 @@
     }
 
     function openClientNoteMagnifier() {
-      if (!state.activeClient || state.activeClient.state !== 'paying' || state.activeClient.paymentMethod !== 'cash') return false;
-      const notes = state.activeClient.paymentNotes || [];
+      const cli = state.activeClient;
+      if (!cli || cli.state === 'leaving') return false;
+      const canInspect = (cli.state === 'paying' && cli.paymentMethod === 'cash') || (cli.visitType === 'exchange' && cli.orderRevealed);
+      if (!canInspect) return false;
+      const notes = cli.paymentNotes || [];
       const targetNote = notes.find((n) => !n.isCoin && n.suspectAlert) || notes.find((n) => !n.isCoin);
       if (!targetNote) return false;
       if (dane.hasUpgrade(session, 'eq_uv_lamp')) audio.playUv();
@@ -3110,11 +3493,6 @@
       return true;
     }
 
-    /**
-     * Wspólna funkcja kliknięcia / tapnięcia na scenie.
-     * `isTapHoldMode = true` (telefon lub tryb dotykowy) bierze produkt/paczkę do ręki (`state.heldItem`),
-     * `isTapHoldMode = false` (mysz na PC) rozpoczyna klasyczne przeciąganie (`state.dragging`).
-     */
     function handleWorldAction(pt, shiftKey, isTapHoldMode) {
       if (state.viewMode === 'under') {
         if (
@@ -3168,16 +3546,26 @@
 
       // --- OBSŁUGA AKTYWNEGO PRZEDMIOTU W RĘCE (TRYB DOTYKOWY) ---
       if (state.heldItem) {
+        if (state.heldItem.kind === 'parcel_send') {
+          const slotCap = dane.getParcelSlotCap(session);
+          for (let s = 0; s < slotCap; s++) {
+            if (hitRect(pt.x, pt.y, gfx.getParcelSlotRect(s))) {
+              if (completeParcelSend(s)) { state.heldItem = null; syncHeldBar(); }
+              return;
+            }
+          }
+        }
         if (state.heldItem.kind === 'product' && !state.heldItem.scanned && hitRect(pt.x, pt.y, gfx.getScannerHitRect(session))) {
           state.heldItem.scanned = true;
           state.scanFlashTimer = 1.0;
           session.dayStats.scannedItems = (session.dayStats.scannedItems || 0) + 1;
           audio.playScan();
+          checkDailyChallenge();
           syncHeldBar();
           return;
         }
         const dropArea = { x: gfx.LAYOUT.trayRect.x - 45, y: gfx.LAYOUT.windowRect.y + 110, w: gfx.LAYOUT.trayRect.w + 90, h: gfx.LAYOUT.trayRect.h + 190 };
-        if (hitRect(pt.x, pt.y, dropArea)) {
+        if (hitRect(pt.x, pt.y, dropArea) && state.heldItem.kind !== 'parcel_send') {
           const item = state.heldItem;
           state.heldItem = null;
           if (item.kind === 'product') deliverProductToTray(item.prodId, item.scanned);
@@ -3232,7 +3620,32 @@
         }
       }
 
-      if (hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect) && openClientNoteMagnifier()) return;
+      // Chwycenie niebieskiej paczki do nadania z tacki
+      if (hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect)) {
+        const cli = state.activeClient;
+        if (cli && cli.visitType === 'parcel_send' && cli.orderRevealed && cli.state !== 'leaving') {
+          if (!cli.sendRegistered) {
+            audio.playError();
+            ctx.toast(`Najpierw wpisz kod nadania ${cli.sendCode} na terminalu!`, 'warn');
+            state.posCollapsed = false; syncPosDock();
+            return;
+          }
+          audio.playPickup();
+          const sData = { kind: 'parcel_send', code: cli.sendCode, city: cli.sendCity, color: '#1d4ed8' };
+          if (isTapHoldMode) {
+            if (state.heldItem) cancelHeldItem(true);
+            state.heldItem = sData;
+            state.targetCamX = dane.ZONES.parcels.camX;
+            syncHeldBar(); syncPosDock();
+          } else {
+            state.dragging = Object.assign({ worldX: pt.x, worldY: pt.y, prevX: pt.x, vx: 0 }, sData);
+            syncPosDock();
+          }
+          return;
+        }
+        if (openClientNoteMagnifier()) return;
+      }
+
       if (dane.hasUpgrade(session, 'eq_uv_lamp') && hitRect(pt.x, pt.y, gfx.UV_LAMP_RECT)) {
         if (!openClientNoteMagnifier()) { audio.playUv(); ctx.toast('Lampa UV gotowa!', 'info'); }
         return;
@@ -3245,6 +3658,13 @@
       }
 
       if (hitRect(pt.x, pt.y, gfx.LAYOUT.registerRect)) {
+        if (session.receiptJammed) {
+          session.receiptJammed = false;
+          audio.playBill();
+          ctx.toast('Wyciągnięto zacięty paragon — kasa POS-99 znów działa!', 'ok');
+          syncHudTop();
+          return;
+        }
         audio.playKey(); state.registerFocused = !state.registerFocused; state.posCollapsed = !state.registerFocused; syncPosDock(); return;
       }
 
@@ -3259,9 +3679,17 @@
         audio.playKey(); state.registerFocused = true; state.posCollapsed = false; syncPosDock(); return;
       }
 
-      const parcels = (session.parcels || []).filter((p) => !p.pickedUp);
-      for (let i = 0; i < parcels.length && i < 12; i++) {
-        if (hitRect(pt.x, pt.y, gfx.getParcelSlotRect(i))) {
+      // Magazyn Paczek (slotIndex 0..slotCap-1 — obsługa zarówno odbioru jak i nadania!)
+      const slotCap = dane.getParcelSlotCap(session);
+      for (let s = 0; s < slotCap; s++) {
+        if (hitRect(pt.x, pt.y, gfx.getParcelSlotRect(s))) {
+          const pc = dane.getParcelInSlot(session, s);
+          if (!pc) return;
+          if (pc.direction === 'send') {
+            audio.playClick();
+            ctx.toast(`Paczka nadana (${pc.code} → ${pc.city}) czeka na jutrzejszy odbiór przez kuriera.`, 'info');
+            return;
+          }
           const cli = state.activeClient;
           if (!cli || cli.visitType !== 'parcel' || !cli.orderRevealed) { audio.playError(); ctx.toast('Nikt teraz nie odbiera paczki!', 'info'); return; }
           if (!cli.parcelVerified) {
@@ -3269,7 +3697,7 @@
             state.targetCamX = CENTER_CAM_X; state.posCollapsed = false; syncPosDock(); return;
           }
           audio.playPickup();
-          const pData = { kind: 'parcel', parcelId: parcels[i].id, code: parcels[i].code, displayCode: parcels[i].decoyCode || parcels[i].code, showLabel: true, color: parcels[i].color };
+          const pData = { kind: 'parcel', parcelId: pc.id, code: pc.code, displayCode: pc.decoyCode || pc.code, showLabel: true, color: pc.color };
           if (isTapHoldMode) {
             if (state.heldItem) cancelHeldItem(true);
             state.heldItem = pData;
@@ -3331,7 +3759,6 @@
       canvas.addEventListener('pointerdown', (e) => {
         if (screen !== 'play' || (state.modalType && !state.modalMinimized) || session.phase !== 'open') return;
 
-        // DOTYK NA TELEFONIE: swipe przesuwa półki 1:1, krótkie tapnięcie uruchamia akcję / Tap-to-Hold!
         if (e.pointerType === 'touch') {
           if (!state.touchAssist) { state.touchAssist = true; }
           e.preventDefault();
@@ -3420,6 +3847,19 @@
           syncPosDock();
           return;
         }
+        if (drag.kind === 'parcel_send') {
+          const slotCap = dane.getParcelSlotCap(session);
+          let placed = false;
+          for (let s = 0; s < slotCap; s++) {
+            if (hitRect(pt.x, pt.y, gfx.getParcelSlotRect(s))) {
+              placed = completeParcelSend(s);
+              break;
+            }
+          }
+          if (!placed) audio.playDrop();
+          syncPosDock();
+          return;
+        }
         if (drag.kind === 'product') {
           if (hitRect(pt.x, pt.y, dropTrayArea)) deliverProductToTray(drag.prodId, drag.scanned);
           else { session.stock[drag.prodId] = (session.stock[drag.prodId] || 0) + 1; audio.playDrop(); }
@@ -3432,7 +3872,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO I EVENTÓW UI v3.0
+    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO I EVENTÓW UI v3.3
     // -----------------------------------------------------------------------
     function buildShellDom() {
       shell.innerHTML = '';
@@ -3473,6 +3913,7 @@
             <div class="ksk-rep-track"><div class="ksk-rep-fill" data-hud="rep-fill" style="width:52%;background:#22c55e;"></div></div>
           </div>
           <span class="ksk-streak-pill" data-hud="streak" style="display:none;">Combo ×0</span>
+          <span class="ksk-challenge-pill" data-hud="challenge" data-hud-act="challenge"></span>
         </div>
 
         <div class="ksk-island">
@@ -3494,7 +3935,7 @@
         <div class="ksk-island">
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="radio" title="Radio PRL [N/M]">${gfx.renderIconSvg('radio', 13)}</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="lights" title="Lampy [L]">${gfx.renderIconSvg('bulb', 13)}</button>
-          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="decor" title="Wystrój Kiosku [V]">${gfx.renderIconSvg('decor', 12)} Wystrój</button>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Ulepszenia [U]">${gfx.renderIconSvg('upgrade', 12)} Ulepszenia</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia [Esc]">${gfx.renderIconSvg('gear', 13)}</button>
@@ -3547,15 +3988,15 @@
       menuScrimEl.innerHTML = `
         <div class="ksk-menu-left">
           <div>
-            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D ULTRA HD · v3.0</span>
+            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D MASTERPIECE+ · v3.3</span>
             <h1 class="ksk-title">Kiosk Mecepy</h1>
-            <p class="ksk-subtitle">67 unikalnych towarów (GSM, Skarby Retro, Pączki, Hot-Dogi, Yerba, Kram Osiedlowy), 26 ulepszeń, 12 żywych ozdób Wystroju Kiosku, 6-stacyjne Radio PRL A/B i pełne sterowanie na PC oraz telefon!</p>
+            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę”, Hit Dnia na szybie oraz 6-stacyjne Radio PRL A/B!</p>
           </div>
           <nav class="ksk-menu-nav">
             ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
-            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>67 towarów HD · 26 ulepszeń · 12 ozdób · PC + Telefon</span></button>
+            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>67 towarów HD · Nadawanie paczek · Doładowania · PC + Telefon</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
-            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika HD</span></button>
+            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika MASTERPIECE+</span></button>
           </nav>
         </div>
         <aside class="ksk-menu-card">
@@ -3569,7 +4010,7 @@
             <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
           </div>
           <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.45;">
-            <strong style="color:#4ade80;">Nowości v3.0:</strong> +19 ciekawych produktów, +8 ulepszeń (w tym Dyspenser Reszty PRO i Hi-Fi), menu Wystroju Kiosku (12 animowanych ozdób) i w pełni płynny tryb na telefon!
+            <strong style="color:#4ade80;">Nowości v3.3:</strong> Nadawanie paczek, Doładowania Prepaid, Rozmienianie banknotów, Zeszyt „Na krechę”, Hit Dnia na szybie, Mini-Wyzwania Dnia, Zacięty paragon i odświeżone tekstury MASTERPIECE+!
           </div>
         </aside>
       `;
@@ -3600,7 +4041,7 @@
       if (session.phase === 'report') { openModal('report'); return; }
       const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
       if (dayEvt.id !== 'normal') ctx.toast(`Dzień ${session.day} — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
-      else ctx.toast(`Otwarto Kiosk Mecepy v3.0 — Dzień ${session.day}!`, 'ok');
+      else ctx.toast(`Otwarto Kiosk Mecepy v3.3 — Dzień ${session.day}!`, 'ok');
     }
 
     function bindUiEvents() {
@@ -3624,6 +4065,12 @@
         if (act === 'skip-quiet') { skipQuietWait(); return; }
         if (act === 'lights') { toggleInteriorLights(); return; }
         if (act === 'radio') { cycleRadioStation(1); return; }
+        if (act === 'challenge' && session.dailyChallenge) {
+          const ch = session.dailyChallenge;
+          audio.playClick();
+          ctx.toast(`Wyzwanie Dnia: ${ch.title} (${ch.completed ? 'UKOŃCZONE ✓' : `Nagroda: +${dane.formatPln(ch.rewardGr)}`})`, ch.completed ? 'ok' : 'info');
+          return;
+        }
         audio.playClick();
         if (act === 'report') openModal('report');
         else if (act === 'shop') openModal('shop');
@@ -3642,6 +4089,17 @@
         const act = btn.dataset.heldAct;
         if (act === 'pass-terminal') { handTerminalToClient(); return; }
         if (act === 'cancel') { cancelHeldItem(false); return; }
+        if (act === 'place-send-auto' && state.heldItem && state.heldItem.kind === 'parcel_send') {
+          const free = dane.getFreeParcelSlotIndices(session);
+          if (free.length > 0 && completeParcelSend(free[0])) {
+            state.heldItem = null;
+            syncHeldBar();
+          } else {
+            audio.playError();
+            ctx.toast('Brak wolnego slotu w Magazynie Paczek!', 'warn');
+          }
+          return;
+        }
         if (act === 'scan' && state.heldItem && state.heldItem.kind === 'product') {
           if (state.viewMode === 'under') setViewMode('main', 'keep', true);
           state.targetCamX = CENTER_CAM_X;
@@ -3649,6 +4107,7 @@
           state.scanFlashTimer = 1.0;
           session.dayStats.scannedItems = (session.dayStats.scannedItems || 0) + 1;
           audio.playScan();
+          checkDailyChallenge();
           syncHeldBar();
           return;
         }
@@ -3684,7 +4143,7 @@
           returnTrayItemsToStock();
           session.dayStats.dismissedNoStock = (session.dayStats.dismissedNoStock || 0) + 1;
           session.streak = 0; applyReputation(-2); audio.playError();
-          ctx.toast('Odesłano klienta — brak produktu (-2 Renomy).', 'warn');
+          ctx.toast(cli.visitType === 'shopping' ? 'Odesłano klienta — brak produktu (-2 Renomy).' : 'Odmówiono usługi (-2 Renomy).', 'warn');
           makeClientLeave('annoyed', typeof kli.getFarewellLine === 'function' ? kli.getFarewellLine(cli, 'no_stock') : 'Szkoda...');
         }
       });
@@ -3723,6 +4182,34 @@
         else if (act === 'undo-denom') { if (state.changeTray.length > 0) { state.changeTray.pop(); audio.playClick(); syncPosDock(); } }
         else if (act === 'clear-denom') { state.changeTray = []; audio.playClick(); syncPosDock(); }
         else if (act === 'inspect-note') openClientNoteMagnifier();
+        else if (act === 'credit-grant' && state.activeClient) {
+          const cli = state.activeClient;
+          if (cli.regularId && cli.wantsCreditShortageGr > 0 && cli.creditDecision === null) {
+            cli.creditDecision = 'granted';
+            if (!session.creditTabs) session.creditTabs = {};
+            session.creditTabs[cli.regularId] = (Number(session.creditTabs[cli.regularId]) || 0) + cli.wantsCreditShortageGr;
+            session.dayStats.creditGivenGr = (session.dayStats.creditGivenGr || 0) + cli.wantsCreditShortageGr;
+            cli.chargedGr = Math.max(0, cli.chargedGr - cli.wantsCreditShortageGr);
+            cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+            applyReputation(2);
+            audio.playWin();
+            cli.currentSpeech = `Złoty człowiek! Zapisane ${dane.formatPln(cli.wantsCreditShortageGr)} w zeszycie — oddam przy kolejnej wizycie!`;
+            cli.talkTimer = 1.9;
+            ctx.toast(`Zapisano ${dane.formatPln(cli.wantsCreditShortageGr)} na krechę dla ${cli.name} (+2 Renomy)!`, 'ok');
+            syncClientBubble(); syncPosDock(); syncHudTop();
+          }
+        } else if (act === 'credit-refuse' && state.activeClient) {
+          const cli = state.activeClient;
+          if (cli.creditDecision === null) {
+            cli.creditDecision = 'refused';
+            applyReputation(-1);
+            audio.playClick();
+            cli.currentSpeech = 'No dobrze, rozumiem — interes to interes. To zapłacę normalnie całość.';
+            cli.talkTimer = 1.7;
+            ctx.toast('Odmówiono zapisu na krechę (-1 Renomy).', 'info');
+            syncClientBubble(); syncPosDock(); syncHudTop();
+          }
+        }
       });
 
       posDockEl.addEventListener('contextmenu', (e) => {
@@ -3744,6 +4231,19 @@
         if (upgTab) { state.upgTab = upgTab.dataset.upgTab; audio.playClick(); renderModal(); return; }
         const decorTab = e.target.closest('[data-decor-tab]');
         if (decorTab) { state.decorTab = decorTab.dataset.decorTab; audio.playClick(); renderModal(); return; }
+
+        const hitBtn = e.target.closest('[data-set-hit]');
+        if (hitBtn) {
+          const pid = hitBtn.dataset.setHit;
+          const nextId = session.hitOfDayProdId === pid ? null : pid;
+          const r = dane.setHitOfDay(session, nextId);
+          if (r.ok) {
+            audio.playWin();
+            ctx.toast(r.prod ? `HIT DNIA na szybie: ${r.prod.name}! Klienci będą o to pytać dużo częściej.` : 'Zdjęto karteczkę HIT DNIA z szyby.', 'ok');
+            renderModal();
+          }
+          return;
+        }
 
         const orderBtn = e.target.closest('[data-order-prod]');
         if (orderBtn) {
@@ -3794,7 +4294,11 @@
           const cli = state.activeClient; closeModal(true); returnTrayItemsToStock();
           if (!cli.isAdult) {
             session.dayStats.minorsStopped += 1; session.totalStats.minorsStopped += 1; applyReputation(3); audio.playWin();
-            ctx.toast('Słuszna odmowa 18+! (+3 Renomy)', 'ok');
+            if (typeof cli.onRefused18Hook === 'function') {
+              try { cli.onRefused18Hook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
+            } else {
+              ctx.toast('Słuszna odmowa 18+! (+3 Renomy)', 'ok');
+            }
             makeClientLeave('nervous', kli.getFarewellLine(cli, 'refused_18_minor')); syncHudTop(); syncProgressWithConsole();
           } else {
             recordMistake(cli, -6, true); audio.playError(); ctx.toast('Błąd! Ten klient jest pełnoletni (-6 Renomy).', 'error');
@@ -3809,16 +4313,27 @@
           if (cli.hasFakeNote) {
             const repBonus = dane.hasUpgrade(session, 'eq_uv_lamp') ? 5 : 4;
             session.dayStats.fakesCaught += 1; session.totalStats.fakesCaught += 1; applyReputation(repBonus); audio.playWin();
-            const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day);
-            cli.paymentNotes = cleanPay.notes; cli.paidTotalGr = cleanPay.paidGr; cli.hasFakeNote = false; cli.hasSuspectAlert = false; cli.suspectAlertReason = '';
-            cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
-            cli.currentSpeech = `Przepraszam, daję prawdziwe ${dane.formatPln(cli.paidTotalGr)}.`; cli.talkTimer = 2.0;
-            ctx.toast(`Złapałeś fałszywkę! (+${repBonus} Renomy)`, 'ok');
-            syncClientBubble(); syncPosDock(); syncHudTop(); syncProgressWithConsole();
+            if (typeof cli.onFakeCaughtHook === 'function') {
+              try { cli.onFakeCaughtHook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
+            }
+            if (cli.visitType === 'exchange') {
+              ctx.toast(`Zdemaskowano fałszywy banknot przy rozmienianiu! (+${repBonus} Renomy)`, 'ok');
+              makeClientLeave('nervous', 'Oj, pomyliłem kieszenie! To ja już nie zawracam głowy...');
+              syncHudTop(); syncProgressWithConsole();
+            } else {
+              const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day);
+              cli.paymentNotes = cleanPay.notes; cli.paidTotalGr = cleanPay.paidGr; cli.hasFakeNote = false; cli.hasSuspectAlert = false; cli.suspectAlertReason = '';
+              cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+              cli.currentSpeech = `Przepraszam, daję prawdziwe ${dane.formatPln(cli.paidTotalGr)}.`; cli.talkTimer = 2.0;
+              ctx.toast(`Złapałeś fałszywkę! (+${repBonus} Renomy)`, 'ok');
+              syncClientBubble(); syncPosDock(); syncHudTop(); syncProgressWithConsole();
+            }
           } else {
             recordMistake(cli, -5, true); cli.hasSuspectAlert = false; (cli.paymentNotes || []).forEach((n) => { n.suspectAlert = false; });
             cli.currentSpeech = 'Jak to fałszywy?! Jest tylko zużyty z obiegu!'; cli.talkTimer = 1.9; audio.playError();
-            ctx.toast('Błąd! Ten banknot był oryginalny (-5 Renomy).', 'error'); syncClientBubble(); syncPosDock();
+            ctx.toast('Błąd! Ten banknot był oryginalny (-5 Renomy).', 'error');
+            if (cli.visitType === 'exchange') makeClientLeave('angry', 'Taki z pana znawca, a to był normalny banknot!');
+            else { syncClientBubble(); syncPosDock(); }
           }
         } else if (act === 'accept-note') {
           const cli = state.activeClient; closeModal(true); audio.playClick();
@@ -3831,14 +4346,15 @@
         else if (act === 'open-upg') openModal('upgrades');
         else if (act === 'open-decor') openModal('decor');
         else if (act === 'next-day') {
-          const { rentGr, dayEvent } = dane.startNextDay(session);
+          const { rentGr, dayEvent, courierPickedUpSent } = dane.startNextDay(session);
           closeModal(true);
           state.queue = []; state.activeClient = null; state.spawnTimer = 3.5;
           const nextLight = gfx.computeInteriorLighting(session, state, elapsedTime);
           state.lampPower = nextLight.lightsOn ? 1 : 0; state.prevLightsOn = nextLight.lightsOn;
           resetPosState(); syncHudTop(); syncClientBubble(); syncPosDock(); syncHeldBar(); audio.playDoorBell();
           const evtObj = kli.getDayEventById(dayEvent || 'normal');
-          ctx.toast(evtObj.id !== 'normal' ? `Dzień ${session.day} (${evtObj.name})! Czynsz: -${dane.formatPln(rentGr)}` : `Dzień ${session.day} rozpoczęty!`, 'ok');
+          const courierTxt = courierPickedUpSent > 0 ? ` Kurier zabrał ${courierPickedUpSent} nadanych paczek!` : '';
+          ctx.toast(evtObj.id !== 'normal' ? `Dzień ${session.day} (${evtObj.name})! Czynsz: -${dane.formatPln(rentGr)}.${courierTxt}` : `Dzień ${session.day} rozpoczęty!${courierTxt}`, 'ok');
         } else if (act === 'toggle-radio') { toggleRadioMute(); renderModal(); }
         else if (act === 'prev-station') { cycleRadioStation(-1); renderModal(); }
         else if (act === 'next-station') { cycleRadioStation(1); renderModal(); }
@@ -3863,7 +4379,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4G. KLAWIATURA v3.0
+    // 4G. KLAWIATURA v3.3
     // -----------------------------------------------------------------------
     ctx.on(document, 'keydown', (e) => {
       if (destroyed) return;
@@ -3896,12 +4412,17 @@
       }
 
       const cli = state.activeClient;
-      const isParcelCodeMode = Boolean(cli && cli.visitType === 'parcel' && cli.orderRevealed && !cli.parcelVerified && cli.state !== 'leaving');
+      const isParcelCodeMode = Boolean(cli && cli.orderRevealed && cli.state !== 'leaving' && (
+        (cli.visitType === 'parcel' && !cli.parcelVerified) ||
+        (cli.visitType === 'parcel_send' && !cli.sendRegistered)
+      ));
+      const isTopupTypingMode = Boolean(state.viewMode === 'main' && !state.posCollapsed && cli && cli.visitType === 'topup' && cli.orderRevealed && !cli.topupVerified && cli.state !== 'leaving');
       const isPosTypingMode = Boolean(
-        state.viewMode === 'main' && !state.posCollapsed && cli && cli.visitType === 'shopping' &&
-        cli.orderRevealed && cli.state !== 'paying' && cli.state !== 'leaving' &&
-        state.terminalStatus !== 'ready' && state.terminalStatus !== 'processing' &&
-        (state.trayItems.length > 0 || state.registerFocused)
+        isTopupTypingMode ||
+        (state.viewMode === 'main' && !state.posCollapsed && cli && cli.visitType === 'shopping' &&
+          cli.orderRevealed && cli.state !== 'paying' && cli.state !== 'leaving' &&
+          state.terminalStatus !== 'ready' && state.terminalStatus !== 'processing' &&
+          (state.trayItems.length > 0 || state.registerFocused))
       );
       const hasMoreDialog = Boolean(cli && cli.state !== 'leaving' && Array.isArray(cli.dialogSteps) && cli.dialogIndex < cli.dialogSteps.length - 1);
 
@@ -3928,8 +4449,8 @@
         if (!cli) return;
         if (hasMoreDialog && !cli.orderRevealed) { handleDialogAdvance(false); return; }
         if (isParcelCodeMode) { verifyParcelCodeOnTerminal(); return; }
-        if (cli.visitType === 'scratch_win' || (cli.paymentMethod === 'cash' && cli.state === 'paying')) confirmGiveChange();
-        else if (cli.visitType === 'shopping') confirmCharge();
+        if (cli.visitType === 'scratch_win' || cli.visitType === 'exchange' || ((cli.paymentMethod === 'cash' || cli.visitType === 'topup') && cli.state === 'paying')) confirmGiveChange();
+        else if (cli.visitType === 'shopping' || cli.visitType === 'topup') confirmCharge();
         return;
       }
 
@@ -3952,7 +4473,7 @@
     ctx.on(document, 'keyup', (e) => { keysDown.delete(String(e.key || '').toLowerCase()); });
 
     // -----------------------------------------------------------------------
-    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.0
+    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.3
     // -----------------------------------------------------------------------
     function tickFrame(dt) {
       if (destroyed || !canvasApi) return;
@@ -4073,7 +4594,7 @@
               if (cli.cardFailsOnce) {
                 cli.cardFailsOnce = false; state.terminalStatus = 'declined'; cli.handState = 'idle'; audio.playCard(false);
                 const cashPay = kli.buildCashPayment(cli.chargedGr, cli.tier, true, session.day);
-                cli.paymentMethod = 'cash'; cli.paymentNotes = cashPay.notes; cli.paidTotalGr = cashPay.paidGr;
+                cli.paymentNotes = cashPay.notes; cli.paidTotalGr = cashPay.paidGr;
                 cli.hasFakeNote = cashPay.hasFake; cli.hasSuspectAlert = Boolean(cashPay.hasSuspectAlert); cli.suspectAlertReason = cashPay.suspectReason || '';
                 cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
                 cli.state = 'paying'; state.drawerOpen = true; state.posCollapsed = false; state.changeTray = [];
@@ -4165,7 +4686,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v3.0 ULTRA HD...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v3.3 MASTERPIECE+...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
