@@ -1,15 +1,16 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v2.2
-   Plik: gra-kiosk-klienci.js (v2.2 — Krok 2/6)
-   Zakres v2.2:
-     - 8 stałych, powtarzających się bywalców osiedla (pamiętają wizyty!)
-       + 6 gości specjalnych/eventowych + 8 charakterów (PERSONALITIES)
-     - Przebudowana grafika 2D postaci HD: 13 ubrań, 7 dodatków na szyję,
-       17 fryzur z pasmami światła, 12 nakryć głowy, piercing, cieniowanie 3D
-     - Rzadsze fałszywki (~4–6%) + system `suspectAlert` dla fałszywek oraz
-       oryginalnych zużytych banknotów (naderwany róg / zagięcie / plamka)
-     - Dialogi etapowe, luźne prośby (bez SKU), rozmyślanie się i dokładki
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v2.2)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v3.3
+   Plik: gra-kiosk-klienci.js (v3.3 — Etap 2/5)
+   Zakres v3.3:
+     - 8 stałych bywalców osiedla + 6 gości specjalnych + 8 charakterów
+     - Pełny renderer 2D HD: 13 ubrań, 7 dodatków na szyję, 17 fryzur,
+       12 nakryć głowy, piercing, cieniowanie 3D + rekwizyty w dłoni
+       (karta, niebieska paczka do nadania, telefon przy doładowaniu)
+     - Nowe wizyty: nadawanie paczek (parcel_send), doładowania Prepaid
+       (topup), rozmienianie grubych banknotów (exchange)
+     - Zeszyt „Na krechę” u stałych bywalców (prośba o kredyt i spłata)
+     - Popyt zależny od pogody, pory dnia i Hitu Dnia na szybie
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.3)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
@@ -204,34 +205,34 @@
   ]);
 
   const HAIR_COLORS = Object.freeze([
-    { base: '#18181b', hi: '#4b4b55', dark: '#09090b' }, // 0 Kruczoczarny
-    { base: '#3b2416', hi: '#68422b', dark: '#21130b' }, // 1 Ciemny brąz
-    { base: '#6b4226', hi: '#9a653f', dark: '#452815' }, // 2 Kasztan
-    { base: '#a16227', hi: '#d4934a', dark: '#6b3e14' }, // 3 Rudy / miedziany
-    { base: '#d9a441', hi: '#f7d882', dark: '#9c6e1c' }, // 4 Ciemny blond
-    { base: '#ebd086', hi: '#fff5c8', dark: '#b5974a' }, // 5 Jasny blond
-    { base: '#cbd5e1', hi: '#f8fafc', dark: '#64748b' }, // 6 Siwy
-    { base: '#94a3b8', hi: '#e2e8f0', dark: '#475569' }, // 7 Stalowo-siwy
-    { base: '#be185d', hi: '#f472b6', dark: '#701036' }, // 8 Farbowany róż
-    { base: '#2563eb', hi: '#60a5fa', dark: '#1e3a8a' }, // 9 Farbowany błękit
-    { base: '#7e22ce', hi: '#c084fc', dark: '#4c1d95' }, // 10 Farbowany fiolet
-    { base: '#0f766e', hi: '#2dd4bf', dark: '#115e59' }  // 11 Farbowany turkus
+    { base: '#18181b', hi: '#4b4b55', dark: '#09090b' },
+    { base: '#3b2416', hi: '#68422b', dark: '#21130b' },
+    { base: '#6b4226', hi: '#9a653f', dark: '#452815' },
+    { base: '#a16227', hi: '#d4934a', dark: '#6b3e14' },
+    { base: '#d9a441', hi: '#f7d882', dark: '#9c6e1c' },
+    { base: '#ebd086', hi: '#fff5c8', dark: '#b5974a' },
+    { base: '#cbd5e1', hi: '#f8fafc', dark: '#64748b' },
+    { base: '#94a3b8', hi: '#e2e8f0', dark: '#475569' },
+    { base: '#be185d', hi: '#f472b6', dark: '#701036' },
+    { base: '#2563eb', hi: '#60a5fa', dark: '#1e3a8a' },
+    { base: '#7e22ce', hi: '#c084fc', dark: '#4c1d95' },
+    { base: '#0f766e', hi: '#2dd4bf', dark: '#115e59' }
   ]);
 
   const EYE_COLORS = Object.freeze(['#3b2f2f', '#1d4ed8', '#15803d', '#854d0e', '#475569', '#0f766e', '#6d28d9', '#b45309']);
 
   const OUTFIT_COLORS = Object.freeze([
-    { main: '#1e3a5f', hi: '#2e5890', dark: '#0f2036', accent: '#f59e0b' }, // 0 Granat
-    { main: '#7f1d1d', hi: '#a92c2c', dark: '#450a0a', accent: '#fde047' }, // 1 Karmazyn
-    { main: '#14532d', hi: '#1e7540', dark: '#092e18', accent: '#bbf7d0' }, // 2 Zieleń Ruch
-    { main: '#334155', hi: '#526784', dark: '#1a2332', accent: '#38bdf8' }, // 3 Grafit
-    { main: '#581c87', hi: '#7d2fc0', dark: '#310e4d', accent: '#f0abfc' }, // 4 Fiolet
-    { main: '#78350f', hi: '#a44e1b', dark: '#451a03', accent: '#fdba74' }, // 5 Brąz PRL
-    { main: '#18181b', hi: '#36363e', dark: '#09090b', accent: '#ef4444' }, // 6 Czerń
-    { main: '#0f766e', hi: '#1aa69b', dark: '#084742', accent: '#99f6e4' }, // 7 Turkus
-    { main: '#9a3412', hi: '#cb4d22', dark: '#541a07', accent: '#fde68a' }, // 8 Rdzawy
-    { main: '#3f3f46', hi: '#5e5e68', dark: '#222226', accent: '#a7f3d0' }, // 9 Szary
-    { main: '#365314', hi: '#4d7c0f', dark: '#1a2e05', accent: '#fde047' }  // 10 Oliwkowy
+    { main: '#1e3a5f', hi: '#2e5890', dark: '#0f2036', accent: '#f59e0b' },
+    { main: '#7f1d1d', hi: '#a92c2c', dark: '#450a0a', accent: '#fde047' },
+    { main: '#14532d', hi: '#1e7540', dark: '#092e18', accent: '#bbf7d0' },
+    { main: '#334155', hi: '#526784', dark: '#1a2332', accent: '#38bdf8' },
+    { main: '#581c87', hi: '#7d2fc0', dark: '#310e4d', accent: '#f0abfc' },
+    { main: '#78350f', hi: '#a44e1b', dark: '#451a03', accent: '#fdba74' },
+    { main: '#18181b', hi: '#36363e', dark: '#09090b', accent: '#ef4444' },
+    { main: '#0f766e', hi: '#1aa69b', dark: '#084742', accent: '#99f6e4' },
+    { main: '#9a3412', hi: '#cb4d22', dark: '#541a07', accent: '#fde68a' },
+    { main: '#3f3f46', hi: '#5e5e68', dark: '#222226', accent: '#a7f3d0' },
+    { main: '#365314', hi: '#4d7c0f', dark: '#1a2e05', accent: '#fde047' }
   ]);
 
   const PARTS_CATALOG = Object.freeze({
@@ -249,7 +250,7 @@
   });
 
   // =========================================================================
-  // 2. 8 STAŁYCH BYWALCÓW OSIEDLA (POWTARZAJĄCE SIĘ POSTACIE Z CHARAKTEREM!)
+  // 2. 8 STAŁYCH BYWALCÓW OSIEDLA (PAMIĘTAJĄ WIZYTY I KRECHĘ NA ZESZYT!)
   // =========================================================================
   const RECURRING_REGULARS = Object.freeze([
     {
@@ -257,7 +258,7 @@
       badge: 'SĄSIADKA Z 3.',
       name: 'Halina', surname: 'Kowalska', gender: 'f', age: 68,
       tier: 2, personality: 'chatty',
-      preferredItems: ['crossword', 'news_daily', 'tissues', 'tea_hot', 'bag_plastic'],
+      preferredItems: ['crossword', 'news_daily', 'tissues', 'tea_hot', 'bag_plastic', 'pickle_jar'],
       fuzzyTemplates: ['press_any', 'sweet_light', 'drink_hot'],
       firstVisitLines: [
         'Dzień dobry! Jestem Halina z trzeciego piętra, tu zaraz za rogiem mieszkam.',
@@ -282,8 +283,8 @@
       badge: 'MECHANIK',
       name: 'Zbyszek', surname: 'Kluczyk', gender: 'm', age: 52,
       tier: 2, personality: 'prl_oldschool',
-      preferredItems: ['cig_red', 'matches_box', 'lighter', 'malpka_pure', 'drink_water', 'glue_super'],
-      fuzzyTemplates: ['cig_strong', 'fire_any', 'drink_cold'],
+      preferredItems: ['cig_red', 'matches_box', 'lighter', 'malpka_pure', 'drink_water', 'glue_super', 'padlock_brass', 'air_freshener'],
+      fuzzyTemplates: ['cig_strong', 'fire_any', 'drink_cold', 'everyday_any'],
       firstVisitLines: [
         'Czołem! Zbyszek jestem, naprawiam auta w garażach obok przystanku.',
         'Będę wpadał po fajki i coś do picia jak ręce z oleju wytrę.'
@@ -307,8 +308,8 @@
       badge: 'OSIEDLOWY METAL',
       name: 'Darek', surname: 'Struna', gender: 'm', age: 23,
       tier: 2, personality: 'alt',
-      preferredItems: ['energy_classic', 'drink_cola', 'chips_paprika', 'lighter', 'bar_choco', 'cig_red'],
-      fuzzyTemplates: ['drink_cold', 'salty_snack', 'sweet_choco'],
+      preferredItems: ['energy_classic', 'drink_cola', 'chips_paprika', 'lighter', 'bar_choco', 'cig_red', 'cassette_mix', 'earbuds_wired'],
+      fuzzyTemplates: ['drink_cold', 'salty_snack', 'sweet_choco', 'hobby_any'],
       firstVisitLines: [
         'Siema! Darek jestem, mieszkam klatkę dalej — pewnie słyszałeś czasem gitarę z okna.',
         'Fajny macie klimat w tej budce, będę tu częstym gościem!'
@@ -332,8 +333,8 @@
       badge: 'STUDENTKA',
       name: 'Zuzia', surname: 'Rysik', gender: 'f', age: 21,
       tier: 2, personality: 'sleepy',
-      preferredItems: ['coffee_latte', 'coffee_black', 'chocolate_bar_100', 'bar_choco', 'pen', 'gum_fruit'],
-      fuzzyTemplates: ['drink_hot', 'sweet_choco', 'sweet_any'],
+      preferredItems: ['coffee_latte', 'coffee_black', 'chocolate_bar_100', 'bar_choco', 'pen', 'gum_fruit', 'yerba_can', 'donut_glaze', 'usb_cable'],
+      fuzzyTemplates: ['drink_hot', 'sweet_choco', 'sweet_any', 'tech_any'],
       firstVisitLines: [
         'Hej... Zuzia, robię projekty na zaliczenie i chyba prześpię ten semestr.',
         'Dobrze, że macie kiosk tak blisko, bo kawa i czekolada to moje paliwo.'
@@ -357,8 +358,8 @@
       badge: 'Z KLATKI OBOK',
       name: 'Seba', surname: 'Biegacz', gender: 'm', age: 25,
       tier: 2, personality: 'chill_regular',
-      preferredItems: ['peanuts_salt', 'paluszki', 'malpka_lemon', 'energy_zero', 'gum_mint', 'ticket_20'],
-      fuzzyTemplates: ['salty_snack', 'drink_cold', 'malpka_any'],
+      preferredItems: ['peanuts_salt', 'paluszki', 'malpka_lemon', 'energy_zero', 'gum_mint', 'ticket_20', 'kabanosy_pack', 'hotdog_bun'],
+      fuzzyTemplates: ['salty_snack', 'drink_cold', 'malpka_any', 'quick_meal'],
       firstVisitLines: [
         'Siemanko! Seba z drugiej klatki, dobrze że otworzyliście porządny kiosk!',
         'Będę tu wpadał przed siłką i po siłce po małe co nieco.'
@@ -382,7 +383,7 @@
       badge: 'Z URZĘDU',
       name: 'Bożena', surname: 'Pieczątka', gender: 'f', age: 47,
       tier: 3, personality: 'grumpy',
-      preferredItems: ['cig_slim', 'ticket_90', 'news_daily', 'coffee_black', 'tissues', 'gum_mint'],
+      preferredItems: ['cig_slim', 'ticket_90', 'news_daily', 'coffee_black', 'tissues', 'gum_mint', 'umbrella_fold'],
       fuzzyTemplates: ['cig_light', 'ticket_any', 'press_any'],
       firstVisitLines: [
         'Dzień dobry. Pracuję w biurowcu obok — proszę tylko dokładnie wydawać resztę.',
@@ -407,8 +408,8 @@
       badge: 'LICEALISTA',
       name: 'Kuba', surname: 'Plecak', gender: 'm', age: 17,
       tier: 1, personality: 'hurried',
-      preferredItems: ['lollipop_cola', 'wafer_classic', 'drink_cola', 'chips_paprika', 'bar_nut', 'energy_classic'],
-      fuzzyTemplates: ['sweet_any', 'sweet_light', 'salty_snack'],
+      preferredItems: ['lollipop_cola', 'wafer_classic', 'drink_cola', 'chips_paprika', 'bar_nut', 'energy_classic', 'comic_issue', 'rubik_cube'],
+      fuzzyTemplates: ['sweet_any', 'sweet_light', 'salty_snack', 'hobby_any'],
       firstVisitLines: [
         'Cześć! Wpadam z długiej przerwy ze szkoły obok — macie fajne przekąski!'
       ],
@@ -430,7 +431,7 @@
       badge: 'EMERYT KOLEJARZ',
       name: 'Tadeusz', surname: 'Semafor', gender: 'm', age: 71,
       tier: 2, personality: 'polite',
-      preferredItems: ['scratch_5', 'scratch_10', 'news_daily', 'crossword', 'matches_box', 'tea_hot'],
+      preferredItems: ['scratch_5', 'scratch_10', 'news_daily', 'crossword', 'matches_box', 'tea_hot', 'cards_deck'],
       fuzzyTemplates: ['press_any', 'scratch_any', 'fire_any'],
       firstVisitLines: [
         'Dzień dobry uprzejmie! Tadeusz jestem, czterdzieści lat na kolei przepracowałem.',
@@ -589,6 +590,59 @@
       fulfilled: [],
       status: 'pending'
     };
+  }
+
+  // --- NOWOŚĆ v3.3: POPYT ZALEŻNY OD POGODY, PORY DNIA I HITU DNIA ---
+  function getProductDemandWeight(prod, session, tierNum = 1) {
+    if (!prod) return 1;
+    let w = 1.0;
+    const tags = Array.isArray(prod.tags) ? prod.tags : [];
+    const has = (t) => tags.indexOf(t) >= 0;
+
+    // Hit Dnia ustawiony na szybie mocno podbija popyt
+    if (session && session.hitOfDayProdId && session.hitOfDayProdId === prod.id) {
+      w *= 3.2;
+    }
+
+    // Pogoda
+    const weather = (session && session.weather) || 'clear';
+    if (weather === 'rain') {
+      if (has('deszcz')) w *= 2.8;
+      if (has('cieple')) w *= 1.9;
+      if (has('slonce')) w *= 0.25;
+    } else if (weather === 'clear') {
+      if (has('slonce') || has('zimne')) w *= 1.5;
+      if (prod.id === 'umbrella_fold') w *= 0.35;
+    }
+
+    // Pora dnia
+    const dayRatio = clamp(((session && session.dayTimeSec) || 0) / Math.max(1, (session && session.dayDurationSec) || 420), 0, 1);
+    if (dayRatio < 0.30) {
+      if (has('kawa') || has('prasa') || has('wypiek') || has('bilet')) w *= 1.85;
+      if (has('alkohol')) w *= 0.55;
+    } else if (dayRatio > 0.65) {
+      if (has('alkohol') || has('energetyk') || has('slone') || has('konkretne')) w *= 1.8;
+    }
+
+    // Bogatsi klienci częściej celują w droższy towar
+    if (tierNum >= 3 && prod.priceGr >= 1200) w *= 1.55;
+    return Math.max(0.1, w);
+  }
+
+  function pickWeightedProduct(list, session, tierNum = 1) {
+    if (!list || list.length === 0) return null;
+    let total = 0;
+    const weights = list.map((p) => {
+      const w = getProductDemandWeight(p, session, tierNum);
+      total += w;
+      return w;
+    });
+    let r = Math.random() * total;
+    for (let i = 0; i < list.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return list[i];
+    }
+    return list[list.length - 1];
   }
 
   function pickUnlockedExactRequests(session, preferredIds, fallbackCount = 2) {
@@ -834,7 +888,7 @@
   }
 
   // =========================================================================
-  // 4. GENERATOR WYGLĄDU POSTACI HD v2.2 (13 UBRAŃ, 17 FRYZUR, DODATKI)
+  // 4. GENERATOR WYGLĄDU POSTACI HD (13 UBRAŃ, 17 FRYZUR, DODATKI)
   // =========================================================================
   function generateAppearance(opts = {}) {
     const gender = opts.gender || (chance(0.52) ? 'm' : 'f');
@@ -939,7 +993,7 @@
   }
 
   // =========================================================================
-  // 5. PŁATNOŚCI v2.2 (RZADSZE FAŁSZYWKI + SYSTEM `suspectAlert` I ZUŻYCIA)
+  // 5. PŁATNOŚCI (FAŁSZYWKI + SYSTEM `suspectAlert` I ZUŻYCIA)
   // =========================================================================
   const SUSPECT_ALERT_REASONS = Object.freeze([
     'Banknot przykuł Twoją uwagę — sprawdź pod lupą, czy jest oryginalny!',
@@ -963,7 +1017,14 @@
     let paidGr = 0;
     const payWithBig = Boolean(opts.paydayBoost) || minBankGr > 0 || chance(tier >= 3 ? 0.65 : 0.45);
 
-    if (minBankGr <= 0 && !forceFake && safeTotal <= 1000 && chance(0.30)) {
+    if (opts.exactSingleBanknoteGr) {
+      const val = opts.exactSingleBanknoteGr;
+      const bSpec = dane.BANKNOTE_MAP.get(val);
+      notes.push({
+        valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
+        serial: makeSerial(bSpec && bSpec.serialPrefix)
+      });
+    } else if (minBankGr <= 0 && !forceFake && safeTotal <= 1000 && chance(0.30)) {
       const roundUpZl = Math.ceil(safeTotal / 100) * 100;
       const extra = chance(0.5) ? 0 : pick([100, 200, 500]);
       paidGr = roundUpZl + extra;
@@ -1010,10 +1071,9 @@
       }
     }
 
-    // v2.2: znacznie rzadsze fałszywki (~4–6% bazowo zamiast ~12–35%!)
     const fakeChance = forceFake
       ? 1.0
-      : (allowFake && day >= 2 ? clamp(0.036 + Math.min(0.024, day * 0.004) + fakeBonus, 0.036, 0.22) : 0);
+      : (allowFake && day >= 2 ? clamp(0.036 + Math.min(0.024, day * 0.004) + fakeBonus, 0.036, 0.24) : 0);
 
     const eligibleFakeNotes = notes.filter((n) => !n.isCoin && n.valueGr >= 2000);
     const allPaperNotes = notes.filter((n) => !n.isCoin);
@@ -1040,7 +1100,6 @@
       hasSuspectAlert = true;
       suspectReason = targetNote.suspectReason;
     } else if (allowFake && allPaperNotes.length > 0 && Array.isArray(dane.BANKNOTE_WEAR_TYPES) && dane.BANKNOTE_WEAR_TYPES.length > 0 && chance(0.095)) {
-      // W ~9.5% normalnych płatności gotówką: oryginalny, ale lekko zniszczony/naderwany banknot (do zaakceptowania!)
       const wornNote = allPaperNotes[0];
       const wear = pick(dane.BANKNOTE_WEAR_TYPES);
       wornNote.isFake = false;
@@ -1113,9 +1172,17 @@
     return 'Dzień dobry! Jak tam dzisiaj ruch przy okienku?';
   }
 
-  function buildDialogSteps(session, visitType, requests, customSpec, regularSpec, visitCount, dayEvt, persObj, paymentMethod, parcelCode, scratchPrizeGr) {
+  function buildDialogSteps(session, visitType, requests, customSpec, regularSpec, visitCount, dayEvt, persObj, paymentMethod, extras) {
     const dane = D();
     const steps = [];
+
+    // Jeśli stały bywalec ma dług w Zeszycie „Na krechę”, wspomina o spłacie od razu!
+    if (extras && extras.repayCreditGr > 0) {
+      steps.push({
+        text: `Cześć! Przede wszystkim oddaję ${dane.formatPln(extras.repayCreditGr)}, które ostatnio zapisałeś mi w zeszycie na krechę!`,
+        revealsOrder: false
+      });
+    }
 
     if (customSpec && Array.isArray(customSpec.introLines) && customSpec.introLines.length > 0) {
       for (let i = 0; i < customSpec.introLines.length; i++) {
@@ -1137,18 +1204,57 @@
         ]),
         revealsOrder: false
       });
+    } else if (visitType === 'parcel_send') {
+      steps.push({
+        text: pick([
+          'Dzień dobry! Chciałbym nadać przez wasz kiosk niebieską paczkę kurierską.',
+          'Hej, można u was nadać paczkę? Mam już wygenerowany kod nadania.'
+        ]),
+        revealsOrder: false
+      });
+    } else if (visitType === 'topup') {
+      steps.push({
+        text: pick([
+          'Dzień dobry, skończyły mi się środki na karcie w telefonie.',
+          'Hej, zrobisz mi szybkie doładowanie telefonu na terminalu?'
+        ]),
+        revealsOrder: false
+      });
+    } else if (visitType === 'exchange') {
+      steps.push({
+        text: pick([
+          'Przepraszam, nic nie kupuję — poratujesz drobniejszymi do biletomatu?',
+          'Dzień dobry, da radę rozmienić mi grubszy banknot w szufladzie?'
+        ]),
+        revealsOrder: false
+      });
     } else if (chance((persObj && persObj.smallTalkRate) || 0.50)) {
       steps.push({ text: buildSmallTalkLine(session, dayEvt, persObj), revealsOrder: false });
     }
 
     if (visitType === 'parcel') {
       steps.push({
-        text: `Kod odbioru mojej paczki to ${parcelCode}. Wpisz go proszę na terminalu i znajdź pudełko!`,
+        text: `Kod odbioru mojej paczki to ${extras.parcelCode}. Wpisz go proszę na terminalu i znajdź pudełko!`,
+        revealsOrder: true
+      });
+    } else if (visitType === 'parcel_send') {
+      steps.push({
+        text: `Paczka leci do miasta ${extras.sendCity}, kod nadania: ${extras.sendCode}. Wpisz kod na terminalu i odłóż paczkę na wolny slot regału!`,
+        revealsOrder: true
+      });
+    } else if (visitType === 'topup') {
+      steps.push({
+        text: `Poproszę doładowanie ${extras.topupOperator} za ${dane.formatPln(extras.topupAmountGr)}. Wpisz kwotę na terminalu, płacę gotówką!`,
+        revealsOrder: true
+      });
+    } else if (visitType === 'exchange') {
+      steps.push({
+        text: `Rozmień proszę te ${dane.formatPln(extras.exchangeNoteGr)} na mniejsze nominały. Dzięki wielkie!`,
         revealsOrder: true
       });
     } else if (visitType === 'scratch_win') {
       steps.push({
-        text: `Hej! Wygrałem w zdrapce ${dane.formatPln(scratchPrizeGr)}! Wypłacisz nagrodę z kasy?`,
+        text: `Hej! Wygrałem w zdrapce ${dane.formatPln(extras.scratchPrizeGr)}! Wypłacisz nagrodę z kasy?`,
         revealsOrder: true
       });
     } else {
@@ -1247,16 +1353,28 @@
       || (tierObj.tier === 3 ? pick(['hurried', 'grumpy', 'polite']) : pick(PERSONALITY_KEYS));
     const persObj = PERSONALITIES[persKey] || PERSONALITIES.chill_regular;
 
-    const waitingParcels = (session.parcels || []).filter((p) => !p.pickedUp);
+    // Dostępne typy wizyt usługowych (v3.3: odbiór + nadanie + doładowanie + rozmienienie + zdrapka)
+    const waitingPickupParcels = (session.parcels || []).filter((p) => !p.pickedUp && p.direction !== 'send');
+    const freeParcelSlots = typeof dane.getFreeParcelSlotIndices === 'function' ? dane.getFreeParcelSlotIndices(session) : [];
     const canScratchWin = dane.hasUpgrade(session, 'lic_press_scratch') && session.day >= 2;
     let visitType = (customSpec && customSpec.visitType) || 'shopping';
 
     if (!customSpec && visitType === 'shopping' && !opts.forceShopping) {
-      if (waitingParcels.length > 0 && chance(session.day === 1 ? 0.18 : 0.24)) visitType = 'parcel';
-      else if (canScratchWin && chance(0.11)) visitType = 'scratch_win';
+      const serviceRoll = Math.random();
+      if (waitingPickupParcels.length > 0 && serviceRoll < 0.13) {
+        visitType = 'parcel';
+      } else if (freeParcelSlots.length > 0 && serviceRoll >= 0.13 && serviceRoll < 0.25) {
+        visitType = 'parcel_send';
+      } else if (serviceRoll >= 0.25 && serviceRoll < 0.34) {
+        visitType = 'topup';
+      } else if (session.day >= 2 && serviceRoll >= 0.34 && serviceRoll < 0.41) {
+        visitType = 'exchange';
+      } else if (canScratchWin && serviceRoll >= 0.41 && serviceRoll < 0.49) {
+        visitType = 'scratch_win';
+      }
     }
 
-    // --- BUDOWANIE LISTY PRÓŚB (FUZZY + EXACT) ---
+    // --- BUDOWANIE LISTY PRÓŚB (FUZZY + EXACT Z POPYTEM POGODOWYM I HITEM DNIA) ---
     const requests = [];
     let hasAge18Item = false;
 
@@ -1281,7 +1399,7 @@
         const usedTpls = new Set();
 
         for (let i = 0; i < wantCount; i++) {
-          if (eligibleFuzzy.length > 0 && chance(0.45)) {
+          if (eligibleFuzzy.length > 0 && chance(0.42)) {
             const availT = eligibleFuzzy.filter((t) => !usedTpls.has(t.id));
             if (availT.length > 0) {
               const t = pick(availT);
@@ -1292,7 +1410,9 @@
           }
           const availPref = prefProds.filter((p) => !usedIds.has(p.id));
           const availAny = pool.filter((p) => !usedIds.has(p.id));
-          const chosen = availPref.length > 0 ? pick(availPref) : (availAny.length > 0 ? pick(availAny) : null);
+          const chosen = availPref.length > 0
+            ? pickWeightedProduct(availPref, session, tierObj.tier)
+            : pickWeightedProduct(availAny, session, tierObj.tier);
           if (!chosen) break;
           usedIds.add(chosen.id);
           requests.push(makeExactRequest(chosen, i + 1));
@@ -1318,11 +1438,8 @@
 
           const availProds = pool.filter((p) => !usedProdIds.has(p.id));
           if (availProds.length === 0) break;
-          availProds.sort((a, b) => (tierObj.tier >= 3 ? (b.priceGr - a.priceGr) : (Math.random() - 0.5)));
-          const pickIdx = tierObj.tier >= 3
-            ? Math.floor(Math.random() * Math.min(availProds.length, 7))
-            : Math.floor(Math.random() * availProds.length);
-          const chosenProd = availProds[pickIdx];
+          const chosenProd = pickWeightedProduct(availProds, session, tierObj.tier);
+          if (!chosenProd) break;
           usedProdIds.add(chosenProd.id);
           requests.push(makeExactRequest(chosenProd, i + 1));
         }
@@ -1387,10 +1504,30 @@
           patch: customSpec && customSpec.appearancePatch
         });
 
+    // --- DANE SPECYFICZNE DLA USŁUG v3.3 ---
     let parcelTarget = null;
+    let sendCode = '';
+    let sendCity = '';
+    let topupOffer = null;
+    let topupOperator = '';
+    let exchangeNoteGr = 0;
     let scratchPrizeGr = 0;
-    if (visitType === 'parcel') parcelTarget = pick(waitingParcels);
-    else if (visitType === 'scratch_win') scratchPrizeGr = pick([1000, 2000, 5000]);
+
+    if (visitType === 'parcel') {
+      parcelTarget = pick(waitingPickupParcels);
+    } else if (visitType === 'parcel_send') {
+      const usedCodes = new Set((session.parcels || []).map((p) => p.code));
+      sendCode = String(randInt(1000, 9999));
+      while (usedCodes.has(sendCode)) sendCode = String(randInt(1000, 9999));
+      sendCity = pick(dane.PARCEL_SEND_CITIES || ['Katowice', 'Bytom', 'Kraków']);
+    } else if (visitType === 'topup') {
+      topupOffer = pick(dane.TOPUP_OFFERS || [{ amountGr: 2000, feeGr: 200, operators: ['MecepyTel'] }]);
+      topupOperator = pick(topupOffer.operators || ['MecepyTel']);
+    } else if (visitType === 'exchange') {
+      exchangeNoteGr = chance(0.65) ? 5000 : 10000;
+    } else if (visitType === 'scratch_win') {
+      scratchPrizeGr = pick([1000, 2000, 5000]);
+    }
 
     let paymentMethod = 'cash';
     if (visitType === 'shopping') {
@@ -1398,9 +1535,27 @@
       else paymentMethod = chance(clamp(tierObj.cardChance + (dayEvt.cardBonus || 0), 0.08, 0.85)) ? 'card' : 'cash';
     }
 
+    // Zeszyt „Na krechę” — sprawdź istniejący dług lub potencjalną prośbę stałego bywalca
+    const creditTabs = (session && session.creditTabs) || {};
+    const repayCreditGr = (regularSpec && Number(creditTabs[regularSpec.id]) > 0) ? Number(creditTabs[regularSpec.id]) : 0;
+    const wantsCreditShortageGr = (
+      regularSpec && !repayCreditGr && visitType === 'shopping' && paymentMethod === 'cash' &&
+      visitCount >= 2 && chance(0.22)
+    ) ? pick([200, 300, 400, 500]) : 0;
+
     const dialogSteps = buildDialogSteps(
       session, visitType, requests, customSpec, regularSpec, visitCount,
-      dayEvt, persObj, paymentMethod, parcelTarget ? parcelTarget.code : '', scratchPrizeGr
+      dayEvt, persObj, paymentMethod,
+      {
+        repayCreditGr,
+        parcelCode: parcelTarget ? parcelTarget.code : '',
+        sendCode,
+        sendCity,
+        topupAmountGr: topupOffer ? topupOffer.amountGr : 0,
+        topupOperator,
+        exchangeNoteGr,
+        scratchPrizeGr
+      }
     );
     const startsRevealed = Boolean(dialogSteps[0] && dialogSteps[0].revealsOrder);
 
@@ -1415,6 +1570,24 @@
     }
 
     const cardFailsOnce = !hasTerminal5G && visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.09);
+
+    // Wstępny banknot dla rozmieniania (exchange) — od razu generowany z szansą na fałszywkę!
+    let initPaymentNotes = [];
+    let initPaidGr = 0;
+    let initHasFake = false;
+    let initHasSuspect = false;
+    let initSuspectReason = '';
+    if (visitType === 'exchange') {
+      const exPay = buildCashPayment(exchangeNoteGr, tierObj.tier, true, session.day || 1, {
+        exactSingleBanknoteGr: exchangeNoteGr,
+        fakeBonus: (dayEvt.fakeBonus || 0) + 0.04
+      });
+      initPaymentNotes = exPay.notes;
+      initPaidGr = exPay.paidGr;
+      initHasFake = exPay.hasFake;
+      initHasSuspect = Boolean(exPay.hasSuspectAlert);
+      initSuspectReason = exPay.suspectReason || '';
+    }
 
     return {
       id: `cli_${nextClientId++}`,
@@ -1440,9 +1613,26 @@
       hasAge18Item,
       appearance,
       requests,
+      // Paczki (odbiór i nadanie)
       parcelId: parcelTarget ? parcelTarget.id : null,
       parcelCode: parcelTarget ? parcelTarget.code : null,
       parcelVerified: false,
+      sendCode,
+      sendCity,
+      sendRegistered: false,
+      // Doładowanie telefonu
+      topupAmountGr: topupOffer ? topupOffer.amountGr : 0,
+      topupFeeGr: topupOffer ? topupOffer.feeGr : 0,
+      topupOperator,
+      topupVerified: false,
+      // Rozmienianie banknotu
+      exchangeNoteGr,
+      // Zeszyt „Na krechę”
+      repayCreditGr,
+      creditRepaid: false,
+      wantsCreditShortageGr,
+      creditDecision: null, // null | 'granted' | 'refused'
+      // Zdrapka
       scratchPrizeGr,
       dialogSteps,
       dialogIndex: 0,
@@ -1456,19 +1646,19 @@
       paymentMethod,
       forceFakeNote: Boolean(customSpec && customSpec.forceFakeNote),
       forceMinBanknoteGr: (customSpec && customSpec.forceMinBanknoteGr) || 0,
-      paymentNotes: [],
-      paidTotalGr: 0,
-      hasFakeNote: false,
-      hasSuspectAlert: false,
-      suspectAlertReason: '',
+      paymentNotes: initPaymentNotes,
+      paidTotalGr: initPaidGr,
+      hasFakeNote: initHasFake,
+      hasSuspectAlert: initHasSuspect,
+      suspectAlertReason: initSuspectReason,
       fakeChecked: false,
       cardFailsOnce,
       askedForId: false,
       idCardShown: false,
       minorBribeActive: false,
-      totalActualGr: 0,
+      totalActualGr: visitType === 'topup' ? (topupOffer ? topupOffer.amountGr : 0) : 0,
       chargedGr: 0,
-      expectedChangeGr: 0,
+      expectedChangeGr: visitType === 'exchange' ? exchangeNoteGr : 0,
       mistakes: 0,
       yellowMatches: 0,
       strictChange: customSpec && customSpec.strictChange !== undefined
@@ -1482,7 +1672,7 @@
       blinkTimer: randInt(2, 5),
       blinkDur: 0,
       talkTimer: 2.0,
-      handState: 'idle',
+      handState: visitType === 'parcel_send' ? 'holding_parcel_send' : (visitType === 'topup' ? 'holding_phone' : 'idle'),
       _portraitUrl: null,
       onServedHook: customSpec && typeof customSpec.onServed === 'function' ? customSpec.onServed : null,
       onRefused18Hook: customSpec && typeof customSpec.onRefused18 === 'function' ? customSpec.onRefused18 : null,
@@ -1655,7 +1845,7 @@
   }
 
   // =========================================================================
-  // 7. RENDERER POSTACI 2D ULTRA HD v2.2 (13 UBRAŃ, DODATKI, PASMA, CIENIE)
+  // 7. RENDERER POSTACI 2D ULTRA HD (13 UBRAŃ, DODATKI, PASMA, CIENIE, REKWIZYTY)
   // =========================================================================
   function drawNeckwear(ctx, ap, sh) {
     const nw = ap.neckwear;
@@ -1693,7 +1883,6 @@
       ctx.fillStyle = scCol;
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.ellipse(0, -sh + 6, 31, 11.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Końcówka szalika z frędzlami
       rRect(ctx, 10, -sh + 12, 14, 34, 4); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.2;
       for (let sy = -sh + 18; sy < -sh + 42; sy += 6) {
@@ -1732,7 +1921,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Delikatny rim-light na ramionach (światło z ulicy i jarzeniówki)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 2.0;
     ctx.beginPath();
@@ -1777,7 +1965,6 @@
         ctx.beginPath(); ctx.arc(-14, by, 2.4, 0, Math.PI * 2); ctx.fill();
       }
     } else if (outfit === 'bomber') {
-      // Ściągacz przy szyi + suwak + pomarańczowa podszewka
       ctx.fillStyle = '#0f172a';
       ctx.beginPath(); ctx.ellipse(0, -sh + 2, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.4;
@@ -1787,7 +1974,6 @@
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fillRect(-sw * 0.72, -sh + 26, 16, 22);
     } else if (outfit === 'band_tee') {
-      // Koszulka muzyczna z geometrycznym nadrukiem
       ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.arc(0, -sh + 2, 17, 0.1, Math.PI - 0.1); ctx.stroke();
       ctx.strokeStyle = oc.accent; ctx.lineWidth = 1.8;
@@ -1894,7 +2080,6 @@
       ctx.lineTo(rx + 14, headY + ry * 1.72);
       ctx.bezierCurveTo(rx + 6, headY + 46, rx + 18, headY + 14, rx + 6, headY - ry * 0.35);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Falujące pasma światła na włosach
       ctx.strokeStyle = hc.hi; ctx.lineWidth = 2.0; ctx.globalAlpha = 0.45;
       ctx.beginPath();
       ctx.moveTo(-rx - 6, headY + 12); ctx.quadraticCurveTo(-rx - 11, headY + 42, -rx - 4, headY + 68);
@@ -2004,7 +2189,6 @@
       ctx.quadraticCurveTo(0, headY - ry * 0.55, -rx, headY - 8);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'long_wavy') {
-      // Przedziałek po środku z miękkimi falami opadającymi na boki
       ctx.beginPath();
       ctx.arc(0, headY - 6, rx + 5, Math.PI * 0.98, Math.PI * 2.02);
       ctx.quadraticCurveTo(rx * 0.35, headY - 22, 0, headY - ry * 0.72);
@@ -2031,7 +2215,6 @@
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
 
-    // Subtelny połysk na grzywce / czubku głowy
     if (h !== 'buzz') {
       ctx.strokeStyle = 'rgba(255,255,255,0.20)';
       ctx.lineWidth = 2.4;
@@ -2083,7 +2266,6 @@
     for (let side = -1; side <= 1; side += 2) {
       const cx = side * ex;
 
-      // Załamanie górnej powieki + cienie pod oczami u zmęczonych / seniorów
       ctx.strokeStyle = 'rgba(71, 85, 105, 0.25)';
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.arc(cx, ey - 1, 7.6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
@@ -2105,7 +2287,6 @@
         ctx.beginPath(); ctx.ellipse(cx, ey, ew, eh, ap.eyeStyle === 'cat_eye' ? -0.18 * side : 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.35; ctx.stroke();
 
-        // Tęczówka z ciemnym pierścieniem brzegowym i podwójnym blikiem światła
         const irR = Math.min(3.9, eh * 0.80);
         ctx.fillStyle = ap.eyeColor;
         ctx.beginPath(); ctx.arc(cx, ey + 0.3, irR, 0, Math.PI * 2); ctx.fill();
@@ -2118,7 +2299,6 @@
         ctx.beginPath(); ctx.arc(cx - 1.3, ey - 1.1, 1.3, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(cx + 1.2, ey + 1.2, 0.65, 0, Math.PI * 2); ctx.fill();
 
-        // Przymrużona górna powieka dla zmęczonych/zaspanych
         if (ap.eyeStyle === 'tired') {
           ctx.fillStyle = ap.skin.base;
           ctx.fillRect(cx - ew - 1, ey - eh - 1, ew * 2 + 2, eh * 0.55);
@@ -2135,7 +2315,6 @@
         }
       }
 
-      // Brwi dopasowane do emocji
       ctx.strokeStyle = ap.hairColor.dark;
       ctx.lineWidth = ap.gender === 'm' ? 3.2 : 2.1;
       ctx.lineCap = 'round';
@@ -2282,6 +2461,14 @@
     if (hw === 'none') return;
 
     ctx.save();
+    // Subtelny cień rzucany przez czapkę/kapelusz na górną część czoła
+    if (hw !== 'headphones' && hw !== 'cat_ears' && hw !== 'cat_ears_cyber') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, headY - 12, rx * 0.92, 5.5, 0, 0, Math.PI);
+      ctx.fill();
+    }
+
     ctx.strokeStyle = 'rgba(0,0,0,0.68)';
     ctx.lineWidth = 1.8;
 
@@ -2318,7 +2505,6 @@
         ctx.fill(); ctx.stroke();
       }
     } else if (hw === 'flat_cap') {
-      // Klasyczny kaszkiet PRL
       ctx.fillStyle = ap.hatColor;
       ctx.beginPath();
       ctx.ellipse(0, headY - ry + 11, rx + 7, 15, -0.05, Math.PI * 0.96, Math.PI * 2.04);
@@ -2394,6 +2580,7 @@
 
     const breathe = isPortrait ? 0 : Math.sin(time * 2.2 + (ap.skin.base.charCodeAt(2) || 0)) * 2.0;
     const sway = isPortrait ? 0 : Math.sin(time * 1.1) * 1.4;
+    const talkNod = (!isPortrait && isTalking) ? Math.sin(time * 9.5) * 1.2 : 0;
 
     const sw = ap.build === 'broad' ? 74 : (ap.build === 'slim' ? 56 : 64);
     const sh = 74;
@@ -2406,13 +2593,12 @@
     if (ap.faceShape === 'chubby') { rx = 41; ry = 41; }
     if (ap.faceShape === 'sharp')  { rx = 32; ry = 43; }
 
-    const headY = -sh - 44;
+    const headY = -sh - 44 + talkNod;
 
     ctx.save();
     ctx.translate(cx + sway, bottomY + breathe);
     ctx.scale(scale, scale);
 
-    // Złota poświata dla gości VIP lub delikatna zielona dla stałego sąsiada
     if (!isPortrait && client.isSpecialVip) {
       const g = ctx.createRadialGradient(0, headY + 12, 16, 0, headY + 12, 76);
       g.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
@@ -2424,7 +2610,6 @@
     drawHairBack(ctx, ap, headY, rx, ry);
     drawOutfit(ctx, ap, sw, sh);
 
-    // Szyja z cieniem rzucanym przez brodę
     ctx.fillStyle = ap.skin.base;
     ctx.fillRect(-13, -sh - 16, 26, 22);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
@@ -2471,7 +2656,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Rumieńce policzkowe
     ctx.fillStyle = ap.skin.blush;
     ctx.globalAlpha = ap.faceMark === 'blush_heavy' ? 0.44 : 0.20;
     ctx.beginPath();
@@ -2480,7 +2664,6 @@
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Znaki szczególne, piercing i smar mechanika
     if (ap.faceMark === 'freckles') {
       ctx.fillStyle = 'rgba(120, 53, 15, 0.38)';
       const fpts = [[-19, 8], [-14, 11], [-22, 12], [19, 8], [14, 11], [22, 12]];
@@ -2521,6 +2704,7 @@
     drawHairFront(ctx, ap, headY, rx, ry);
     drawHeadwear(ctx, ap, headY, rx, ry, time);
 
+    // Rekwizyty trzymane w dłoni klienta (karta, niebieska paczka do nadania, telefon)
     if (!isPortrait && client.handState === 'holding_card') {
       const rxHand = 46;
       const ryHand = -14 + Math.sin(time * 5) * 3;
@@ -2533,6 +2717,29 @@
       ctx.strokeRect(rxHand - 18, ryHand - 18, 28, 18);
       ctx.fillStyle = '#fde047';
       ctx.fillRect(rxHand - 14, ryHand - 11, 6, 5);
+    } else if (!isPortrait && client.handState === 'holding_parcel_send') {
+      const bob = Math.sin(time * 3.2) * 2.2;
+      ctx.fillStyle = '#1d4ed8';
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+      rRect(ctx, -34, -36 + bob, 68, 42, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.fillRect(-5, -35 + bob, 10, 40);
+      ctx.fillStyle = '#f8fafc';
+      rRect(ctx, -20, -28 + bob, 40, 22, 2); ctx.fill();
+      ctx.fillStyle = '#0c4a6e'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('NADANIE', 0, -14 + bob);
+      // Dłonie po bokach kartonu
+      ctx.fillStyle = ap.skin.base; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(-34, -14 + bob, 9, 0, Math.PI * 2); ctx.arc(34, -14 + bob, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (!isPortrait && client.handState === 'holding_phone') {
+      const rxHand = 46;
+      const ryHand = -22 + Math.sin(time * 3.6) * 2;
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4;
+      rRect(ctx, rxHand - 9, ryHand - 22, 18, 32, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      rRect(ctx, rxHand - 7, ryHand - 18, 14, 24, 1.5); ctx.fill();
+      ctx.fillStyle = ap.skin.base; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.beginPath(); ctx.arc(rxHand, ryHand + 6, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     ctx.restore();
@@ -2608,6 +2815,7 @@
     registerEventPool,
     setActiveEventPool,
     getCustomClients,
+    getProductDemandWeight,
     generateAppearance,
     buildCashPayment,
     generateClient,
