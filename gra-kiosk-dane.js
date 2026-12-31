@@ -1,17 +1,14 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v3.4 — Etap 1/4: Silnik Ekonomii i Balansu)
-   Nowości v3.4:
-     - 3 poziomy trudności (Spokojna Zmiana / Standard PRL / Kryzys PRL)
-     - 3 progi marży sklepu (Tanio -10% / Standard 0% / Drogo +15%)
-     - Codzienne wahania cen detalicznych produktów (część drożeje, część tanieje)
-       oraz promocje (-25%) i podwyżki (+20%) w Hurtowni
-     - Ujemne saldo (debet bez pożyczek): można zamawiać towar do -300 zł,
-       ale nie kupisz ulepszeń/ozdób na minusie + 5% odsetek dziennych od długu
-     - Uczciwy czynsz (rośnie tylko od licencji towarowych) + realny prąd za lampy/LED
-     - Obniżone progi pierwszych 5 licencji, cap napiwków ×2.2, anty-exploit na rabaty,
-       progresywne ryzyko 18+ (+60% dopłaty) oraz fale ruchu (szczyt poranny i popołudniowy)
-     - Migracja zapisów schemaVersion: 8 (pełna zgodność z v1–v7)
+   Plik: gra-kiosk-dane.js (v3.4 FINAL — Etap 1/4)
+   Poprawki v3.4 FINAL:
+     - Zapis/odczyt phase, dayTimeSec, dayStats, receiptJammed, shutterJammed
+       (blokuje exploit omijania czynszu przez odświeżenie na Raporcie Dnia)
+     - Zapis _regularVisits, _lastRegularId, _seenSpecialToday (bywalcy
+       pamiętają liczbę wizyt po przeładowaniu gry)
+     - Dodano dayStats.scratchPayoutsCount (poprawne naliczanie Wyzwania Dnia
+       ch_services_2 przy wielokrotnej wypłacie zdrapek)
+     - Pełna kompatybilność wsteczna zapisów v1–v9
    Eksport globalny: window.KioskDane
    ========================================================================== */
 (function () {
@@ -378,8 +375,12 @@
     else if (ch.metric === 'served') val = st.served || 0;
     else if (ch.metric === 'scannedItems') val = st.scannedItems || 0;
     else if (ch.metric === 'parcelsHandled') val = (st.parcelsPicked || 0) + (st.parcelsSent || 0);
-    else if (ch.metric === 'servicesDone') val = (st.topupsSold || 0) + (st.exchangesDone || 0) + (st.scratchPayoutsGr > 0 ? 1 : 0);
-    else if (ch.metric === 'revenueGr') val = st.revenueGr || 0;
+    else if (ch.metric === 'servicesDone') {
+      const scratchCount = st.scratchPayoutsCount !== undefined
+        ? (st.scratchPayoutsCount || 0)
+        : (st.scratchPayoutsGr > 0 ? 1 : 0);
+      val = (st.topupsSold || 0) + (st.exchangesDone || 0) + scratchCount;
+    } else if (ch.metric === 'revenueGr') val = st.revenueGr || 0;
 
     ch.progress = Math.min(ch.target, val);
     if (!ch.completed && ch.progress >= ch.target) {
@@ -876,7 +877,6 @@
     const unlocked = allProds.filter((p) => isProductUnlocked(session, p.id));
     const diff = getDifficultySpec(session);
 
-    // 1) Promocje i podwyżki w Hurtowni (3 tańsze -25%, 2 droższe +20% / +25% na Kryzysie)
     const shuffledW = unlocked.slice().sort(() => Math.random() - 0.5);
     const wholesaleMods = {};
     for (let i = 0; i < Math.min(3, shuffledW.length); i++) {
@@ -887,7 +887,6 @@
       wholesaleMods[shuffledW[i].id] = hikeMult;
     }
 
-    // 2) Codzienne wahania cen detalicznych w sklepie (4–6 produktów zmienia cenę!)
     const shuffledR = unlocked.slice().sort(() => Math.random() - 0.5);
     const retailMods = {};
     const shiftCount = Math.min(shuffledR.length, 4 + Math.floor(Math.random() * 3));
@@ -895,7 +894,6 @@
     const downMults = [0.85, 0.88, 0.92];
     for (let i = 0; i < shiftCount; i++) {
       const prod = shuffledR[i];
-      // Zdrapki i bilety ZTM mają urzędową stałą cenę — nie wahają się!
       if (prod.cat === 'zdrapki' || prod.cat === 'bilety') continue;
       retailMods[prod.id] = (i % 2 === 0) ? pick(upMults) : pick(downMults);
     }
@@ -911,12 +909,10 @@
     const market = (session && session.market) || {};
     const retailMult = (market.retailMods && Number(market.retailMods[p.id])) || 1.0;
     const wholesaleMult = (market.wholesaleMods && Number(market.wholesaleMods[p.id])) || 1.0;
-    // Bilety i zdrapki mają sztywną cenę nominalną (bez marży sklepu)
     const fixedNominal = p.cat === 'zdrapki' || p.cat === 'bilety';
     const marginMult = fixedNominal ? 1.0 : getMarginSpec(session).priceMult;
 
     let effGr = Math.round(p.priceGr * retailMult * marginMult);
-    // Ładne zaokrąglenie do pełnych 10 groszy lub końcówki x9, jeśli cena się zmieniła
     if (!fixedNominal && (retailMult !== 1.0 || marginMult !== 1.0)) {
       effGr = Math.max(50, Math.round(effGr / 10) * 10 - (effGr >= 200 ? 1 : 0));
     }
@@ -1098,7 +1094,7 @@
   }
 
   // =========================================================================
-  // 6. DRZEWKO 26 ULEPSZEŃ (ZBALANSOWANE CENY STARTOWE v3.4!)
+  // 6. DRZEWKO 26 ULEPSZEŃ (ZBALANSOWANE CENY STARTOWE v3.4)
   // =========================================================================
   const UPGRADE_CATEGORIES = Object.freeze([
     { id: 'towar',     label: 'Licencje i Towar' },
@@ -1108,7 +1104,6 @@
   ]);
 
   const UPGRADES = Object.freeze([
-    // --- GAŁĄŹ 1: LICENCJE I TOWAR (13 — obniżone progi początkowe dla płynnego startu!) ---
     { id: 'lic_cigs_plus', cat: 'towar', name: 'Rozszerzony Tytoń (18+)', costGr: 10500, icon: 'box', desc: 'Odblokowuje Papierosy Slim i Zielone Klik na górnej półce.' },
     { id: 'lic_under_bulk', cat: 'towar', name: 'Magazyn Pod Ladą (Środek)', costGr: 11500, icon: 'box', desc: 'Odblokowuje w środkowym dole [S]: Zgrzewkę Wody 6× i Klej Błyskawiczny.' },
     { id: 'lic_press_scratch', cat: 'towar', name: 'Zdrapki (18+) i Pełna Prasa', costGr: 12000, icon: 'news', desc: 'Odblokowuje 2 Zdrapki (z wygranymi do wypłaty!), Magazyn Moto, Baterie AA i Długopisy.' },
@@ -1123,7 +1118,6 @@
     { id: 'lic_vape', cat: 'towar', name: 'Strefa Vape (E-pety i Liquidy)', costGr: 26500, icon: 'spark', desc: 'Odblokowuje 3 smaki E-petów i 3 Liquidy na górnej półce 18+.' },
     { id: 'eq_coffee', cat: 'towar', name: 'Ekspres do Kawy i Herbaty', costGr: 31000, icon: 'coffee', desc: 'Stawia ekspres po prawej — Kawa Czarna, Latte i Herbata z Cytryną.' },
 
-    // --- GAŁĄŹ 2: SPRZĘT I ERGONOMIA (6 — bez dopłaty do czynszu!) ---
     { id: 'eq_wide_scanner', cat: 'sprzet', name: 'Skaner Szerokokątny Pro', costGr: 8500, icon: 'scan', desc: 'Powiększa strefę przeciągania przy skanerze o +65% — szybsze kasowanie towarów!' },
     { id: 'eq_change_helper', cat: 'sprzet', name: 'Kalkulator Reszty LCD', costGr: 11500, icon: 'calc', desc: 'Wyświetlacz kasy dokładnie wylicza wymaganą resztę do wydania w złotówkach i groszach.' },
     { id: 'eq_fast_terminal', cat: 'sprzet', name: 'Terminal 5G Bez Odmów', costGr: 15500, icon: 'card', desc: '2× szybsza autoryzacja karty i brak losowych odrzuceń płatności zbliżeniowej.' },
@@ -1131,12 +1125,10 @@
     { id: 'eq_scanner', cat: 'sprzet', name: 'Integracja Skaner → Kasa', costGr: 21000, icon: 'scan', desc: 'Po zeskanowaniu towarów pozwala jednym klikiem (Spacja) przepisać sumę na kasę/terminal.' },
     { id: 'eq_auto_change', cat: 'sprzet', name: 'Dyspenser Reszty PRO', costGr: 26500, icon: 'calc', desc: 'Dodaje w szufladzie przycisk „Dobierz resztę”, który automatycznie układa idealne nominały!' },
 
-    // --- GAŁĄŹ 3: LOGISTYKA I PACZKI (3) ---
     { id: 'eq_fast_restock', cat: 'logistyka', name: 'Karta Hurtownika (-10%) + Wykładanie', costGr: 11500, icon: 'truck', desc: 'Stały rabat -10% w Hurtowni oraz rozkładanie całego kartonu towaru jednym kliknięciem.' },
     { id: 'eq_parcels_pro', cat: 'logistyka', name: 'Magazyn Paczek PRO (12 slotów)', costGr: 14500, icon: 'parcel', desc: 'Rozbudowuje lewy regał paczek do 12 miejsc, podświetla paczkę po kodzie i podnosi prowizję (6,50 / 7,00 zł).' },
     { id: 'eq_warehouse_xl', cat: 'logistyka', name: 'Powiększone Zaplecze (10 kartonów)', costGr: 19500, icon: 'truck', desc: 'Zwiększa pojemność dostaw z 6 do 10 kartonów i dokłada kolejne -5% rabatu w Hurtowni!' },
 
-    // --- GAŁĄŹ 4: WIZERUNEK I RUCH (4) ---
     { id: 'eq_pricelist', cat: 'wizerunek', name: 'Ekran dla Klienta + Paragon', costGr: 8000, icon: 'list', desc: 'Wyświetla ceny zeskanowanych pozycji na kasie i podnosi napiwki o +15%.' },
     { id: 'eq_hydro_glass', cat: 'wizerunek', name: 'Powłoka Hydrofobowa Szyby', costGr: 10000, icon: 'spark', desc: 'Szyba w okienku brudzi się o 55% wolniej (również w deszczu) — łatwiejszy bonus Renomy!' },
     { id: 'eq_hifi_radio', cat: 'wizerunek', name: 'Kolumny Unitra Hi-Fi', costGr: 13500, icon: 'spark', desc: 'Gdy gra Radio PRL, klienci dają +10% napiwków, a co 3 obsłużona osoba dokłada +1 Renomy!' },
@@ -1159,14 +1151,14 @@
     { id: 'dec_calendar_prl', cat: 'klimat', name: 'Zrywany Kalendarz PRL', costGr: 3200, spot: 'Lewy słupek przy okienku', desc: 'Klasyczny kalendarz ścienny z aktualnym dniem zmiany. (+2% napiwków)' },
     { id: 'dec_cactus', cat: 'rosliny', name: 'Kaktus Kolumnowy w Doniczce', costGr: 3500, spot: 'Lada obok Radia PRL', desc: 'Soczysty zielony kaktus w terakotowej doniczce z małym kwiatkiem na czubku. (+2% napiwków)' },
     { id: 'dec_prl_pennant', cat: 'klimat', name: 'Proporczyk Osiedlowy', costGr: 4000, spot: 'Prawy słupek przy okienku', desc: 'Złoto-bordowy proporczyk pamiątkowy z frędzlami. (+2% napiwków)' },
-    { id: 'dec_coffee_plant', cat: 'rosliny', name: 'Krzaczek Kawy w Doniczce', costGr: 4800, spot: 'Blat przy lodówce / ekspresie', desc: 'Lśniące ciemnozielone liście kawowca w ceramicznej osłonce. (+2% napiwków)' },
+    { id: 'dec_coffee_plant', cat: 'rosliny', name: 'Krzaczek Kawy w Doniczce', costGr: 4800, spot: 'Półka nad lodówką / ekspresem', desc: 'Lśniące ciemnozielone liście kawowca w ceramicznej osłonce. (+2% napiwków)' },
     { id: 'dec_poster_retro', cat: 'klimat', name: 'Plakat „Synth ’89”', costGr: 5000, spot: 'Boazeria po prawej od okienka', desc: 'Retro plakat z zachodzącym słońcem i siatką neonową na boazerii. (+2% napiwków)' },
     { id: 'dec_ivy', cat: 'rosliny', name: 'Bluszcz Pnący nad Oknem', costGr: 5500, spot: 'Górna rama okienka', desc: 'Gęste pnącze bluszczu zwieszające się nad okienkiem kasowym. (+2% napiwków)' },
     { id: 'dec_plush_bear', cat: 'klimat', name: 'Pluszowy Miś Maskotka', costGr: 6000, spot: 'Na półce nad radiem', desc: 'Urocza maskotka pilnująca utargu z uśmiechem. (+2% napiwków)' },
     { id: 'dec_maneki', cat: 'klimat', name: 'Machający Kotek Szczęścia', costGr: 6500, spot: 'Lada na prawo od tacki', desc: 'Złoty Maneki-Neko nieustannie machający łapką na bogaty utarg! (+2% napiwków)' },
     { id: 'dec_fairy_lights', cat: 'swiatlo', name: 'Girlanda Lampek LED', costGr: 7500, spot: 'Pod górną szafką i okienkiem', desc: 'Ciepłe, delikatnie migoczące światełka robiące klimat po zmierzchu. (+2% napiwków)' },
     { id: 'dec_lava_lamp', cat: 'swiatlo', name: 'Lampa Lawa Retro', costGr: 8500, spot: 'Obok Radia PRL', desc: 'Hipnotyzująca fioletowo-pomarańczowa lampa lawa z unoszącymi się bąblami. (+2% napiwków)' },
-    { id: 'dec_fishbowl', cat: 'klimat', name: 'Mini Akwarium ze Złotą Rybką', costGr: 11000, spot: 'Blat między prasą a radiem', desc: 'Szklana kula z roślinką, bąbelkami powietrza i pływającą złotą rybką! (+2% napiwków)' },
+    { id: 'dec_fishbowl', cat: 'klimat', name: 'Mini Akwarium ze Złotą Rybką', costGr: 11000, spot: 'Lada po lewej od radia', desc: 'Szklana kula z roślinką, bąbelkami powietrza i pływającą złotą rybką! (+2% napiwków)' },
     { id: 'dec_neon_open', cat: 'swiatlo', name: 'Neon „OTWARTE” w Oknie', costGr: 13000, spot: 'Lewy dolny róg szyby okienka', desc: 'Świecący różowo-cyjanowy neon widoczny z przystanku autobusowego. (+2% napiwków)' }
   ]);
 
@@ -1232,7 +1224,6 @@
     const marginSpec = getMarginSpec(session);
     const dayRatio = clamp(((session && session.dayTimeSec) || 0) / Math.max(1, (session && session.dayDurationSec) || 420), 0, 1);
 
-    // Fale ruchu: poranny szczyt (07:30–09:30), spokojne południe, popołudniowy szczyt (15:30–18:00)
     let waveMult = 1.0;
     if (dayRatio >= 0.04 && dayRatio <= 0.20) waveMult = 0.74;
     else if (dayRatio >= 0.62 && dayRatio <= 0.82) waveMult = 0.78;
@@ -1256,7 +1247,6 @@
   function getDailyRentGr(session) {
     const diff = getDifficultySpec(session);
     const upgs = (session && Array.isArray(session.upgrades)) ? session.upgrades : [];
-    // Czynsz rośnie TYLKO od licencji towarowych (cat === 'towar'), nie od sprzętu ergonomicznego!
     let towarCount = 0;
     for (let i = 0; i < upgs.length; i++) {
       const u = UPGRADE_MAP.get(upgs[i]);
@@ -1298,7 +1288,6 @@
       return { status: 'exact', accepted: true, repDelta: 1, breaksStreak: false, remark: 'Wszystko się zgadza co do grosza.' };
     }
     if (diff < 0) {
-      // Anty-exploit v3.4: +1 Renomy tylko za uczciwy rabat (maks. 15% zniżki i nie poniżej kosztu zakupu!)
       const discountRatio = (targetGr - chargedGr) / Math.max(1, targetGr);
       const fairDiscount = discountRatio <= 0.16 && chargedGr >= Math.round(minCostGr);
       return {
@@ -1505,7 +1494,7 @@
   }
 
   // =========================================================================
-  // 10. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v8)
+  // 10. USTAWIENIA, REKORDY, SESJA, HURTOWNIA I MIGRACJA ZAPISÓW (v9)
   // =========================================================================
   const DEFAULT_SETTINGS = Object.freeze({
     radioEnabled: true,
@@ -1609,6 +1598,7 @@
       finesGr: 0,
       parcelFeesGr: 0,
       scratchPayoutsGr: 0,
+      scratchPayoutsCount: 0,
       overchargeCount: 0,
       fakesCaught: 0,
       fakesMissed: 0,
@@ -1638,7 +1628,7 @@
 
     const diff = getDifficultySpec(difficultyId);
     const session = {
-      version: 8,
+      version: 9,
       difficulty: diff.id,
       marginMode: 'normal',
       day: 1,
@@ -1671,6 +1661,8 @@
       nextDeliveryId: 1,
       nextParcelId: 1,
       _seenSpecialToday: [],
+      _regularVisits: {},
+      _lastRegularId: null,
       dayStats: createEmptyDayStats(),
       totalStats: {
         served: 0,
@@ -1743,7 +1735,6 @@
     }
 
     const finalCostGr = getWholesalePackCostGr(session, p);
-    // W v3.4 można zamawiać towar nawet na minusie (do limitu debetu -300 zł), żeby zawsze dało się odbić sprzedażą!
     if (session.moneyGr - finalCostGr < DEBT_WHOLESALE_LIMIT_GR) {
       return { ok: false, reason: `Przekroczono limit debetu hurtowni (${formatPln(DEBT_WHOLESALE_LIMIT_GR)}) — sprzedaj najpierw towar na półkach!` };
     }
@@ -1779,7 +1770,6 @@
 
     const courierPickedUpSent = (session.parcels || []).filter((p) => !p.pickedUp && p.direction === 'send').length;
 
-    // PRAWDZIWE ROZLICZENIE KOŃCA DNIA (może zejść na ujemne saldo — bez ucinania do zera!)
     const rentGr = getDailyRentGr(session);
     const elecGr = Math.round(Number(session.dayStats.electricityGr) || 0);
     const taxGr = getHighRevenueTaxGr(session);
@@ -1819,18 +1809,22 @@
   function serializeSession(session) {
     return {
       signature: SAVE_SIG,
-      schemaVersion: 8,
+      schemaVersion: 9,
       savedAt: new Date().toISOString(),
       difficulty: session.difficulty || 'normal',
       marginMode: session.marginMode || 'normal',
       day: session.day,
       date: session.date,
       dayEvent: session.dayEvent || 'normal',
+      phase: session.phase === 'report' ? 'report' : 'open',
+      dayTimeSec: clamp(Number(session.dayTimeSec) || 0, 0, DAY_DURATION_SEC),
       moneyGr: Math.round(Number(session.moneyGr) || 0),
       reputation: session.reputation,
       streak: session.streak || 0,
       bestStreak: session.bestStreak || 0,
       windowDirt: session.windowDirt,
+      shutterJammed: Boolean(session.shutterJammed),
+      receiptJammed: Boolean(session.receiptJammed),
       weather: session.weather,
       lightsOverride: session.lightsOverride === undefined ? null : session.lightsOverride,
       hitOfDayProdId: session.hitOfDayProdId || null,
@@ -1848,6 +1842,10 @@
       parcels: session.parcels.slice(),
       nextDeliveryId: session.nextDeliveryId,
       nextParcelId: session.nextParcelId,
+      _seenSpecialToday: Array.isArray(session._seenSpecialToday) ? session._seenSpecialToday.slice() : [],
+      _regularVisits: session._regularVisits && typeof session._regularVisits === 'object' ? Object.assign({}, session._regularVisits) : {},
+      _lastRegularId: session._lastRegularId || null,
+      dayStats: Object.assign(createEmptyDayStats(), session.dayStats || {}),
       totalStats: Object.assign({}, session.totalStats)
     };
   }
@@ -1862,11 +1860,17 @@
     base.day = Math.max(1, Number(raw.day) || 1);
     base.date = raw.date && raw.date.y ? Object.assign({}, raw.date) : Object.assign({}, START_DATE);
     base.dayEvent = raw.dayEvent || 'normal';
-    base.moneyGr = Math.round(Number(raw.moneyGr) || 0); // dopuszczamy ujemny bilans (debet)
+    base.phase = raw.phase === 'report' ? 'report' : 'open';
+    base.dayTimeSec = base.phase === 'report'
+      ? DAY_DURATION_SEC
+      : clamp(Number(raw.dayTimeSec) || 0, 0, DAY_DURATION_SEC);
+    base.moneyGr = Math.round(Number(raw.moneyGr) || 0);
     base.reputation = clamp(Number(raw.reputation) || 50, 0, 100);
     base.streak = Math.max(0, Number(raw.streak) || 0);
     base.bestStreak = Math.max(base.streak, Number(raw.bestStreak) || 0);
     base.windowDirt = clamp(Number(raw.windowDirt) || 0, 0, 1);
+    base.shutterJammed = Boolean(raw.shutterJammed);
+    base.receiptJammed = Boolean(raw.receiptJammed);
     base.weather = raw.weather || 'clear';
     base.lightsOverride = raw.lightsOverride === true ? true : (raw.lightsOverride === false ? false : null);
     base.hitOfDayProdId = raw.hitOfDayProdId || null;
@@ -1908,6 +1912,12 @@
 
     base.nextDeliveryId = Math.max(base.nextDeliveryId, Number(raw.nextDeliveryId) || 1);
     base.nextParcelId = Math.max(base.nextParcelId, Number(raw.nextParcelId) || 1);
+    base._seenSpecialToday = Array.isArray(raw._seenSpecialToday) ? raw._seenSpecialToday.slice() : [];
+    base._regularVisits = raw._regularVisits && typeof raw._regularVisits === 'object' ? Object.assign({}, raw._regularVisits) : {};
+    base._lastRegularId = raw._lastRegularId || null;
+    if (raw.dayStats && typeof raw.dayStats === 'object') {
+      base.dayStats = Object.assign(createEmptyDayStats(), raw.dayStats);
+    }
     if (raw.totalStats) base.totalStats = Object.assign(base.totalStats, raw.totalStats);
     return { ok: true, session: base };
   }
@@ -2066,6 +2076,7 @@
     isProductUnlocked,
     getWholesaleDiscountPct,
     getWholesalePackCostGr,
+    createEmptyDayStats,
     createSession,
     setHitOfDay,
     buyUpgrade,
