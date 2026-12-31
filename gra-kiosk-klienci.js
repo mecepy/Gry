@@ -1,16 +1,13 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v3.3
-   Plik: gra-kiosk-klienci.js (v3.3 — Etap 2/5)
-   Zakres v3.3:
-     - 8 stałych bywalców osiedla + 6 gości specjalnych + 8 charakterów
-     - Pełny renderer 2D HD: 13 ubrań, 7 dodatków na szyję, 17 fryzur,
-       12 nakryć głowy, piercing, cieniowanie 3D + rekwizyty w dłoni
-       (karta, niebieska paczka do nadania, telefon przy doładowaniu)
-     - Nowe wizyty: nadawanie paczek (parcel_send), doładowania Prepaid
-       (topup), rozmienianie grubych banknotów (exchange)
-     - Zeszyt „Na krechę” u stałych bywalców (prośba o kredyt i spłata)
-     - Popyt zależny od pogody, pory dnia i Hitu Dnia na szybie
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.3)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v3.4
+   Plik: gra-kiosk-klienci.js (v3.4 — Etap 2/4: Wyliczona Gotówka, Rynek, Trudność)
+   Zakres v3.4:
+     - Losowe płatności wyliczoną kwotą (isExactPayment) zależne od trudności
+     - Dynamiczne ceny detaliczne (getEffectiveProductPriceGr) + koszt hurtowy koszyka
+     - Popyt reagujący na dzienne wahania cen, marżę sklepu, pogodę, porę dnia i Hit Dnia
+     - Skalowanie fałszywek, rygoru reszty i cierpliwości pod 3 poziomy trudności
+     - Pełny renderer 2D HD + 8 bywalców + 6 gości specjalnych + wszystkie usługi v3.3
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.4)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
@@ -254,9 +251,7 @@
   // =========================================================================
   const RECURRING_REGULARS = Object.freeze([
     {
-      id: 'reg_halina',
-      badge: 'SĄSIADKA Z 3.',
-      name: 'Halina', surname: 'Kowalska', gender: 'f', age: 68,
+      id: 'reg_halina', badge: 'SĄSIADKA Z 3.', name: 'Halina', surname: 'Kowalska', gender: 'f', age: 68,
       tier: 2, personality: 'chatty',
       preferredItems: ['crossword', 'news_daily', 'tissues', 'tea_hot', 'bag_plastic', 'pickle_jar'],
       fuzzyTemplates: ['press_any', 'sweet_light', 'drink_hot'],
@@ -279,9 +274,7 @@
       }
     },
     {
-      id: 'reg_zbyszek',
-      badge: 'MECHANIK',
-      name: 'Zbyszek', surname: 'Kluczyk', gender: 'm', age: 52,
+      id: 'reg_zbyszek', badge: 'MECHANIK', name: 'Zbyszek', surname: 'Kluczyk', gender: 'm', age: 52,
       tier: 2, personality: 'prl_oldschool',
       preferredItems: ['cig_red', 'matches_box', 'lighter', 'malpka_pure', 'drink_water', 'glue_super', 'padlock_brass', 'air_freshener'],
       fuzzyTemplates: ['cig_strong', 'fire_any', 'drink_cold', 'everyday_any'],
@@ -304,9 +297,7 @@
       }
     },
     {
-      id: 'reg_darek',
-      badge: 'OSIEDLOWY METAL',
-      name: 'Darek', surname: 'Struna', gender: 'm', age: 23,
+      id: 'reg_darek', badge: 'OSIEDLOWY METAL', name: 'Darek', surname: 'Struna', gender: 'm', age: 23,
       tier: 2, personality: 'alt',
       preferredItems: ['energy_classic', 'drink_cola', 'chips_paprika', 'lighter', 'bar_choco', 'cig_red', 'cassette_mix', 'earbuds_wired'],
       fuzzyTemplates: ['drink_cold', 'salty_snack', 'sweet_choco', 'hobby_any'],
@@ -329,9 +320,7 @@
       }
     },
     {
-      id: 'reg_zuzia',
-      badge: 'STUDENTKA',
-      name: 'Zuzia', surname: 'Rysik', gender: 'f', age: 21,
+      id: 'reg_zuzia', badge: 'STUDENTKA', name: 'Zuzia', surname: 'Rysik', gender: 'f', age: 21,
       tier: 2, personality: 'sleepy',
       preferredItems: ['coffee_latte', 'coffee_black', 'chocolate_bar_100', 'bar_choco', 'pen', 'gum_fruit', 'yerba_can', 'donut_glaze', 'usb_cable'],
       fuzzyTemplates: ['drink_hot', 'sweet_choco', 'sweet_any', 'tech_any'],
@@ -354,9 +343,7 @@
       }
     },
     {
-      id: 'reg_seba',
-      badge: 'Z KLATKI OBOK',
-      name: 'Seba', surname: 'Biegacz', gender: 'm', age: 25,
+      id: 'reg_seba', badge: 'Z KLATKI OBOK', name: 'Seba', surname: 'Biegacz', gender: 'm', age: 25,
       tier: 2, personality: 'chill_regular',
       preferredItems: ['peanuts_salt', 'paluszki', 'malpka_lemon', 'energy_zero', 'gum_mint', 'ticket_20', 'kabanosy_pack', 'hotdog_bun'],
       fuzzyTemplates: ['salty_snack', 'drink_cold', 'malpka_any', 'quick_meal'],
@@ -379,9 +366,7 @@
       }
     },
     {
-      id: 'reg_bozena',
-      badge: 'Z URZĘDU',
-      name: 'Bożena', surname: 'Pieczątka', gender: 'f', age: 47,
+      id: 'reg_bozena', badge: 'Z URZĘDU', name: 'Bożena', surname: 'Pieczątka', gender: 'f', age: 47,
       tier: 3, personality: 'grumpy',
       preferredItems: ['cig_slim', 'ticket_90', 'news_daily', 'coffee_black', 'tissues', 'gum_mint', 'umbrella_fold'],
       fuzzyTemplates: ['cig_light', 'ticket_any', 'press_any'],
@@ -404,15 +389,11 @@
       }
     },
     {
-      id: 'reg_kuba',
-      badge: 'LICEALISTA',
-      name: 'Kuba', surname: 'Plecak', gender: 'm', age: 17,
+      id: 'reg_kuba', badge: 'LICEALISTA', name: 'Kuba', surname: 'Plecak', gender: 'm', age: 17,
       tier: 1, personality: 'hurried',
       preferredItems: ['lollipop_cola', 'wafer_classic', 'drink_cola', 'chips_paprika', 'bar_nut', 'energy_classic', 'comic_issue', 'rubik_cube'],
       fuzzyTemplates: ['sweet_any', 'sweet_light', 'salty_snack', 'hobby_any'],
-      firstVisitLines: [
-        'Cześć! Wpadam z długiej przerwy ze szkoły obok — macie fajne przekąski!'
-      ],
+      firstVisitLines: ['Cześć! Wpadam z długiej przerwy ze szkoły obok — macie fajne przekąski!'],
       returnVisitLines: [
         'Hej znowu! Długa przerwa za chwilę się kończy, biorę coś na szybko!',
         'Siemka! Po lekcjach zawsze mnie ciągnie do waszej budki.'
@@ -427,9 +408,7 @@
       }
     },
     {
-      id: 'reg_tadeusz',
-      badge: 'EMERYT KOLEJARZ',
-      name: 'Tadeusz', surname: 'Semafor', gender: 'm', age: 71,
+      id: 'reg_tadeusz', badge: 'EMERYT KOLEJARZ', name: 'Tadeusz', surname: 'Semafor', gender: 'm', age: 71,
       tier: 2, personality: 'polite',
       preferredItems: ['scratch_5', 'scratch_10', 'news_daily', 'crossword', 'matches_box', 'tea_hot', 'cards_deck'],
       fuzzyTemplates: ['press_any', 'scratch_any', 'fire_any'],
@@ -454,69 +433,14 @@
   ]);
 
   // =========================================================================
-  // 3. EVENTY DNIA + 6 GOŚCI SPECJALNYCH Z DIALOGAMI ETAPOWYMI
+  // 3. EVENTY DNIA + 6 GOŚCI SPECJALNYCH
   // =========================================================================
   const DAY_EVENTS = Object.freeze([
-    {
-      id: 'normal',
-      name: 'Zwykły dzień na osiedlu',
-      badge: 'STANDARD',
-      color: '#94a3b8',
-      desc: 'Spokojny, naturalny ruch pod blokiem z wielkiej płyty.',
-      spawnMult: 1.0,
-      fakeBonus: 0,
-      cardBonus: 0,
-      tipEventMult: 1.0,
-      eventPool: null
-    },
-    {
-      id: 'match_day',
-      name: 'Dzień Meczowy na Stadionie',
-      badge: 'MECZ!',
-      color: '#f97316',
-      desc: 'Częstsze fale kibiców po przekąski, napoje, małpki i bilety. Napiwki +25%!',
-      spawnMult: 0.72,
-      fakeBonus: 0.015,
-      cardBonus: -0.08,
-      tipEventMult: 1.25,
-      eventPool: 'match_day'
-    },
-    {
-      id: 'payday',
-      name: 'Dzień Wypłaty na Osiedlu',
-      badge: 'WYPŁATA',
-      color: '#4ade80',
-      desc: 'Klienci biorą większe koszyki i chętniej płacą grubymi banknotami Banku Mecepy (100–500 zł)!',
-      spawnMult: 0.84,
-      fakeBonus: 0.02,
-      cardBonus: -0.14,
-      tipEventMult: 1.20,
-      eventPool: 'payday'
-    },
-    {
-      id: 'counterfeit_wave',
-      name: 'Alert Banku Mecepy: Fałszerze!',
-      badge: 'ALERT FAŁSZYWEK',
-      color: '#ef4444',
-      desc: 'W okolicy krążą podróbki! Uważnie sprawdzaj podejrzane banknoty pod lupą (+4/+5 Renomy).',
-      spawnMult: 0.96,
-      fakeBonus: 0.14,
-      cardBonus: -0.22,
-      tipEventMult: 1.0,
-      eventPool: 'counterfeit_wave'
-    },
-    {
-      id: 'inspection_day',
-      name: 'Kontrola 18+ i Czystości Kiosku',
-      badge: 'KONTROLA',
-      color: '#38bdf8',
-      desc: 'Na osiedlu kręci się Kierownik Ruchu i Tajny Inspektor 18+. Przetrzyj szybę i sprawdzaj dowody!',
-      spawnMult: 0.94,
-      fakeBonus: 0,
-      cardBonus: 0.10,
-      tipEventMult: 1.0,
-      eventPool: 'inspection_day'
-    }
+    { id: 'normal', name: 'Zwykły dzień na osiedlu', badge: 'STANDARD', color: '#94a3b8', desc: 'Spokojny, naturalny ruch pod blokiem z wielkiej płyty.', spawnMult: 1.0, fakeBonus: 0, cardBonus: 0, tipEventMult: 1.0, eventPool: null },
+    { id: 'match_day', name: 'Dzień Meczowy na Stadionie', badge: 'MECZ!', color: '#f97316', desc: 'Częstsze fale kibiców po przekąski, napoje, małpki i bilety. Napiwki +25%!', spawnMult: 0.72, fakeBonus: 0.015, cardBonus: -0.08, tipEventMult: 1.25, eventPool: 'match_day' },
+    { id: 'payday', name: 'Dzień Wypłaty na Osiedlu', badge: 'WYPŁATA', color: '#4ade80', desc: 'Klienci biorą większe koszyki i chętniej płacą grubymi banknotami Banku Mecepy (100–500 zł)!', spawnMult: 0.84, fakeBonus: 0.02, cardBonus: -0.14, tipEventMult: 1.20, eventPool: 'payday' },
+    { id: 'counterfeit_wave', name: 'Alert Banku Mecepy: Fałszerze!', badge: 'ALERT FAŁSZYWEK', color: '#ef4444', desc: 'W okolicy krążą podróbki! Uważnie sprawdzaj podejrzane banknoty pod lupą (+4/+5 Renomy).', spawnMult: 0.96, fakeBonus: 0.14, cardBonus: -0.22, tipEventMult: 1.0, eventPool: 'counterfeit_wave' },
+    { id: 'inspection_day', name: 'Kontrola 18+ i Czystości Kiosku', badge: 'KONTROLA', color: '#38bdf8', desc: 'Na osiedlu kręci się Kierownik Ruchu i Tajny Inspektor 18+. Przetrzyj szybę i sprawdzaj dowody!', spawnMult: 0.94, fakeBonus: 0, cardBonus: 0.10, tipEventMult: 1.0, eventPool: 'inspection_day' }
   ]);
 
   const DAY_EVENT_MAP = new Map(DAY_EVENTS.map((e) => [e.id, e]));
@@ -537,12 +461,7 @@
 
   function registerCustomClient(spec) {
     if (!spec || !spec.id) return false;
-    customClientsRegistry.set(String(spec.id), Object.assign({
-      weight: 0.06,
-      minDay: 1,
-      tier: 4,
-      uniquePerDay: true
-    }, spec));
+    customClientsRegistry.set(String(spec.id), Object.assign({ weight: 0.06, minDay: 1, tier: 4, uniquePerDay: true }, spec));
     return true;
   }
 
@@ -564,47 +483,37 @@
   function makeExactRequest(prod, reqSeq) {
     const label = (prod.aliases && prod.aliases.length > 0 && chance(0.55)) ? pick(prod.aliases) : prod.name.toLowerCase();
     return {
-      id: `req_${reqSeq}`,
-      kind: 'exact',
-      templateId: null,
-      prodId: prod.id,
-      spokenLabel: label,
-      qty: 1,
-      age18: Boolean(prod.age18),
-      fulfilled: [],
-      status: 'pending'
+      id: `req_${reqSeq}`, kind: 'exact', templateId: null, prodId: prod.id,
+      spokenLabel: label, qty: 1, age18: Boolean(prod.age18), fulfilled: [], status: 'pending'
     };
   }
 
   function makeFuzzyRequest(tpl, reqSeq) {
     const spoken = (tpl.phrases && tpl.phrases.length > 0) ? pick(tpl.phrases) : tpl.label;
     return {
-      id: `req_${reqSeq}`,
-      kind: 'fuzzy',
-      templateId: tpl.id,
-      prodId: null,
-      spokenLabel: tpl.label,
-      spokenPhrase: spoken,
-      qty: 1,
-      age18: Boolean(tpl.requireAge18),
-      fulfilled: [],
-      status: 'pending'
+      id: `req_${reqSeq}`, kind: 'fuzzy', templateId: tpl.id, prodId: null,
+      spokenLabel: tpl.label, spokenPhrase: spoken, qty: 1, age18: Boolean(tpl.requireAge18), fulfilled: [], status: 'pending'
     };
   }
 
-  // --- NOWOŚĆ v3.3: POPYT ZALEŻNY OD POGODY, PORY DNIA I HITU DNIA ---
+  // --- POPYT ZALEŻNY OD POGODY, PORY DNIA, WAHANIA CEN I HITU DNIA (v3.4) ---
   function getProductDemandWeight(prod, session, tierNum = 1) {
     if (!prod) return 1;
     let w = 1.0;
     const tags = Array.isArray(prod.tags) ? prod.tags : [];
     const has = (t) => tags.indexOf(t) >= 0;
 
-    // Hit Dnia ustawiony na szybie mocno podbija popyt
     if (session && session.hitOfDayProdId && session.hitOfDayProdId === prod.id) {
       w *= 3.2;
     }
 
-    // Pogoda
+    // Reakcja klientów na codzienne wahania cen w sklepie
+    if (D() && typeof D().getProductMarketInfo === 'function') {
+      const mkt = D().getProductMarketInfo(session, prod);
+      if (mkt.retailTrend < 0) w *= 1.35;
+      else if (mkt.retailTrend > 0) w *= 0.84;
+    }
+
     const weather = (session && session.weather) || 'clear';
     if (weather === 'rain') {
       if (has('deszcz')) w *= 2.8;
@@ -615,7 +524,6 @@
       if (prod.id === 'umbrella_fold') w *= 0.35;
     }
 
-    // Pora dnia
     const dayRatio = clamp(((session && session.dayTimeSec) || 0) / Math.max(1, (session && session.dayDurationSec) || 420), 0, 1);
     if (dayRatio < 0.30) {
       if (has('kawa') || has('prasa') || has('wypiek') || has('bilet')) w *= 1.85;
@@ -624,7 +532,6 @@
       if (has('alkohol') || has('energetyk') || has('slone') || has('konkretne')) w *= 1.8;
     }
 
-    // Bogatsi klienci częściej celują w droższy towar
     if (tierNum >= 3 && prod.priceGr >= 1200) w *= 1.55;
     return Math.max(0.1, w);
   }
@@ -667,10 +574,7 @@
       const src = pool.length > 0 ? pool : allProds.filter((p) => dane.isProductUnlocked(session, p.id));
       for (let k = 0; k < Math.min(fallbackCount, src.length); k++) {
         const chosen = src[k];
-        if (!used.has(chosen.id)) {
-          out.push(makeExactRequest(chosen, seq++));
-          used.add(chosen.id);
-        }
+        if (!used.has(chosen.id)) { out.push(makeExactRequest(chosen, seq++)); used.add(chosen.id); }
       }
     }
     return out;
@@ -678,11 +582,8 @@
 
   function initBuiltInSpecialClients() {
     registerCustomClient({
-      id: 'prl_director',
-      titleBadge: 'KIEROWNIK RUCHU',
-      personality: 'prl_oldschool',
-      weight: 0.055, minDay: 2, tier: 4,
-      gender: 'm', name: 'Wiesław', surname: 'Kierownik', age: 63,
+      id: 'prl_director', titleBadge: 'KIEROWNIK RUCHU', personality: 'prl_oldschool',
+      weight: 0.055, minDay: 2, tier: 4, gender: 'm', name: 'Wiesław', surname: 'Kierownik', age: 63,
       forcePaymentMethod: 'cash', strictChange: false, tipBonusGr: 800,
       appearancePatch: {
         build: 'broad', faceShape: 'square', skin: SKIN_TONES[2],
@@ -696,10 +597,8 @@
       ],
       requestFactory: (session) => pickUnlockedExactRequests(session, ['news_daily', 'crossword', 'matches_box', 'tea_hot', 'malpka_pure'], 2),
       onServed(session, helpers) {
-        const cleanWindow = (session.windowDirt || 0) <= 0.15;
-        if (cleanWindow) {
-          session.moneyGr += 2500;
-          session.dayStats.tipsGr += 2500;
+        if ((session.windowDirt || 0) <= 0.15) {
+          session.moneyGr += 2500; session.dayStats.tipsGr += 2500;
           if (helpers && helpers.applyRep) helpers.applyRep(6);
           if (helpers && helpers.toast) helpers.toast('Kierownik Wiesław: „Szyba lśni wzorowo! Premia +25,00 zł i +6 Renomy!”', 'ok');
         } else if (helpers && helpers.toast) {
@@ -709,19 +608,15 @@
     });
 
     registerCustomClient({
-      id: 'neko_vip',
-      titleBadge: 'NEKO VIP',
-      personality: 'alt',
-      weight: 0.065, minDay: 1, tier: 4,
-      gender: 'f', name: 'Mika', surname: 'Kocińska', age: 22,
+      id: 'neko_vip', titleBadge: 'NEKO VIP', personality: 'alt',
+      weight: 0.065, minDay: 1, tier: 4, gender: 'f', name: 'Mika', surname: 'Kocińska', age: 22,
       forcePaymentMethod: 'card', strictChange: false, tipBonusGr: 1200,
       appearancePatch: {
         build: 'slim', faceShape: 'sharp', skin: SKIN_TONES[0],
         hair: 'bangs_long', hairColor: HAIR_COLORS[8], beard: 'none',
         eyeStyle: 'cat_eye', eyeColor: '#6d28d9', nose: 'button',
         outfit: 'hoodie', outfitColor: OUTFIT_COLORS[4], neckwear: 'choker',
-        glasses: 'none', faceMark: 'blush_heavy',
-        headwear: 'cat_ears_cyber', earFurColor: '#f472b6', earrings: true
+        glasses: 'none', faceMark: 'blush_heavy', headwear: 'cat_ears_cyber', earFurColor: '#f472b6', earrings: true
       },
       introLines: [
         'Hejka! Ale ta budka ma niesamowity retro klimat, widzowie na streamie będą zachwyceni!',
@@ -735,11 +630,8 @@
     });
 
     registerCustomClient({
-      id: 'inspector_18',
-      titleBadge: 'TEST 18+',
-      personality: 'hurried',
-      weight: 0.055, minDay: 2, tier: 3,
-      gender: 'm', name: 'Kacper', surname: 'Weryfikator', age: 17,
+      id: 'inspector_18', titleBadge: 'TEST 18+', personality: 'hurried',
+      weight: 0.055, minDay: 2, tier: 3, gender: 'm', name: 'Kacper', surname: 'Weryfikator', age: 17,
       forceEdgeMinor: true, forcePaymentMethod: 'cash', strictChange: true, tipBonusGr: 0,
       appearancePatch: {
         build: 'slim', faceShape: 'oval', skin: SKIN_TONES[1],
@@ -747,24 +639,18 @@
         eyeStyle: 'wide', nose: 'upturned', outfit: 'bomber', outfitColor: OUTFIT_COLORS[3],
         neckwear: 'none', glasses: 'none', headwear: 'baseball_cap', hatColor: '#1d4ed8', wrinkles: 0
       },
-      introLines: [
-        'Eee... dzień dobry, spieszę się strasznie na spotkanie ze znajomymi...'
-      ],
+      introLines: ['Eee... dzień dobry, spieszę się strasznie na spotkanie ze znajomymi...'],
       requestFactory: (session) => pickUnlockedExactRequests(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
       onRefused18(session, helpers) {
-        session.moneyGr += 3000;
-        session.dayStats.tipsGr += 3000;
+        session.moneyGr += 3000; session.dayStats.tipsGr += 3000;
         if (helpers && helpers.applyRep) helpers.applyRep(5);
         if (helpers && helpers.toast) helpers.toast('TAJNY INSPEKTOR 18+: Zdałeś kontrolę wzorowo! Premia +30,00 zł i +5 Renomy!', 'ok');
       }
     });
 
     registerCustomClient({
-      id: 'forger_edek',
-      titleBadge: 'PODEJRZANY',
-      personality: 'grumpy',
-      weight: 0.05, minDay: 2, tier: 3,
-      gender: 'm', name: 'Edward', surname: 'Czarny', age: 41,
+      id: 'forger_edek', titleBadge: 'PODEJRZANY', personality: 'grumpy',
+      weight: 0.05, minDay: 2, tier: 3, gender: 'm', name: 'Edward', surname: 'Czarny', age: 41,
       forcePaymentMethod: 'cash', forceFakeNote: true, forceMinBanknoteGr: 10000, strictChange: true, tipBonusGr: 0,
       appearancePatch: {
         build: 'average', faceShape: 'long', skin: SKIN_TONES[3],
@@ -772,24 +658,18 @@
         eyeStyle: 'narrow', nose: 'hooked', outfit: 'leather', outfitColor: OUTFIT_COLORS[6],
         neckwear: 'gold_chain', glasses: 'aviators', faceMark: 'scar', headwear: 'fedora', hatColor: '#dc2626'
       },
-      introLines: [
-        'Cicho, bez hałasu... Rozmienisz mi grubszą stówkę z „Banku Mecepy”?'
-      ],
+      introLines: ['Cicho, bez hałasu... Rozmienisz mi grubszą stówkę z „Banku Mecepy”?'],
       requestFactory: (session) => pickUnlockedExactRequests(session, ['gum_mint', 'lighter', 'matches_box', 'tissues'], 1),
       onFakeCaught(session, helpers) {
-        session.moneyGr += 5000;
-        session.dayStats.tipsGr += 5000;
+        session.moneyGr += 5000; session.dayStats.tipsGr += 5000;
         if (helpers && helpers.applyRep) helpers.applyRep(3);
         if (helpers && helpers.toast) helpers.toast('Zdemaskowano „Czarnego Edka”! Premia Banku Mecepy +50,00 zł i +3 Renomy!', 'ok');
       }
     });
 
     registerCustomClient({
-      id: 'stadium_fan',
-      titleBadge: 'KIBIC',
-      personality: 'chill_regular',
-      weight: 0.06, minDay: 1, tier: 3,
-      gender: 'm', name: 'Patryk', surname: 'Kibicowski', age: 27,
+      id: 'stadium_fan', titleBadge: 'KIBIC', personality: 'chill_regular',
+      weight: 0.06, minDay: 1, tier: 3, gender: 'm', name: 'Patryk', surname: 'Kibicowski', age: 27,
       forcePaymentMethod: 'cash', strictChange: false, tipBonusGr: 550,
       appearancePatch: {
         build: 'broad', faceShape: 'square', skin: SKIN_TONES[1],
@@ -797,18 +677,13 @@
         eyeStyle: 'wide', nose: 'wide', outfit: 'tracksuit', outfitColor: OUTFIT_COLORS[1],
         neckwear: 'scarf_knit', glasses: 'none', headwear: 'beanie', hatColor: '#dc2626'
       },
-      introLines: [
-        'Szefie, zaraz pierwszy gwizdek na stadionie! Cała ekipa czeka pod blokiem!'
-      ],
+      introLines: ['Szefie, zaraz pierwszy gwizdek na stadionie! Cała ekipa czeka pod blokiem!'],
       requestFactory: (session) => pickUnlockedExactRequests(session, ['chips_paprika', 'peanuts_salt', 'malpka_cherry', 'drink_cola', 'ticket_90', 'bag_plastic'], 3)
     });
 
     registerCustomClient({
-      id: 'noble_mecepy',
-      titleBadge: 'RÓD MECEPYCH',
-      personality: 'polite',
-      weight: 0.045, minDay: 3, tier: 4,
-      gender: 'm', name: 'Zygmunt', surname: 'Mecepy', age: 54,
+      id: 'noble_mecepy', titleBadge: 'RÓD MECEPYCH', personality: 'polite',
+      weight: 0.045, minDay: 3, tier: 4, gender: 'm', name: 'Zygmunt', surname: 'Mecepy', age: 54,
       forcePaymentMethod: 'cash', forceMinBanknoteGr: 50000, strictChange: true, tipBonusGr: 1500,
       appearancePatch: {
         build: 'average', faceShape: 'oval', skin: SKIN_TONES[1],
@@ -847,10 +722,7 @@
         const c = pool.clients[i];
         if (!c || (c.minDay || 1) > day) continue;
         if (c.uniquePerDay && seenToday.indexOf(c.id) >= 0) continue;
-        if (chance(clamp((Number(c.weight) || 0.06) * 2.4, 0.05, 0.35))) {
-          seenToday.push(c.id);
-          return c;
-        }
+        if (chance(clamp((Number(c.weight) || 0.06) * 2.4, 0.05, 0.35))) { seenToday.push(c.id); return c; }
       }
     }
 
@@ -863,10 +735,7 @@
     if (candidates.length === 0) return null;
 
     const chosen = pick(candidates);
-    if (chosen && chance(clamp(Number(chosen.weight) || 0.05, 0, 0.35))) {
-      seenToday.push(chosen.id);
-      return chosen;
-    }
+    if (chosen && chance(clamp(Number(chosen.weight) || 0.05, 0, 0.35))) { seenToday.push(chosen.id); return chosen; }
     return null;
   }
 
@@ -879,16 +748,14 @@
 
     if (session) {
       session._lastRegularId = chosen.id;
-      if (!session._regularVisits || typeof session._regularVisits !== 'object') {
-        session._regularVisits = {};
-      }
+      if (!session._regularVisits || typeof session._regularVisits !== 'object') session._regularVisits = {};
       session._regularVisits[chosen.id] = (session._regularVisits[chosen.id] || 0) + 1;
     }
     return chosen;
   }
 
   // =========================================================================
-  // 4. GENERATOR WYGLĄDU POSTACI HD (13 UBRAŃ, 17 FRYZUR, DODATKI)
+  // 4. GENERATOR WYGLĄDU POSTACI HD
   // =========================================================================
   function generateAppearance(opts = {}) {
     const gender = opts.gender || (chance(0.52) ? 'm' : 'f');
@@ -900,11 +767,8 @@
     const eyeColor = pick(EYE_COLORS);
 
     let hairColor = pick(HAIR_COLORS.slice(0, 6));
-    if (ageGroup === 'senior') {
-      hairColor = chance(0.84) ? pick(HAIR_COLORS.slice(6, 8)) : pick(HAIR_COLORS.slice(1, 3));
-    } else if ((persId === 'alt' || ageGroup === 'young' || tier === 4) && chance(0.28)) {
-      hairColor = pick(HAIR_COLORS.slice(8));
-    }
+    if (ageGroup === 'senior') hairColor = chance(0.84) ? pick(HAIR_COLORS.slice(6, 8)) : pick(HAIR_COLORS.slice(1, 3));
+    else if ((persId === 'alt' || ageGroup === 'young' || tier === 4) && chance(0.28)) hairColor = pick(HAIR_COLORS.slice(8));
 
     let hairPool = gender === 'f'
       ? ['long_straight', 'long_wavy', 'bob', 'ponytail', 'bun', 'bangs_long', 'braids', 'curly_afro', 'messy', 'short_side']
@@ -958,15 +822,11 @@
     else if (chance(0.26)) faceMark = pick(['freckles', 'bandaid', 'scar', 'beauty_mark', 'blush_heavy', 'piercing_lip']);
 
     let headwear = 'none';
-    if (tier === 4 && chance(0.45)) {
-      headwear = pick(['cat_ears', 'cat_ears_cyber', 'fedora', 'ushanka', 'headphones']);
-    } else if (ageGroup === 'senior' && gender === 'f' && chance(0.52)) {
-      headwear = 'beret_moher';
-    } else if (ageGroup === 'senior' && gender === 'm' && chance(0.44)) {
-      headwear = pick(['flat_cap', 'fedora', 'ushanka']);
-    } else if ((ageGroup === 'minor' || ageGroup === 'young' || persId === 'alt') && chance(0.14)) {
-      headwear = chance(0.55) ? 'cat_ears' : 'cat_ears_cyber';
-    } else if (chance(0.36)) {
+    if (tier === 4 && chance(0.45)) headwear = pick(['cat_ears', 'cat_ears_cyber', 'fedora', 'ushanka', 'headphones']);
+    else if (ageGroup === 'senior' && gender === 'f' && chance(0.52)) headwear = 'beret_moher';
+    else if (ageGroup === 'senior' && gender === 'm' && chance(0.44)) headwear = pick(['flat_cap', 'fedora', 'ushanka']);
+    else if ((ageGroup === 'minor' || ageGroup === 'young' || persId === 'alt') && chance(0.14)) headwear = chance(0.55) ? 'cat_ears' : 'cat_ears_cyber';
+    else if (chance(0.36)) {
       const commonHats = ['baseball_cap', 'beanie', 'ushanka', 'bucket_hat', 'headphones', 'bandana', 'fedora', 'flat_cap'];
       if (gender === 'f') commonHats.push('beret_moher');
       headwear = pick(commonHats);
@@ -986,14 +846,12 @@
       earrings: (gender === 'f' && chance(0.48)) || (persId === 'alt' && chance(0.65)) || (gender === 'm' && chance(0.16))
     };
 
-    if (opts.patch && typeof opts.patch === 'object') {
-      Object.assign(base, opts.patch);
-    }
+    if (opts.patch && typeof opts.patch === 'object') Object.assign(base, opts.patch);
     return base;
   }
 
   // =========================================================================
-  // 5. PŁATNOŚCI (FAŁSZYWKI + SYSTEM `suspectAlert` I ZUŻYCIA)
+  // 5. PŁATNOŚCI v3.4 (LOSOWA WYLICZONA KWOTA + FAŁSZYWKI WG TRUDNOŚCI)
   // =========================================================================
   const SUSPECT_ALERT_REASONS = Object.freeze([
     'Banknot przykuł Twoją uwagę — sprawdź pod lupą, czy jest oryginalny!',
@@ -1007,15 +865,23 @@
 
   function buildCashPayment(totalGr, tier, allowFake = true, day = 1, opts = {}) {
     const dane = D();
+    const diffSpec = typeof dane.getDifficultySpec === 'function' ? dane.getDifficultySpec(opts.difficulty || 'normal') : { fakeMult: 1, exactCashChance: 0.24 };
     const notes = [];
     const bankValues = [1000, 2000, 5000, 10000, 20000, 50000];
     const minBankGr = Number(opts.forceMinBanknoteGr) || 0;
     const forceFake = Boolean(opts.forceFakeNote);
     const fakeBonus = Number(opts.fakeBonus) || 0;
-    const safeTotal = Math.max(100, Number(totalGr) || 500);
+    const safeTotal = Math.max(50, Math.round(Number(totalGr) || 500));
 
-    let paidGr = 0;
-    const payWithBig = Boolean(opts.paydayBoost) || minBankGr > 0 || chance(tier >= 3 ? 0.65 : 0.45);
+    let isExactPayment = false;
+    const canTryExact = Boolean(
+      opts.allowExactCash !== false &&
+      !opts.exactSingleBanknoteGr &&
+      minBankGr <= 0 &&
+      !forceFake &&
+      !opts.paydayBoost &&
+      chance(diffSpec.exactCashChance || 0.24)
+    );
 
     if (opts.exactSingleBanknoteGr) {
       const val = opts.exactSingleBanknoteGr;
@@ -1024,56 +890,76 @@
         valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
         serial: makeSerial(bSpec && bSpec.serialPrefix)
       });
-    } else if (minBankGr <= 0 && !forceFake && safeTotal <= 1000 && chance(0.30)) {
-      const roundUpZl = Math.ceil(safeTotal / 100) * 100;
-      const extra = chance(0.5) ? 0 : pick([100, 200, 500]);
-      paidGr = roundUpZl + extra;
-      let rem = paidGr;
-      const coinDenoms = [500, 200, 100, 50, 20, 10];
-      for (let i = 0; i < coinDenoms.length && rem > 0; i++) {
-        while (rem >= coinDenoms[i] && notes.length < 6) {
-          notes.push({ valueGr: coinDenoms[i], isCoin: true, isFake: false, defect: null, wearType: null, suspectAlert: false });
-          rem -= coinDenoms[i];
-        }
-      }
-      if (rem > 0) notes.push({ valueGr: 100, isCoin: true, isFake: false, defect: null, wearType: null, suspectAlert: false });
-    } else {
-      const floorGr = Math.max(safeTotal, minBankGr);
-      let chosenIdx = bankValues.findIndex((v) => v >= floorGr);
-      if (chosenIdx < 0) chosenIdx = bankValues.length - 1;
-      if (minBankGr <= 0 && payWithBig && chosenIdx < bankValues.length - 1) {
-        if (chosenIdx < 4 || (tier >= 4 && chance(0.40)) || (opts.paydayBoost && chance(0.32))) chosenIdx += 1;
-      }
-
-      if (bankValues[chosenIdx] >= safeTotal) {
-        const val = bankValues[chosenIdx];
-        const bSpec = dane.BANKNOTE_MAP.get(val);
-        notes.push({
-          valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
-          serial: makeSerial(bSpec && bSpec.serialPrefix)
-        });
-      } else {
-        let rem = safeTotal;
-        for (let i = bankValues.length - 1; i >= 0 && rem > 0; i--) {
-          while (rem >= bankValues[i]) {
-            const val = bankValues[i];
-            const bSpec = dane.BANKNOTE_MAP.get(val);
+    } else if (canTryExact) {
+      const exactDenoms = dane.getAutoChangeDenoms(safeTotal);
+      if (exactDenoms.length > 0 && exactDenoms.length <= 10) {
+        for (let i = 0; i < exactDenoms.length; i++) {
+          const val = exactDenoms[i];
+          const bSpec = dane.BANKNOTE_MAP.get(val);
+          if (bSpec) {
             notes.push({
               valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
-              serial: makeSerial(bSpec && bSpec.serialPrefix)
+              serial: makeSerial(bSpec.serialPrefix)
             });
-            rem -= val;
+          } else {
+            notes.push({ valueGr: val, isCoin: true, isFake: false, defect: null, wearType: null, suspectAlert: false });
           }
         }
-        if (rem > 0) {
-          notes.push({ valueGr: 1000, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false, serial: makeSerial('MC') });
+        isExactPayment = true;
+      }
+    }
+
+    if (notes.length === 0) {
+      const payWithBig = Boolean(opts.paydayBoost) || minBankGr > 0 || chance(tier >= 3 ? 0.65 : 0.45);
+      if (minBankGr <= 0 && !forceFake && safeTotal <= 1000 && chance(0.28)) {
+        const roundUpZl = Math.ceil(safeTotal / 100) * 100;
+        const extra = chance(0.5) ? 0 : pick([100, 200, 500]);
+        let rem = roundUpZl + extra;
+        const coinDenoms = [500, 200, 100, 50, 20, 10];
+        for (let i = 0; i < coinDenoms.length && rem > 0; i++) {
+          while (rem >= coinDenoms[i] && notes.length < 6) {
+            notes.push({ valueGr: coinDenoms[i], isCoin: true, isFake: false, defect: null, wearType: null, suspectAlert: false });
+            rem -= coinDenoms[i];
+          }
+        }
+        if (rem > 0) notes.push({ valueGr: 100, isCoin: true, isFake: false, defect: null, wearType: null, suspectAlert: false });
+      } else {
+        const floorGr = Math.max(safeTotal, minBankGr);
+        let chosenIdx = bankValues.findIndex((v) => v >= floorGr);
+        if (chosenIdx < 0) chosenIdx = bankValues.length - 1;
+        if (minBankGr <= 0 && payWithBig && chosenIdx < bankValues.length - 1) {
+          if (chosenIdx < 4 || (tier >= 4 && chance(0.40)) || (opts.paydayBoost && chance(0.32))) chosenIdx += 1;
+        }
+
+        if (bankValues[chosenIdx] >= safeTotal) {
+          const val = bankValues[chosenIdx];
+          const bSpec = dane.BANKNOTE_MAP.get(val);
+          notes.push({
+            valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
+            serial: makeSerial(bSpec && bSpec.serialPrefix)
+          });
+        } else {
+          let rem = safeTotal;
+          for (let i = bankValues.length - 1; i >= 0 && rem > 0; i--) {
+            while (rem >= bankValues[i]) {
+              const val = bankValues[i];
+              const bSpec = dane.BANKNOTE_MAP.get(val);
+              notes.push({
+                valueGr: val, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false,
+                serial: makeSerial(bSpec && bSpec.serialPrefix)
+              });
+              rem -= val;
+            }
+          }
+          if (rem > 0) {
+            notes.push({ valueGr: 1000, isCoin: false, isFake: false, defect: null, wearType: null, suspectAlert: false, serial: makeSerial('MC') });
+          }
         }
       }
     }
 
-    const fakeChance = forceFake
-      ? 1.0
-      : (allowFake && day >= 2 ? clamp(0.036 + Math.min(0.024, day * 0.004) + fakeBonus, 0.036, 0.24) : 0);
+    const baseFake = allowFake && day >= 2 ? (0.036 + Math.min(0.024, day * 0.004) + fakeBonus) * (diffSpec.fakeMult || 1.0) : 0;
+    const fakeChance = forceFake ? 1.0 : clamp(baseFake, 0, 0.28);
 
     const eligibleFakeNotes = notes.filter((n) => !n.isCoin && n.valueGr >= 2000);
     const allPaperNotes = notes.filter((n) => !n.isCoin);
@@ -1089,14 +975,9 @@
       targetNote.uvNote = defect.uvNote || defect.hint;
       targetNote.suspectAlert = true;
       targetNote.suspectReason = pick(SUSPECT_ALERT_REASONS);
-      if (defect.id === 'typo') {
-        targetNote.fakeBankText = pick(defect.bankTexts);
-      } else if (defect.id === 'wrong_color') {
-        const others = bankValues.filter((v) => v !== targetNote.valueGr);
-        targetNote.wrongColorValueGr = pick(others);
-      } else if (defect.id === 'portrait') {
-        targetNote.fakePortraitGag = pick(['sunglasses', 'clown_nose', 'no_crown']);
-      }
+      if (defect.id === 'typo') targetNote.fakeBankText = pick(defect.bankTexts);
+      else if (defect.id === 'wrong_color') targetNote.wrongColorValueGr = pick(bankValues.filter((v) => v !== targetNote.valueGr));
+      else if (defect.id === 'portrait') targetNote.fakePortraitGag = pick(['sunglasses', 'clown_nose', 'no_crown']);
       hasSuspectAlert = true;
       suspectReason = targetNote.suspectReason;
     } else if (allowFake && allPaperNotes.length > 0 && Array.isArray(dane.BANKNOTE_WEAR_TYPES) && dane.BANKNOTE_WEAR_TYPES.length > 0 && chance(0.095)) {
@@ -1112,10 +993,11 @@
       suspectReason = wornNote.suspectReason;
     }
 
-    paidGr = notes.reduce((sum, n) => sum + n.valueGr, 0);
+    const paidGr = notes.reduce((sum, n) => sum + n.valueGr, 0);
     return {
       notes,
       paidGr,
+      isExactPayment: isExactPayment && paidGr === safeTotal,
       hasFake: notes.some((n) => n.isFake),
       hasSuspectAlert,
       suspectReason
@@ -1147,6 +1029,18 @@
   }
 
   function buildSmallTalkLine(session, dayEvt, persObj) {
+    if (session && session.marginMode === 'high' && chance(0.28)) {
+      return pick([
+        'Dzień dobry! Ceny dzisiaj trochę w górę poszły, co? No ale jak trzeba, to biorę.',
+        'Hej! Drogo tu dzisiaj u pana, ale przynajmniej blisko pod blokiem.'
+      ]);
+    }
+    if (session && session.marginMode === 'low' && chance(0.28)) {
+      return pick([
+        'Dzień dobry! Ale fajne ceny dzisiaj macie — aż miło zaglądać!',
+        'Hej! Słyszałem na osiedlu, że dziś u was taniej niż w markecie!'
+      ]);
+    }
     if (session.weather === 'rain' && chance(0.45)) {
       return pick([
         'Dzień dobry! Ale dzisiaj leje, aż szyba zaparowała...',
@@ -1166,9 +1060,7 @@
         'Witam! Dziś dzień wypłaty, pewnie portfele cięższe niż zwykle?'
       ]);
     }
-    if (persObj && Array.isArray(persObj.intros) && persObj.intros.length > 0) {
-      return pick(persObj.intros);
-    }
+    if (persObj && Array.isArray(persObj.intros) && persObj.intros.length > 0) return pick(persObj.intros);
     return 'Dzień dobry! Jak tam dzisiaj ruch przy okienku?';
   }
 
@@ -1176,7 +1068,6 @@
     const dane = D();
     const steps = [];
 
-    // Jeśli stały bywalec ma dług w Zeszycie „Na krechę”, wspomina o spłacie od razu!
     if (extras && extras.repayCreditGr > 0) {
       steps.push({
         text: `Cześć! Przede wszystkim oddaję ${dane.formatPln(extras.repayCreditGr)}, które ostatnio zapisałeś mi w zeszycie na krechę!`,
@@ -1185,94 +1076,42 @@
     }
 
     if (customSpec && Array.isArray(customSpec.introLines) && customSpec.introLines.length > 0) {
-      for (let i = 0; i < customSpec.introLines.length; i++) {
-        steps.push({ text: customSpec.introLines[i], revealsOrder: false });
-      }
+      for (let i = 0; i < customSpec.introLines.length; i++) steps.push({ text: customSpec.introLines[i], revealsOrder: false });
     } else if (regularSpec) {
       if (visitCount <= 1 && Array.isArray(regularSpec.firstVisitLines)) {
-        for (let i = 0; i < regularSpec.firstVisitLines.length; i++) {
-          steps.push({ text: regularSpec.firstVisitLines[i], revealsOrder: false });
-        }
+        for (let i = 0; i < regularSpec.firstVisitLines.length; i++) steps.push({ text: regularSpec.firstVisitLines[i], revealsOrder: false });
       } else if (Array.isArray(regularSpec.returnVisitLines) && regularSpec.returnVisitLines.length > 0) {
         steps.push({ text: pick(regularSpec.returnVisitLines), revealsOrder: false });
       }
     } else if (visitType === 'parcel') {
-      steps.push({
-        text: pick([
-          'Dzień dobry! Dostałem SMS-a, że moja Paczka w Kiosku czeka do odbioru.',
-          'Hej, przyszedłem odebrać przesyłkę z waszego magazynu paczek.'
-        ]),
-        revealsOrder: false
-      });
+      steps.push({ text: pick(['Dzień dobry! Dostałem SMS-a, że moja Paczka w Kiosku czeka do odbioru.', 'Hej, przyszedłem odebrać przesyłkę z waszego magazynu paczek.']), revealsOrder: false });
     } else if (visitType === 'parcel_send') {
-      steps.push({
-        text: pick([
-          'Dzień dobry! Chciałbym nadać przez wasz kiosk niebieską paczkę kurierską.',
-          'Hej, można u was nadać paczkę? Mam już wygenerowany kod nadania.'
-        ]),
-        revealsOrder: false
-      });
+      steps.push({ text: pick(['Dzień dobry! Chciałbym nadać przez wasz kiosk niebieską paczkę kurierską.', 'Hej, można u was nadać paczkę? Mam już wygenerowany kod nadania.']), revealsOrder: false });
     } else if (visitType === 'topup') {
-      steps.push({
-        text: pick([
-          'Dzień dobry, skończyły mi się środki na karcie w telefonie.',
-          'Hej, zrobisz mi szybkie doładowanie telefonu na terminalu?'
-        ]),
-        revealsOrder: false
-      });
+      steps.push({ text: pick(['Dzień dobry, skończyły mi się środki na karcie w telefonie.', 'Hej, zrobisz mi szybkie doładowanie telefonu na terminalu?']), revealsOrder: false });
     } else if (visitType === 'exchange') {
-      steps.push({
-        text: pick([
-          'Przepraszam, nic nie kupuję — poratujesz drobniejszymi do biletomatu?',
-          'Dzień dobry, da radę rozmienić mi grubszy banknot w szufladzie?'
-        ]),
-        revealsOrder: false
-      });
+      steps.push({ text: pick(['Przepraszam, nic nie kupuję — poratujesz drobniejszymi do biletomatu?', 'Dzień dobry, da radę rozmienić mi grubszy banknot w szufladzie?']), revealsOrder: false });
     } else if (chance((persObj && persObj.smallTalkRate) || 0.50)) {
       steps.push({ text: buildSmallTalkLine(session, dayEvt, persObj), revealsOrder: false });
     }
 
     if (visitType === 'parcel') {
-      steps.push({
-        text: `Kod odbioru mojej paczki to ${extras.parcelCode}. Wpisz go proszę na terminalu i znajdź pudełko!`,
-        revealsOrder: true
-      });
+      steps.push({ text: `Kod odbioru mojej paczki to ${extras.parcelCode}. Wpisz go proszę na terminalu i znajdź pudełko!`, revealsOrder: true });
     } else if (visitType === 'parcel_send') {
-      steps.push({
-        text: `Paczka leci do miasta ${extras.sendCity}, kod nadania: ${extras.sendCode}. Wpisz kod na terminalu i odłóż paczkę na wolny slot regału!`,
-        revealsOrder: true
-      });
+      steps.push({ text: `Paczka leci do miasta ${extras.sendCity}, kod nadania: ${extras.sendCode}. Wpisz kod na terminalu i odłóż paczkę na wolny slot regału!`, revealsOrder: true });
     } else if (visitType === 'topup') {
-      steps.push({
-        text: `Poproszę doładowanie ${extras.topupOperator} za ${dane.formatPln(extras.topupAmountGr)}. Wpisz kwotę na terminalu, płacę gotówką!`,
-        revealsOrder: true
-      });
+      steps.push({ text: `Poproszę doładowanie ${extras.topupOperator} za ${dane.formatPln(extras.topupAmountGr)}. Wpisz kwotę na terminalu, płacę gotówką!`, revealsOrder: true });
     } else if (visitType === 'exchange') {
-      steps.push({
-        text: `Rozmień proszę te ${dane.formatPln(extras.exchangeNoteGr)} na mniejsze nominały. Dzięki wielkie!`,
-        revealsOrder: true
-      });
+      steps.push({ text: `Rozmień proszę te ${dane.formatPln(extras.exchangeNoteGr)} na mniejsze nominały. Dzięki wielkie!`, revealsOrder: true });
     } else if (visitType === 'scratch_win') {
-      steps.push({
-        text: `Hej! Wygrałem w zdrapce ${dane.formatPln(extras.scratchPrizeGr)}! Wypłacisz nagrodę z kasy?`,
-        revealsOrder: true
-      });
+      steps.push({ text: `Hej! Wygrałem w zdrapce ${dane.formatPln(extras.scratchPrizeGr)}! Wypłacisz nagrodę z kasy?`, revealsOrder: true });
     } else {
-      steps.push({
-        text: buildOrderSentence(requests, persObj),
-        revealsOrder: true
-      });
+      steps.push({ text: buildOrderSentence(requests, persObj), revealsOrder: true });
 
       if (!customSpec && persObj && persObj.id !== 'hurried' && chance(0.28)) {
         const payNote = paymentMethod === 'card'
-          ? pick([
-              'Tylko zaznaczam — będę płacić zbliżeniowo kartą.',
-              'Zeskanuj wszystko spokojnie, zapłacę kartą.'
-            ])
-          : pick([
-              'Mam gotówkę z Banku Mecepy, tylko sprawdź czy będzie jak wydać.',
-              'Płacę gotówką, na spokojnie.'
-            ]);
+          ? pick(['Tylko zaznaczam — będę płacić zbliżeniowo kartą.', 'Zeskanuj wszystko spokojnie, zapłacę kartą.'])
+          : pick(['Mam gotówkę z Banku Mecepy, tylko sprawdź czy będzie jak wydać.', 'Płacę gotówką, na spokojnie.']);
         steps.push({ text: payNote, revealsOrder: true });
       }
     }
@@ -1288,25 +1127,13 @@
     if (edgeCase) {
       if (ageYears === 17) {
         y = currentDate.y - 18;
-        if (currentDate.m < 12) {
-          m = randInt(currentDate.m + 1, 12);
-          d = randInt(1, 28);
-        } else if (currentDate.d < 28) {
-          m = 12;
-          d = randInt(currentDate.d + 1, 28);
-        } else {
-          y = currentDate.y - 17;
-          m = randInt(1, 6);
-        }
+        if (currentDate.m < 12) { m = randInt(currentDate.m + 1, 12); d = randInt(1, 28); }
+        else if (currentDate.d < 28) { m = 12; d = randInt(currentDate.d + 1, 28); }
+        else { y = currentDate.y - 17; m = randInt(1, 6); }
       } else if (ageYears === 18) {
         y = currentDate.y - 18;
-        if (currentDate.m > 1) {
-          m = randInt(1, currentDate.m - 1);
-          d = randInt(1, 28);
-        } else {
-          m = 1;
-          d = Math.max(1, currentDate.d - randInt(0, Math.max(0, currentDate.d - 1)));
-        }
+        if (currentDate.m > 1) { m = randInt(1, currentDate.m - 1); d = randInt(1, 28); }
+        else { m = 1; d = Math.max(1, currentDate.d - randInt(0, Math.max(0, currentDate.d - 1))); }
       }
     }
     return { y, m, d };
@@ -1325,6 +1152,7 @@
 
   function generateClient(session, opts = {}) {
     const dane = D();
+    const diffSpec = typeof dane.getDifficultySpec === 'function' ? dane.getDifficultySpec(session) : { id: 'normal', fakeMult: 1, patienceEnabled: false };
     const repTier = dane.getReputationTier(session.reputation);
     const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
     const hasTerminal5G = dane.hasUpgrade(session, 'eq_fast_terminal');
@@ -1335,11 +1163,9 @@
     const visitCount = (regularSpec && session && session._regularVisits) ? (session._regularVisits[regularSpec.id] || 1) : 1;
 
     let tierObj = CLIENT_TIERS[0];
-    if (customSpec && customSpec.tier) {
-      tierObj = CLIENT_TIERS[clamp(customSpec.tier - 1, 0, 3)];
-    } else if (regularSpec && regularSpec.tier) {
-      tierObj = CLIENT_TIERS[clamp(regularSpec.tier - 1, 0, 3)];
-    } else {
+    if (customSpec && customSpec.tier) tierObj = CLIENT_TIERS[clamp(customSpec.tier - 1, 0, 3)];
+    else if (regularSpec && regularSpec.tier) tierObj = CLIENT_TIERS[clamp(regularSpec.tier - 1, 0, 3)];
+    else {
       const richRoll = Math.random();
       const richThreshold = clamp(repTier.richChance + (hasLed ? 0.14 : 0) + (dayEvt.id === 'payday' ? 0.15 : 0), 0.04, 0.78);
       if (richRoll < richThreshold * 0.28 && session.day >= 2) tierObj = CLIENT_TIERS[3];
@@ -1353,7 +1179,6 @@
       || (tierObj.tier === 3 ? pick(['hurried', 'grumpy', 'polite']) : pick(PERSONALITY_KEYS));
     const persObj = PERSONALITIES[persKey] || PERSONALITIES.chill_regular;
 
-    // Dostępne typy wizyt usługowych (v3.3: odbiór + nadanie + doładowanie + rozmienienie + zdrapka)
     const waitingPickupParcels = (session.parcels || []).filter((p) => !p.pickedUp && p.direction !== 'send');
     const freeParcelSlots = typeof dane.getFreeParcelSlotIndices === 'function' ? dane.getFreeParcelSlotIndices(session) : [];
     const canScratchWin = dane.hasUpgrade(session, 'lic_press_scratch') && session.day >= 2;
@@ -1361,20 +1186,13 @@
 
     if (!customSpec && visitType === 'shopping' && !opts.forceShopping) {
       const serviceRoll = Math.random();
-      if (waitingPickupParcels.length > 0 && serviceRoll < 0.13) {
-        visitType = 'parcel';
-      } else if (freeParcelSlots.length > 0 && serviceRoll >= 0.13 && serviceRoll < 0.25) {
-        visitType = 'parcel_send';
-      } else if (serviceRoll >= 0.25 && serviceRoll < 0.34) {
-        visitType = 'topup';
-      } else if (session.day >= 2 && serviceRoll >= 0.34 && serviceRoll < 0.41) {
-        visitType = 'exchange';
-      } else if (canScratchWin && serviceRoll >= 0.41 && serviceRoll < 0.49) {
-        visitType = 'scratch_win';
-      }
+      if (waitingPickupParcels.length > 0 && serviceRoll < 0.13) visitType = 'parcel';
+      else if (freeParcelSlots.length > 0 && serviceRoll >= 0.13 && serviceRoll < 0.25) visitType = 'parcel_send';
+      else if (serviceRoll >= 0.25 && serviceRoll < 0.34) visitType = 'topup';
+      else if (session.day >= 2 && serviceRoll >= 0.34 && serviceRoll < 0.41) visitType = 'exchange';
+      else if (canScratchWin && serviceRoll >= 0.41 && serviceRoll < 0.49) visitType = 'scratch_win';
     }
 
-    // --- BUDOWANIE LISTY PRÓŚB (FUZZY + EXACT Z POPYTEM POGODOWYM I HITEM DNIA) ---
     const requests = [];
     let hasAge18Item = false;
 
@@ -1385,34 +1203,24 @@
       const pool = inStock.length > 0 ? inStock : unlocked;
 
       if (customSpec && typeof customSpec.requestFactory === 'function') {
-        const customReqs = customSpec.requestFactory(session) || [];
-        customReqs.forEach((r) => requests.push(r));
+        (customSpec.requestFactory(session) || []).forEach((r) => requests.push(r));
       } else if (regularSpec) {
         const wantCount = randInt(1, Math.min(3, Math.max(1, pool.length)));
         const prefProds = (regularSpec.preferredItems || [])
           .map((id) => getProductByIdSafe(id))
           .filter((p) => p && dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
-        const eligibleFuzzy = getEligibleFuzzyTemplates(session, pool).filter((t) =>
-          (regularSpec.fuzzyTemplates || []).indexOf(t.id) >= 0
-        );
+        const eligibleFuzzy = getEligibleFuzzyTemplates(session, pool).filter((t) => (regularSpec.fuzzyTemplates || []).indexOf(t.id) >= 0);
         const usedIds = new Set();
         const usedTpls = new Set();
 
         for (let i = 0; i < wantCount; i++) {
           if (eligibleFuzzy.length > 0 && chance(0.42)) {
             const availT = eligibleFuzzy.filter((t) => !usedTpls.has(t.id));
-            if (availT.length > 0) {
-              const t = pick(availT);
-              usedTpls.add(t.id);
-              requests.push(makeFuzzyRequest(t, i + 1));
-              continue;
-            }
+            if (availT.length > 0) { const t = pick(availT); usedTpls.add(t.id); requests.push(makeFuzzyRequest(t, i + 1)); continue; }
           }
           const availPref = prefProds.filter((p) => !usedIds.has(p.id));
           const availAny = pool.filter((p) => !usedIds.has(p.id));
-          const chosen = availPref.length > 0
-            ? pickWeightedProduct(availPref, session, tierObj.tier)
-            : pickWeightedProduct(availAny, session, tierObj.tier);
+          const chosen = availPref.length > 0 ? pickWeightedProduct(availPref, session, tierObj.tier) : pickWeightedProduct(availAny, session, tierObj.tier);
           if (!chosen) break;
           usedIds.add(chosen.id);
           requests.push(makeExactRequest(chosen, i + 1));
@@ -1425,17 +1233,10 @@
         const usedProdIds = new Set();
 
         for (let i = 0; i < count; i++) {
-          const wantFuzzy = fuzzyPool.length > 0 && chance(tierObj.fuzzyRate);
-          if (wantFuzzy) {
+          if (fuzzyPool.length > 0 && chance(tierObj.fuzzyRate)) {
             const availTpls = fuzzyPool.filter((t) => !usedTplIds.has(t.id));
-            if (availTpls.length > 0) {
-              const chosenTpl = pick(availTpls);
-              usedTplIds.add(chosenTpl.id);
-              requests.push(makeFuzzyRequest(chosenTpl, i + 1));
-              continue;
-            }
+            if (availTpls.length > 0) { const t = pick(availTpls); usedTplIds.add(t.id); requests.push(makeFuzzyRequest(t, i + 1)); continue; }
           }
-
           const availProds = pool.filter((p) => !usedProdIds.has(p.id));
           if (availProds.length === 0) break;
           const chosenProd = pickWeightedProduct(availProds, session, tierObj.tier);
@@ -1445,12 +1246,9 @@
         }
       }
 
-      requests.forEach((r) => {
-        if (r.age18) hasAge18Item = true;
-      });
+      requests.forEach((r) => { if (r.age18) hasAge18Item = true; });
     }
 
-    // --- WIEK, KONTROLA 18+ I WYGLĄD ---
     let ageGroup = pick(['young', 'adult', 'adult', 'senior']);
     let ageYears = 30;
     let edgeDob = Boolean(customSpec && customSpec.forceEdgeMinor);
@@ -1465,21 +1263,10 @@
     } else if (hasAge18Item) {
       const minorChance = dayEvt.id === 'inspection_day' ? 0.34 : 0.24;
       const roll18 = Math.random();
-      if (roll18 < minorChance) {
-        ageGroup = 'minor';
-        ageYears = pick([15, 16, 17, 17]);
-        edgeDob = ageYears === 17 && chance(0.55);
-      } else if (roll18 < 0.56) {
-        ageGroup = 'young';
-        ageYears = randInt(18, 22);
-        edgeDob = ageYears === 18 && chance(0.55);
-      } else if (roll18 < 0.82) {
-        ageGroup = 'adult';
-        ageYears = randInt(25, 52);
-      } else {
-        ageGroup = 'senior';
-        ageYears = randInt(56, 74);
-      }
+      if (roll18 < minorChance) { ageGroup = 'minor'; ageYears = pick([15, 16, 17, 17]); edgeDob = ageYears === 17 && chance(0.55); }
+      else if (roll18 < 0.56) { ageGroup = 'young'; ageYears = randInt(18, 22); edgeDob = ageYears === 18 && chance(0.55); }
+      else if (roll18 < 0.82) { ageGroup = 'adult'; ageYears = randInt(25, 52); }
+      else { ageGroup = 'senior'; ageYears = randInt(56, 74); }
     } else {
       if (ageGroup === 'young') ageYears = randInt(16, 23);
       else if (ageGroup === 'adult') ageYears = randInt(24, 54);
@@ -1496,26 +1283,12 @@
     const isAdult = dane.isBirthDateAdult(dob, session.date);
     const appearance = regularSpec
       ? Object.assign({ gender, ageGroup: !isAdult ? 'minor' : ageGroup }, regularSpec.appearance)
-      : generateAppearance({
-          gender,
-          ageGroup: !isAdult ? 'minor' : ageGroup,
-          tier: tierObj.tier,
-          personality: persObj.id,
-          patch: customSpec && customSpec.appearancePatch
-        });
+      : generateAppearance({ gender, ageGroup: !isAdult ? 'minor' : ageGroup, tier: tierObj.tier, personality: persObj.id, patch: customSpec && customSpec.appearancePatch });
 
-    // --- DANE SPECYFICZNE DLA USŁUG v3.3 ---
-    let parcelTarget = null;
-    let sendCode = '';
-    let sendCity = '';
-    let topupOffer = null;
-    let topupOperator = '';
-    let exchangeNoteGr = 0;
-    let scratchPrizeGr = 0;
+    let parcelTarget = null, sendCode = '', sendCity = '', topupOffer = null, topupOperator = '', exchangeNoteGr = 0, scratchPrizeGr = 0;
 
-    if (visitType === 'parcel') {
-      parcelTarget = pick(waitingPickupParcels);
-    } else if (visitType === 'parcel_send') {
+    if (visitType === 'parcel') parcelTarget = pick(waitingPickupParcels);
+    else if (visitType === 'parcel_send') {
       const usedCodes = new Set((session.parcels || []).map((p) => p.code));
       sendCode = String(randInt(1000, 9999));
       while (usedCodes.has(sendCode)) sendCode = String(randInt(1000, 9999));
@@ -1523,11 +1296,8 @@
     } else if (visitType === 'topup') {
       topupOffer = pick(dane.TOPUP_OFFERS || [{ amountGr: 2000, feeGr: 200, operators: ['MecepyTel'] }]);
       topupOperator = pick(topupOffer.operators || ['MecepyTel']);
-    } else if (visitType === 'exchange') {
-      exchangeNoteGr = chance(0.65) ? 5000 : 10000;
-    } else if (visitType === 'scratch_win') {
-      scratchPrizeGr = pick([1000, 2000, 5000]);
-    }
+    } else if (visitType === 'exchange') exchangeNoteGr = chance(0.65) ? 5000 : 10000;
+    else if (visitType === 'scratch_win') scratchPrizeGr = pick([1000, 2000, 5000]);
 
     let paymentMethod = 'cash';
     if (visitType === 'shopping') {
@@ -1535,58 +1305,35 @@
       else paymentMethod = chance(clamp(tierObj.cardChance + (dayEvt.cardBonus || 0), 0.08, 0.85)) ? 'card' : 'cash';
     }
 
-    // Zeszyt „Na krechę” — sprawdź istniejący dług lub potencjalną prośbę stałego bywalca
     const creditTabs = (session && session.creditTabs) || {};
     const repayCreditGr = (regularSpec && Number(creditTabs[regularSpec.id]) > 0) ? Number(creditTabs[regularSpec.id]) : 0;
-    const wantsCreditShortageGr = (
-      regularSpec && !repayCreditGr && visitType === 'shopping' && paymentMethod === 'cash' &&
-      visitCount >= 2 && chance(0.22)
-    ) ? pick([200, 300, 400, 500]) : 0;
+    const wantsCreditShortageGr = (regularSpec && !repayCreditGr && visitType === 'shopping' && paymentMethod === 'cash' && visitCount >= 2 && chance(0.22))
+      ? pick([200, 300, 400, 500]) : 0;
 
     const dialogSteps = buildDialogSteps(
-      session, visitType, requests, customSpec, regularSpec, visitCount,
-      dayEvt, persObj, paymentMethod,
-      {
-        repayCreditGr,
-        parcelCode: parcelTarget ? parcelTarget.code : '',
-        sendCode,
-        sendCity,
-        topupAmountGr: topupOffer ? topupOffer.amountGr : 0,
-        topupOperator,
-        exchangeNoteGr,
-        scratchPrizeGr
-      }
+      session, visitType, requests, customSpec, regularSpec, visitCount, dayEvt, persObj, paymentMethod,
+      { repayCreditGr, parcelCode: parcelTarget ? parcelTarget.code : '', sendCode, sendCity, topupAmountGr: topupOffer ? topupOffer.amountGr : 0, topupOperator, exchangeNoteGr, scratchPrizeGr }
     );
     const startsRevealed = Boolean(dialogSteps[0] && dialogSteps[0].revealsOrder);
 
-    let canRethink = false;
-    let canAddOn = false;
+    let canRethink = false, canAddOn = false;
     if (visitType === 'shopping' && !customSpec) {
-      if (requests.length >= 2 && chance(0.11)) {
-        canRethink = true;
-      } else if (requests.length <= 3 && chance(0.13)) {
-        canAddOn = true;
-      }
+      const rethinkProb = session.marginMode === 'high' ? 0.18 : 0.11;
+      if (requests.length >= 2 && chance(rethinkProb)) canRethink = true;
+      else if (requests.length <= 3 && chance(0.13)) canAddOn = true;
     }
 
-    const cardFailsOnce = !hasTerminal5G && visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(0.09);
+    const cardFailsOnce = !hasTerminal5G && visitType === 'shopping' && paymentMethod === 'card' && !customSpec && session.day >= 2 && chance(diffSpec.id === 'hard' ? 0.14 : 0.08);
 
-    // Wstępny banknot dla rozmieniania (exchange) — od razu generowany z szansą na fałszywkę!
-    let initPaymentNotes = [];
-    let initPaidGr = 0;
-    let initHasFake = false;
-    let initHasSuspect = false;
-    let initSuspectReason = '';
+    let initPaymentNotes = [], initPaidGr = 0, initHasFake = false, initHasSuspect = false, initSuspectReason = '';
     if (visitType === 'exchange') {
       const exPay = buildCashPayment(exchangeNoteGr, tierObj.tier, true, session.day || 1, {
         exactSingleBanknoteGr: exchangeNoteGr,
-        fakeBonus: (dayEvt.fakeBonus || 0) + 0.04
+        fakeBonus: (dayEvt.fakeBonus || 0) + 0.04,
+        difficulty: session.difficulty || 'normal'
       });
-      initPaymentNotes = exPay.notes;
-      initPaidGr = exPay.paidGr;
-      initHasFake = exPay.hasFake;
-      initHasSuspect = Boolean(exPay.hasSuspectAlert);
-      initSuspectReason = exPay.suspectReason || '';
+      initPaymentNotes = exPay.notes; initPaidGr = exPay.paidGr; initHasFake = exPay.hasFake;
+      initHasSuspect = Boolean(exPay.hasSuspectAlert); initSuspectReason = exPay.suspectReason || '';
     }
 
     return {
@@ -1613,26 +1360,21 @@
       hasAge18Item,
       appearance,
       requests,
-      // Paczki (odbiór i nadanie)
       parcelId: parcelTarget ? parcelTarget.id : null,
       parcelCode: parcelTarget ? parcelTarget.code : null,
       parcelVerified: false,
       sendCode,
       sendCity,
       sendRegistered: false,
-      // Doładowanie telefonu
       topupAmountGr: topupOffer ? topupOffer.amountGr : 0,
       topupFeeGr: topupOffer ? topupOffer.feeGr : 0,
       topupOperator,
       topupVerified: false,
-      // Rozmienianie banknotu
       exchangeNoteGr,
-      // Zeszyt „Na krechę”
       repayCreditGr,
       creditRepaid: false,
       wantsCreditShortageGr,
-      creditDecision: null, // null | 'granted' | 'refused'
-      // Zdrapka
+      creditDecision: null,
       scratchPrizeGr,
       dialogSteps,
       dialogIndex: 0,
@@ -1648,6 +1390,7 @@
       forceMinBanknoteGr: (customSpec && customSpec.forceMinBanknoteGr) || 0,
       paymentNotes: initPaymentNotes,
       paidTotalGr: initPaidGr,
+      isExactCashPayment: false,
       hasFakeNote: initHasFake,
       hasSuspectAlert: initHasSuspect,
       suspectAlertReason: initSuspectReason,
@@ -1657,14 +1400,20 @@
       idCardShown: false,
       minorBribeActive: false,
       totalActualGr: visitType === 'topup' ? (topupOffer ? topupOffer.amountGr : 0) : 0,
+      totalWholesaleCostGr: 0,
       chargedGr: 0,
       expectedChangeGr: visitType === 'exchange' ? exchangeNoteGr : 0,
       mistakes: 0,
       yellowMatches: 0,
-      strictChange: customSpec && customSpec.strictChange !== undefined
-        ? Boolean(customSpec.strictChange)
-        : (persObj.id === 'grumpy' ? true : tierObj.strictChange),
+      strictChange: diffSpec.id === 'hard'
+        ? true
+        : (customSpec && customSpec.strictChange !== undefined
+            ? Boolean(customSpec.strictChange)
+            : (persObj.id === 'grumpy' ? true : tierObj.strictChange)),
       tipBaseGr: tierObj.tipBaseGr + ((customSpec && customSpec.tipBonusGr) || 0) + (persObj.id === 'polite' ? 120 : 0) + (regularSpec && visitCount >= 2 ? 100 : 0),
+      waitTimeSec: 0,
+      patienceMaxSec: persObj.id === 'hurried' ? 45 : 65,
+      patienceTipMult: 1.0,
       mood: 'neutral',
       state: 'entering',
       enterProgress: 0,
@@ -1681,7 +1430,7 @@
   }
 
   // =========================================================================
-  // 6. DIALOGI ETAPOWE, DOPASOWANIE, ROZMYŚLANIE SIĘ, DOKŁADKI I POŻEGNANIA
+  // 6. DIALOGI ETAPOWE, DOPASOWANIE, ROZMYŚLANIE SIĘ, DOKŁADKI I PŁATNOŚĆ
   // =========================================================================
   function getFarewellLine(client, outcome = 'happy') {
     const pers = PERSONALITIES[(client && client.personality) || 'chill_regular'] || PERSONALITIES.chill_regular;
@@ -1693,13 +1442,9 @@
   }
 
   function advanceDialog(client) {
-    if (!client || !Array.isArray(client.dialogSteps) || client.dialogSteps.length === 0) {
-      return { done: true, revealedNow: false };
-    }
+    if (!client || !Array.isArray(client.dialogSteps) || client.dialogSteps.length === 0) return { done: true, revealedNow: false };
     const prevRevealed = Boolean(client.orderRevealed);
-    if (client.dialogIndex < client.dialogSteps.length - 1) {
-      client.dialogIndex += 1;
-    }
+    if (client.dialogIndex < client.dialogSteps.length - 1) client.dialogIndex += 1;
     const step = client.dialogSteps[client.dialogIndex];
     if (step) {
       client.currentSpeech = step.text;
@@ -1708,14 +1453,8 @@
     }
     const done = client.dialogIndex >= client.dialogSteps.length - 1;
     if (done) client.orderRevealed = true;
-    if (client.orderRevealed && client.state === 'dialog') {
-      client.state = 'ordering';
-    }
-    return {
-      done,
-      revealedNow: !prevRevealed && Boolean(client.orderRevealed),
-      step
-    };
+    if (client.orderRevealed && client.state === 'dialog') client.state = 'ordering';
+    return { done, revealedNow: !prevRevealed && Boolean(client.orderRevealed), step };
   }
 
   function skipDialogToOrder(client) {
@@ -1733,9 +1472,7 @@
 
   function matchProductToRequests(client, prod) {
     const dane = D();
-    if (!client || !prod || !Array.isArray(client.requests)) {
-      return { grade: 'red', req: null, reason: 'Tego klient wcale nie chciał!' };
-    }
+    if (!client || !prod || !Array.isArray(client.requests)) return { grade: 'red', req: null, reason: 'Tego klient wcale nie chciał!' };
 
     const openReqs = client.requests.filter((r) => r.status === 'pending' && r.fulfilled.length < r.qty);
     let yellowCandidate = null;
@@ -1775,7 +1512,6 @@
     client.pendingRemoveItemUid = chosen.trayUid;
     client.currentSpeech = `Eee, wie pan co? Jednak rezygnuję z ${prod ? prod.name.toLowerCase() : 'tego produktu'} — wykasuj to z kasy!`;
     client.talkTimer = 2.0;
-
     return { triggered: true, trayUid: chosen.trayUid, prod, speech: client.currentSpeech };
   }
 
@@ -1805,13 +1541,14 @@
     client.state = 'ordering';
     client.currentSpeech = `A! Jeszcze sobie przypomniałem — dorzucę ${newReq.spokenLabel}!`;
     client.talkTimer = 1.9;
-
     return { triggered: true, newReq, prod: chosen, speech: client.currentSpeech };
   }
 
   function prepareClientPayment(client, session, trayItems) {
+    const dane = D();
     const dayEvt = getDayEventById((session && session.dayEvent) || 'normal');
     let actualGr = 0;
+    let wholesaleCostGr = 0;
     let has18OnTray = false;
 
     for (let i = 0; i < (trayItems || []).length; i++) {
@@ -1819,24 +1556,29 @@
       if (it.kind !== 'product') continue;
       const p = getProductByIdSafe(it.prodId);
       if (p) {
-        actualGr += p.priceGr;
+        const effPrice = typeof dane.getEffectiveProductPriceGr === 'function' ? dane.getEffectiveProductPriceGr(session, p) : p.priceGr;
+        actualGr += effPrice;
+        wholesaleCostGr += typeof dane.getUnitWholesaleCostGr === 'function' ? dane.getUnitWholesaleCostGr(session, p) : Math.round(p.packCostGr / Math.max(1, p.packSize));
         if (p.age18) has18OnTray = true;
       }
     }
 
     client.totalActualGr = actualGr;
+    client.totalWholesaleCostGr = wholesaleCostGr;
     if (has18OnTray) client.hasAge18Item = true;
 
-    const targetPayGr = client.minorBribeActive ? Math.round(actualGr * 1.35) : actualGr;
+    const targetPayGr = client.minorBribeActive ? Math.round(actualGr * 1.60) : actualGr;
     if (client.paymentMethod === 'cash') {
       const pay = buildCashPayment(targetPayGr, client.tier, true, (session && session.day) || 1, {
         forceFakeNote: Boolean(client.forceFakeNote),
         forceMinBanknoteGr: client.forceMinBanknoteGr || 0,
         fakeBonus: dayEvt.fakeBonus || 0,
-        paydayBoost: dayEvt.id === 'payday'
+        paydayBoost: dayEvt.id === 'payday',
+        difficulty: (session && session.difficulty) || 'normal'
       });
       client.paymentNotes = pay.notes;
       client.paidTotalGr = pay.paidGr;
+      client.isExactCashPayment = Boolean(pay.isExactPayment);
       client.hasFakeNote = pay.hasFake;
       client.hasSuspectAlert = Boolean(pay.hasSuspectAlert);
       client.suspectAlertReason = pay.suspectReason || '';
@@ -1856,49 +1598,35 @@
       ctx.strokeStyle = nw === 'gold_chain' ? '#facc15' : '#cbd5e1';
       ctx.lineWidth = nw === 'gold_chain' ? 3.2 : 2.6;
       ctx.setLineDash([3.5, 1.5]);
-      ctx.beginPath();
-      ctx.arc(0, -sh + 4, 19, 0.25, Math.PI - 0.25);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -sh + 4, 19, 0.25, Math.PI - 0.25); ctx.stroke();
       ctx.setLineDash([]);
       if (nw === 'gold_chain') {
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.8;
+        ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.arc(0, -sh + 23, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     } else if (nw === 'pearls') {
       for (let a = 0.30; a <= Math.PI - 0.28; a += 0.28) {
-        const px = Math.cos(a) * 19;
-        const py = -sh + 4 + Math.sin(a) * 16;
-        ctx.fillStyle = '#f8fafc';
-        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.7;
+        const px = Math.cos(a) * 19, py = -sh + 4 + Math.sin(a) * 16;
+        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.7;
         ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     } else if (nw === 'choker') {
-      ctx.fillStyle = '#090d16';
-      ctx.fillRect(-14, -sh - 9, 28, 5);
+      ctx.fillStyle = '#090d16'; ctx.fillRect(-14, -sh - 9, 28, 5);
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(0, -sh - 5.5, 3.2, 0, Math.PI * 2); ctx.stroke();
     } else if (nw === 'scarf_knit') {
       const scCol = ap.outfitColor ? ap.outfitColor.accent : '#dc2626';
-      ctx.fillStyle = scCol;
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.4;
+      ctx.fillStyle = scCol; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.ellipse(0, -sh + 6, 31, 11.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       rRect(ctx, 10, -sh + 12, 14, 34, 4); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.2;
-      for (let sy = -sh + 18; sy < -sh + 42; sy += 6) {
-        ctx.beginPath(); ctx.moveTo(12, sy); ctx.lineTo(22, sy); ctx.stroke();
-      }
+      for (let sy = -sh + 18; sy < -sh + 42; sy += 6) { ctx.beginPath(); ctx.moveTo(12, sy); ctx.lineTo(22, sy); ctx.stroke(); }
     } else if (nw === 'lanyard') {
       ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(-14, -sh); ctx.lineTo(-4, -sh + 36);
-      ctx.moveTo(14, -sh); ctx.lineTo(4, -sh + 36);
-      ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-14, -sh); ctx.lineTo(-4, -sh + 36); ctx.moveTo(14, -sh); ctx.lineTo(4, -sh + 36); ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
       rRect(ctx, -11, -sh + 35, 22, 15, 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(-9, -sh + 37, 18, 4);
+      ctx.fillStyle = '#0284c7'; ctx.fillRect(-9, -sh + 37, 18, 4);
     }
     ctx.restore();
   }
@@ -1908,48 +1636,32 @@
     const outfit = ap.outfit;
 
     const bodyG = ctx.createLinearGradient(-sw, -sh, sw, 14);
-    bodyG.addColorStop(0, oc.hi);
-    bodyG.addColorStop(0.50, oc.main);
-    bodyG.addColorStop(1, oc.dark);
+    bodyG.addColorStop(0, oc.hi); bodyG.addColorStop(0.50, oc.main); bodyG.addColorStop(1, oc.dark);
 
     ctx.fillStyle = bodyG;
     ctx.beginPath();
-    ctx.moveTo(-sw, 18);
-    ctx.quadraticCurveTo(-sw * 0.96, -sh * 0.82, -sw * 0.42, -sh);
-    ctx.lineTo(sw * 0.42, -sh);
-    ctx.quadraticCurveTo(sw * 0.96, -sh * 0.82, sw, 18);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-sw, 18); ctx.quadraticCurveTo(-sw * 0.96, -sh * 0.82, -sw * 0.42, -sh);
+    ctx.lineTo(sw * 0.42, -sh); ctx.quadraticCurveTo(sw * 0.96, -sh * 0.82, sw, 18);
+    ctx.closePath(); ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-sw * 0.88, -sh * 0.56);
-    ctx.quadraticCurveTo(-sw * 0.72, -sh * 0.92, -sw * 0.36, -sh + 1);
-    ctx.moveTo(sw * 0.88, -sh * 0.56);
-    ctx.quadraticCurveTo(sw * 0.72, -sh * 0.92, sw * 0.36, -sh + 1);
+    ctx.moveTo(-sw * 0.88, -sh * 0.56); ctx.quadraticCurveTo(-sw * 0.72, -sh * 0.92, -sw * 0.36, -sh + 1);
+    ctx.moveTo(sw * 0.88, -sh * 0.56); ctx.quadraticCurveTo(sw * 0.72, -sh * 0.92, sw * 0.36, -sh + 1);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(8, 12, 20, 0.80)';
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(8, 12, 20, 0.80)'; ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-sw, 18);
-    ctx.quadraticCurveTo(-sw * 0.96, -sh * 0.82, -sw * 0.42, -sh);
-    ctx.lineTo(sw * 0.42, -sh);
-    ctx.quadraticCurveTo(sw * 0.96, -sh * 0.82, sw, 18);
+    ctx.moveTo(-sw, 18); ctx.quadraticCurveTo(-sw * 0.96, -sh * 0.82, -sw * 0.42, -sh);
+    ctx.lineTo(sw * 0.42, -sh); ctx.quadraticCurveTo(sw * 0.96, -sh * 0.82, sw, 18);
     ctx.stroke();
 
     if (outfit === 'suit' || outfit === 'trench' || outfit === 'goth_coat') {
       ctx.fillStyle = outfit === 'goth_coat' ? '#18181b' : ap.shirtColor;
-      ctx.beginPath();
-      ctx.moveTo(-18, -sh); ctx.lineTo(18, -sh); ctx.lineTo(0, -sh + 58); ctx.closePath();
-      ctx.fill();
-
+      ctx.beginPath(); ctx.moveTo(-18, -sh); ctx.lineTo(18, -sh); ctx.lineTo(0, -sh + 58); ctx.closePath(); ctx.fill();
       if (outfit === 'suit') {
         ctx.fillStyle = oc.accent;
-        ctx.beginPath();
-        ctx.moveTo(-5, -sh + 4); ctx.lineTo(5, -sh + 4); ctx.lineTo(7, -sh + 46); ctx.lineTo(0, -sh + 56); ctx.lineTo(-7, -sh + 46);
-        ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-5, -sh + 4); ctx.lineTo(5, -sh + 4); ctx.lineTo(7, -sh + 46); ctx.lineTo(0, -sh + 56); ctx.lineTo(-7, -sh + 46); ctx.closePath(); ctx.fill();
       }
       ctx.fillStyle = oc.dark;
       ctx.beginPath();
@@ -1961,90 +1673,58 @@
       ctx.fillStyle = ap.shirtColor;
       ctx.beginPath(); ctx.moveTo(-17, -sh); ctx.lineTo(17, -sh); ctx.lineTo(13, 18); ctx.lineTo(-13, 18); ctx.closePath(); ctx.fill();
       ctx.fillStyle = oc.dark;
-      for (let by = -sh + 20; by < 12; by += 16) {
-        ctx.beginPath(); ctx.arc(-14, by, 2.4, 0, Math.PI * 2); ctx.fill();
-      }
+      for (let by = -sh + 20; by < 12; by += 16) { ctx.beginPath(); ctx.arc(-14, by, 2.4, 0, Math.PI * 2); ctx.fill(); }
     } else if (outfit === 'bomber') {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath(); ctx.ellipse(0, -sh + 2, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(0, -sh + 8); ctx.lineTo(0, 18); ctx.stroke();
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(-3.5, -sh + 10, 2.2, 16);
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fillRect(-sw * 0.72, -sh + 26, 16, 22);
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(0, -sh + 2, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(0, -sh + 8); ctx.lineTo(0, 18); ctx.stroke();
+      ctx.fillStyle = '#f97316'; ctx.fillRect(-3.5, -sh + 10, 2.2, 16);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-sw * 0.72, -sh + 26, 16, 22);
     } else if (outfit === 'band_tee') {
-      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(0, -sh + 2, 17, 0.1, Math.PI - 0.1); ctx.stroke();
+      ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(0, -sh + 2, 17, 0.1, Math.PI - 0.1); ctx.stroke();
       ctx.strokeStyle = oc.accent; ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(0, -sh + 24); ctx.lineTo(18, -sh + 52); ctx.lineTo(-18, -sh + 52); ctx.closePath();
-      ctx.stroke();
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(-10, -sh + 38, 20, 3);
+      ctx.beginPath(); ctx.moveTo(0, -sh + 24); ctx.lineTo(18, -sh + 52); ctx.lineTo(-18, -sh + 52); ctx.closePath(); ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(-10, -sh + 38, 20, 3);
     } else if (outfit === 'tracksuit') {
       ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4.2;
       ctx.beginPath();
       ctx.moveTo(-sw * 0.44, -sh + 2); ctx.quadraticCurveTo(-sw * 0.85, -sh * 0.65, -sw * 0.90, 14);
       ctx.moveTo(sw * 0.44, -sh + 2); ctx.quadraticCurveTo(sw * 0.85, -sh * 0.65, sw * 0.90, 14);
       ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.moveTo(0, -sh + 2); ctx.lineTo(0, 14); ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.0; ctx.beginPath(); ctx.moveTo(0, -sh + 2); ctx.lineTo(0, 14); ctx.stroke();
     } else if (outfit === 'hoodie') {
-      ctx.fillStyle = oc.dark;
-      ctx.beginPath(); ctx.ellipse(0, -sh + 6, 35, 16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = oc.dark; ctx.beginPath(); ctx.ellipse(0, -sh + 6, 35, 16, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-10, -sh + 12); ctx.lineTo(-12, -sh + 42);
-      ctx.moveTo(10, -sh + 12); ctx.lineTo(12, -sh + 40);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10, -sh + 12); ctx.lineTo(-12, -sh + 42); ctx.moveTo(10, -sh + 12); ctx.lineTo(12, -sh + 40); ctx.stroke();
     } else if (outfit === 'sweater_prl') {
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(-sw + 6, 16); ctx.quadraticCurveTo(-sw * 0.92, -sh * 0.80, -sw * 0.40, -sh + 4);
       ctx.lineTo(sw * 0.40, -sh + 4); ctx.quadraticCurveTo(sw * 0.92, -sh * 0.80, sw - 6, 16);
       ctx.closePath(); ctx.clip();
-      ctx.fillStyle = oc.accent;
-      ctx.globalAlpha = 0.48;
+      ctx.fillStyle = oc.accent; ctx.globalAlpha = 0.48;
       for (let rx = -60; rx <= 60; rx += 26) {
         for (let ry = -sh + 14; ry <= 10; ry += 24) {
-          ctx.beginPath();
-          ctx.moveTo(rx, ry - 9); ctx.lineTo(rx + 10, ry); ctx.lineTo(rx, ry + 9); ctx.lineTo(rx - 10, ry);
-          ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(rx, ry - 9); ctx.lineTo(rx + 10, ry); ctx.lineTo(rx, ry + 9); ctx.lineTo(rx - 10, ry); ctx.closePath(); ctx.fill();
         }
       }
       ctx.restore();
-      ctx.strokeStyle = oc.dark; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(0, -sh + 2, 22, 0.15, Math.PI - 0.15); ctx.stroke();
+      ctx.strokeStyle = oc.dark; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, -sh + 2, 22, 0.15, Math.PI - 0.15); ctx.stroke();
     } else if (outfit === 'puffer') {
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)'; ctx.lineWidth = 2.0;
-      for (let py = -sh + 20; py < 12; py += 18) {
-        ctx.beginPath(); ctx.moveTo(-sw * 0.9, py); ctx.quadraticCurveTo(0, py + 4, sw * 0.9, py); ctx.stroke();
-      }
-      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(0, -sh); ctx.lineTo(0, 16); ctx.stroke();
+      for (let py = -sh + 20; py < 12; py += 18) { ctx.beginPath(); ctx.moveTo(-sw * 0.9, py); ctx.quadraticCurveTo(0, py + 4, sw * 0.9, py); ctx.stroke(); }
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, -sh); ctx.lineTo(0, 16); ctx.stroke();
     } else if (outfit === 'leather' || outfit === 'denim') {
-      ctx.fillStyle = ap.shirtColor;
-      ctx.fillRect(-16, -sh, 32, 60);
-      ctx.strokeStyle = outfit === 'leather' ? '#cbd5e1' : '#f59e0b';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-16, -sh); ctx.lineTo(-16, 16);
-      ctx.moveTo(16, -sh); ctx.lineTo(16, 16);
-      ctx.stroke();
+      ctx.fillStyle = ap.shirtColor; ctx.fillRect(-16, -sh, 32, 60);
+      ctx.strokeStyle = outfit === 'leather' ? '#cbd5e1' : '#f59e0b'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(-16, -sh); ctx.lineTo(-16, 16); ctx.moveTo(16, -sh); ctx.lineTo(16, 16); ctx.stroke();
       if (outfit === 'leather') {
         ctx.fillStyle = '#e2e8f0';
-        ctx.beginPath();
-        ctx.arc(-24, -sh + 18, 2.5, 0, Math.PI * 2);
-        ctx.arc(24, -sh + 18, 2.5, 0, Math.PI * 2);
-        ctx.arc(-28, -sh + 32, 2.1, 0, Math.PI * 2);
-        ctx.arc(28, -sh + 32, 2.1, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(-24, -sh + 18, 2.5, 0, Math.PI * 2); ctx.arc(24, -sh + 18, 2.5, 0, Math.PI * 2);
+        ctx.arc(-28, -sh + 32, 2.1, 0, Math.PI * 2); ctx.arc(28, -sh + 32, 2.1, 0, Math.PI * 2); ctx.fill();
       } else {
         ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.2;
-        ctx.strokeRect(-42, -sh + 24, 18, 16);
-        ctx.strokeRect(24, -sh + 24, 18, 16);
+        ctx.strokeRect(-42, -sh + 24, 18, 16); ctx.strokeRect(24, -sh + 24, 18, 16);
       }
     } else if (outfit === 'flannel') {
       ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 5;
@@ -2056,172 +1736,92 @@
   }
 
   function drawHairBack(ctx, ap, headY, rx, ry) {
-    const h = ap.hair;
-    const hc = ap.hairColor;
+    const h = ap.hair, hc = ap.hairColor;
     if (h === 'bald' || h === 'buzz' || h === 'short_side' || h === 'spiky' || h === 'combover' || h === 'mohawk' || h === 'undercut') return;
 
     ctx.save();
-    ctx.fillStyle = hc.dark;
-    ctx.strokeStyle = 'rgba(0,0,0,0.62)';
-    ctx.lineWidth = 1.6;
+    ctx.fillStyle = hc.dark; ctx.strokeStyle = 'rgba(0,0,0,0.62)'; ctx.lineWidth = 1.6;
 
     if (h === 'long_straight' || h === 'bangs_long') {
       ctx.beginPath();
-      ctx.moveTo(-rx - 7, headY - ry * 0.2);
-      ctx.quadraticCurveTo(-rx - 14, headY + ry * 1.15, -rx - 4, headY + ry * 1.68);
-      ctx.lineTo(rx + 4, headY + ry * 1.68);
-      ctx.quadraticCurveTo(rx + 14, headY + ry * 1.15, rx + 7, headY - ry * 0.2);
+      ctx.moveTo(-rx - 7, headY - ry * 0.2); ctx.quadraticCurveTo(-rx - 14, headY + ry * 1.15, -rx - 4, headY + ry * 1.68);
+      ctx.lineTo(rx + 4, headY + ry * 1.68); ctx.quadraticCurveTo(rx + 14, headY + ry * 1.15, rx + 7, headY - ry * 0.2);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'long_wavy') {
       ctx.fillStyle = hc.base;
       ctx.beginPath();
-      ctx.moveTo(-rx - 6, headY - ry * 0.35);
-      ctx.bezierCurveTo(-rx - 18, headY + 14, -rx - 6, headY + 46, -rx - 14, headY + ry * 1.72);
-      ctx.lineTo(rx + 14, headY + ry * 1.72);
-      ctx.bezierCurveTo(rx + 6, headY + 46, rx + 18, headY + 14, rx + 6, headY - ry * 0.35);
+      ctx.moveTo(-rx - 6, headY - ry * 0.35); ctx.bezierCurveTo(-rx - 18, headY + 14, -rx - 6, headY + 46, -rx - 14, headY + ry * 1.72);
+      ctx.lineTo(rx + 14, headY + ry * 1.72); ctx.bezierCurveTo(rx + 6, headY + 46, rx + 18, headY + 14, rx + 6, headY - ry * 0.35);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = hc.hi; ctx.lineWidth = 2.0; ctx.globalAlpha = 0.45;
       ctx.beginPath();
       ctx.moveTo(-rx - 6, headY + 12); ctx.quadraticCurveTo(-rx - 11, headY + 42, -rx - 4, headY + 68);
       ctx.moveTo(rx + 6, headY + 12); ctx.quadraticCurveTo(rx + 11, headY + 42, rx + 4, headY + 68);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.stroke(); ctx.globalAlpha = 1;
     } else if (h === 'braids') {
       for (let s = -1; s <= 1; s += 2) {
         for (let k = 0; k < 5; k++) {
           ctx.fillStyle = (k % 2 === 0) ? hc.base : hc.dark;
-          ctx.beginPath();
-          ctx.ellipse(s * (rx + 7), headY + 18 + k * 12, 7, 8, s * 0.12, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(s * (rx + 7), headY + 18 + k * 12, 7, 8, s * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         ctx.fillStyle = ap.outfitColor ? ap.outfitColor.accent : '#ef4444';
         ctx.fillRect(s * (rx + 7) - 5, headY + 72, 10, 4);
       }
     } else if (h === 'bob') {
-      ctx.beginPath();
-      ctx.ellipse(0, headY + 4, rx + 12, ry + 10, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, headY + 4, rx + 12, ry + 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (h === 'curly_afro') {
       ctx.fillStyle = hc.base;
       for (let a = 0; a < 10; a++) {
         const ang = (a / 10) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(ang) * (rx + 5), headY - 6 + Math.sin(ang) * (ry + 3), 18, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(Math.cos(ang) * (rx + 5), headY - 6 + Math.sin(ang) * (ry + 3), 18, 0, Math.PI * 2); ctx.fill();
       }
     } else if (h === 'mullet_prl') {
-      ctx.beginPath();
-      ctx.moveTo(-rx - 2, headY + 8);
-      ctx.lineTo(-rx - 9, headY + ry + 26);
-      ctx.lineTo(rx + 9, headY + ry + 26);
-      ctx.lineTo(rx + 2, headY + 8);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-rx - 2, headY + 8); ctx.lineTo(-rx - 9, headY + ry + 26); ctx.lineTo(rx + 9, headY + ry + 26); ctx.lineTo(rx + 2, headY + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'ponytail') {
-      ctx.beginPath();
-      ctx.ellipse(rx + 12, headY + 14, 12, 28, -0.25, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(rx + 12, headY + 14, 12, 28, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (h === 'bun') {
-      ctx.fillStyle = hc.base;
-      ctx.beginPath();
-      ctx.arc(0, headY - ry - 11, 15.5, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = hc.hi; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(-2, headY - ry - 13, 9, Math.PI * 1.1, Math.PI * 1.85); ctx.stroke();
+      ctx.fillStyle = hc.base; ctx.beginPath(); ctx.arc(0, headY - ry - 11, 15.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = hc.hi; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(-2, headY - ry - 13, 9, Math.PI * 1.1, Math.PI * 1.85); ctx.stroke();
     }
     ctx.restore();
   }
 
   function drawHairFront(ctx, ap, headY, rx, ry) {
-    const h = ap.hair;
-    const hc = ap.hairColor;
+    const h = ap.hair, hc = ap.hairColor;
     if (h === 'bald') {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-      ctx.beginPath();
-      ctx.ellipse(-rx * 0.32, headY - ry * 0.56, 10, 5, -0.3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-rx * 0.32, headY - ry * 0.56, 10, 5, -0.3, 0, Math.PI * 2); ctx.fill();
       return;
     }
 
     ctx.save();
     const hg = ctx.createLinearGradient(0, headY - ry - 14, 0, headY);
-    hg.addColorStop(0, hc.hi);
-    hg.addColorStop(0.62, hc.base);
-    hg.addColorStop(1, hc.dark);
-    ctx.fillStyle = hg;
-    ctx.strokeStyle = 'rgba(0,0,0,0.62)';
-    ctx.lineWidth = 1.6;
+    hg.addColorStop(0, hc.hi); hg.addColorStop(0.62, hc.base); hg.addColorStop(1, hc.dark);
+    ctx.fillStyle = hg; ctx.strokeStyle = 'rgba(0,0,0,0.62)'; ctx.lineWidth = 1.6;
 
     if (h === 'buzz') {
-      ctx.beginPath();
-      ctx.arc(0, headY - 4, rx + 1, Math.PI * 1.06, Math.PI * 1.94);
-      ctx.quadraticCurveTo(0, headY - ry * 0.55, -rx, headY - 8);
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, headY - 4, rx + 1, Math.PI * 1.06, Math.PI * 1.94); ctx.quadraticCurveTo(0, headY - ry * 0.55, -rx, headY - 8); ctx.closePath(); ctx.fill();
     } else if (h === 'undercut') {
-      ctx.beginPath();
-      ctx.moveTo(-rx + 5, headY - ry * 0.58);
-      ctx.quadraticCurveTo(-rx * 0.3, headY - ry - 16, rx * 0.85, headY - ry * 0.72);
-      ctx.quadraticCurveTo(rx * 0.4, headY - ry * 0.35, -rx + 5, headY - ry * 0.58);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-rx + 5, headY - ry * 0.58); ctx.quadraticCurveTo(-rx * 0.3, headY - ry - 16, rx * 0.85, headY - ry * 0.72); ctx.quadraticCurveTo(rx * 0.4, headY - ry * 0.35, -rx + 5, headY - ry * 0.58); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'mohawk') {
-      ctx.beginPath();
-      ctx.moveTo(-11, headY - ry + 6);
-      ctx.lineTo(-14, headY - ry - 24);
-      ctx.lineTo(0, headY - ry - 30);
-      ctx.lineTo(14, headY - ry - 24);
-      ctx.lineTo(11, headY - ry + 6);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-11, headY - ry + 6); ctx.lineTo(-14, headY - ry - 24); ctx.lineTo(0, headY - ry - 30); ctx.lineTo(14, headY - ry - 24); ctx.lineTo(11, headY - ry + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'spiky') {
-      ctx.beginPath();
-      ctx.moveTo(-rx - 2, headY - 6);
-      ctx.lineTo(-rx - 5, headY - ry - 6);
-      ctx.lineTo(-14, headY - ry - 16);
-      ctx.lineTo(-3, headY - ry - 9);
-      ctx.lineTo(6, headY - ry - 19);
-      ctx.lineTo(18, headY - ry - 10);
-      ctx.lineTo(rx + 4, headY - ry - 5);
-      ctx.lineTo(rx + 2, headY - 6);
-      ctx.quadraticCurveTo(0, headY - ry * 0.45, -rx - 2, headY - 6);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-rx - 2, headY - 6); ctx.lineTo(-rx - 5, headY - ry - 6); ctx.lineTo(-14, headY - ry - 16); ctx.lineTo(-3, headY - ry - 9); ctx.lineTo(6, headY - ry - 19); ctx.lineTo(18, headY - ry - 10); ctx.lineTo(rx + 4, headY - ry - 5); ctx.lineTo(rx + 2, headY - 6); ctx.quadraticCurveTo(0, headY - ry * 0.45, -rx - 2, headY - 6); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'combover') {
-      ctx.beginPath();
-      ctx.moveTo(-rx, headY - 8);
-      ctx.quadraticCurveTo(-rx + 4, headY - ry - 10, rx + 2, headY - ry * 0.5);
-      ctx.quadraticCurveTo(0, headY - ry * 0.55, -rx, headY - 8);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-rx, headY - 8); ctx.quadraticCurveTo(-rx + 4, headY - ry - 10, rx + 2, headY - ry * 0.5); ctx.quadraticCurveTo(0, headY - ry * 0.55, -rx, headY - 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'long_wavy') {
-      ctx.beginPath();
-      ctx.arc(0, headY - 6, rx + 5, Math.PI * 0.98, Math.PI * 2.02);
-      ctx.quadraticCurveTo(rx * 0.35, headY - 22, 0, headY - ry * 0.72);
-      ctx.quadraticCurveTo(-rx * 0.35, headY - 22, -rx - 5, headY - 8);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, headY - 6, rx + 5, Math.PI * 0.98, Math.PI * 2.02); ctx.quadraticCurveTo(rx * 0.35, headY - 22, 0, headY - ry * 0.72); ctx.quadraticCurveTo(-rx * 0.35, headY - 22, -rx - 5, headY - 8); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'bangs_long' || h === 'bob') {
-      ctx.beginPath();
-      ctx.arc(0, headY - 6, rx + 5, Math.PI * 0.98, Math.PI * 2.02);
-      ctx.lineTo(rx + 4, headY - 12);
-      ctx.quadraticCurveTo(0, headY - 18, -rx - 4, headY - 12);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, headY - 6, rx + 5, Math.PI * 0.98, Math.PI * 2.02); ctx.lineTo(rx + 4, headY - 12); ctx.quadraticCurveTo(0, headY - 18, -rx - 4, headY - 12); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (h === 'messy') {
-      ctx.beginPath();
-      ctx.arc(0, headY - 8, rx + 6, Math.PI * 0.95, Math.PI * 2.05);
-      ctx.lineTo(rx + 2, headY - 14);
-      ctx.lineTo(16, headY - 22); ctx.lineTo(6, headY - 12);
-      ctx.lineTo(-6, headY - 23); ctx.lineTo(-18, headY - 12);
-      ctx.lineTo(-rx - 2, headY - 16);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, headY - 8, rx + 6, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(rx + 2, headY - 14); ctx.lineTo(16, headY - 22); ctx.lineTo(6, headY - 12); ctx.lineTo(-6, headY - 23); ctx.lineTo(-18, headY - 12); ctx.lineTo(-rx - 2, headY - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else {
-      ctx.beginPath();
-      ctx.arc(0, headY - 7, rx + 4, Math.PI * 0.98, Math.PI * 2.02);
-      ctx.quadraticCurveTo(rx * 0.35, headY - ry * 0.42, -rx - 2, headY - 10);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, headY - 7, rx + 4, Math.PI * 0.98, Math.PI * 2.02); ctx.quadraticCurveTo(rx * 0.35, headY - ry * 0.42, -rx - 2, headY - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
 
     if (h !== 'buzz') {
-      ctx.strokeStyle = 'rgba(255,255,255,0.20)';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(-2, headY - 9, rx * 0.72, Math.PI * 1.18, Math.PI * 1.56);
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-2, headY - 9, rx * 0.72, Math.PI * 1.18, Math.PI * 1.56); ctx.stroke();
     }
     ctx.restore();
   }
@@ -2229,50 +1829,28 @@
   function drawNose(ctx, ap, headY) {
     const n = ap.nose;
     ctx.save();
-    ctx.strokeStyle = ap.skin.shade;
-    ctx.fillStyle = ap.skin.shade;
-    ctx.lineWidth = 2.0;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.strokeStyle = ap.skin.shade; ctx.fillStyle = ap.skin.shade; ctx.lineWidth = 2.0; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const ny = headY + 5;
-
-    if (n === 'button') {
-      ctx.beginPath(); ctx.arc(0, ny + 4, 4.2, 0.2, Math.PI - 0.2); ctx.stroke();
-    } else if (n === 'long') {
-      ctx.beginPath(); ctx.moveTo(-1, ny - 10); ctx.lineTo(-2, ny + 8); ctx.quadraticCurveTo(0, ny + 11, 4, ny + 7); ctx.stroke();
-    } else if (n === 'hooked') {
-      ctx.beginPath(); ctx.moveTo(0, ny - 10); ctx.quadraticCurveTo(7, ny, 2, ny + 9); ctx.lineTo(-4, ny + 7); ctx.stroke();
-    } else if (n === 'wide') {
-      ctx.beginPath(); ctx.moveTo(-7, ny + 5); ctx.quadraticCurveTo(0, ny + 10, 7, ny + 5); ctx.stroke();
-      ctx.fillRect(-5, ny + 4, 2.4, 1.8); ctx.fillRect(2.6, ny + 4, 2.4, 1.8);
-    } else if (n === 'bulbous') {
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath(); ctx.arc(0, ny + 5, 6.2, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.beginPath(); ctx.arc(0, ny + 5, 6.2, 0.15, Math.PI - 0.15); ctx.stroke();
-    } else if (n === 'upturned') {
-      ctx.beginPath(); ctx.moveTo(0, ny - 6); ctx.lineTo(3, ny + 3); ctx.quadraticCurveTo(0, ny + 6, -4, ny + 3); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.moveTo(0, ny - 8); ctx.lineTo(3, ny + 6); ctx.lineTo(-3, ny + 6); ctx.stroke();
-    }
+    if (n === 'button') { ctx.beginPath(); ctx.arc(0, ny + 4, 4.2, 0.2, Math.PI - 0.2); ctx.stroke(); }
+    else if (n === 'long') { ctx.beginPath(); ctx.moveTo(-1, ny - 10); ctx.lineTo(-2, ny + 8); ctx.quadraticCurveTo(0, ny + 11, 4, ny + 7); ctx.stroke(); }
+    else if (n === 'hooked') { ctx.beginPath(); ctx.moveTo(0, ny - 10); ctx.quadraticCurveTo(7, ny, 2, ny + 9); ctx.lineTo(-4, ny + 7); ctx.stroke(); }
+    else if (n === 'wide') { ctx.beginPath(); ctx.moveTo(-7, ny + 5); ctx.quadraticCurveTo(0, ny + 10, 7, ny + 5); ctx.stroke(); ctx.fillRect(-5, ny + 4, 2.4, 1.8); ctx.fillRect(2.6, ny + 4, 2.4, 1.8); }
+    else if (n === 'bulbous') { ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(0, ny + 5, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(0, ny + 5, 6.2, 0.15, Math.PI - 0.15); ctx.stroke(); }
+    else if (n === 'upturned') { ctx.beginPath(); ctx.moveTo(0, ny - 6); ctx.lineTo(3, ny + 3); ctx.quadraticCurveTo(0, ny + 6, -4, ny + 3); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(0, ny - 8); ctx.lineTo(3, ny + 6); ctx.lineTo(-3, ny + 6); ctx.stroke(); }
     ctx.restore();
   }
 
   function drawEyesAndBrows(ctx, ap, headY, mood, isBlinking) {
-    const ey = headY - 5;
-    const ex = 14.5;
-
+    const ey = headY - 5, ex = 14.5;
     ctx.save();
     for (let side = -1; side <= 1; side += 2) {
       const cx = side * ex;
-
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.25)';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.25)'; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.arc(cx, ey - 1, 7.6, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
 
       if (ap.eyeStyle === 'tired' || ap.eyeStyle === 'elderly') {
-        ctx.strokeStyle = 'rgba(71, 85, 105, 0.44)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.44)'; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.arc(cx, ey + 2.8, 7.4, 0.25, Math.PI - 0.25); ctx.stroke();
       }
 
@@ -2282,84 +1860,53 @@
       } else {
         const ew = ap.eyeStyle === 'wide' ? 7.5 : 6.9;
         const eh = ap.eyeStyle === 'wide' ? 6.2 : (ap.eyeStyle === 'narrow' || ap.eyeStyle === 'elderly' ? 3.8 : 5.1);
-
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.ellipse(cx, ey, ew, eh, ap.eyeStyle === 'cat_eye' ? -0.18 * side : 0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.35; ctx.stroke();
 
         const irR = Math.min(3.9, eh * 0.80);
-        ctx.fillStyle = ap.eyeColor;
-        ctx.beginPath(); ctx.arc(cx, ey + 0.3, irR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = ap.eyeColor; ctx.beginPath(); ctx.arc(cx, ey + 0.3, irR, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(9, 13, 22, 0.55)'; ctx.lineWidth = 0.8; ctx.stroke();
 
-        ctx.fillStyle = '#090d16';
-        ctx.beginPath(); ctx.arc(cx, ey + 0.3, Math.min(2.1, eh * 0.44), 0, Math.PI * 2); ctx.fill();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(cx - 1.3, ey - 1.1, 1.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#090d16'; ctx.beginPath(); ctx.arc(cx, ey + 0.3, Math.min(2.1, eh * 0.44), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx - 1.3, ey - 1.1, 1.3, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(cx + 1.2, ey + 1.2, 0.65, 0, Math.PI * 2); ctx.fill();
 
         if (ap.eyeStyle === 'tired') {
-          ctx.fillStyle = ap.skin.base;
-          ctx.fillRect(cx - ew - 1, ey - eh - 1, ew * 2 + 2, eh * 0.55);
+          ctx.fillStyle = ap.skin.base; ctx.fillRect(cx - ew - 1, ey - eh - 1, ew * 2 + 2, eh * 0.55);
           ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(cx - ew, ey - eh * 0.45); ctx.lineTo(cx + ew, ey - eh * 0.45); ctx.stroke();
         }
-
         if (ap.gender === 'f') {
           ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(cx + side * (ew - 1), ey - 1);
-          ctx.lineTo(cx + side * (ew + 3.4), ey - 3.4);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx + side * (ew - 1), ey - 1); ctx.lineTo(cx + side * (ew + 3.4), ey - 3.4); ctx.stroke();
         }
       }
 
-      ctx.strokeStyle = ap.hairColor.dark;
-      ctx.lineWidth = ap.gender === 'm' ? 3.2 : 2.1;
-      ctx.lineCap = 'round';
+      ctx.strokeStyle = ap.hairColor.dark; ctx.lineWidth = ap.gender === 'm' ? 3.2 : 2.1; ctx.lineCap = 'round';
       ctx.beginPath();
       const by = ey - 10;
-      if (mood === 'angry') {
-        ctx.moveTo(cx - side * 7, by + 3.5); ctx.lineTo(cx + side * 7, by - 2.5);
-      } else if (mood === 'annoyed') {
-        ctx.moveTo(cx - side * 7, by + 1.5); ctx.lineTo(cx + side * 7, by - 1.0);
-      } else if (mood === 'confused') {
-        const lift = side === 1 ? -3.5 : 1.5;
-        ctx.moveTo(cx - 7, by + lift); ctx.quadraticCurveTo(cx, by + lift - 2, cx + 7, by + lift);
-      } else if (mood === 'happy') {
-        ctx.moveTo(cx - 7, by - 1); ctx.quadraticCurveTo(cx, by - 4.5, cx + 7, by - 1);
-      } else if (mood === 'nervous') {
-        ctx.moveTo(cx - side * 7, by - 2.5); ctx.lineTo(cx + side * 7, by + 2.5);
-      } else {
-        ctx.moveTo(cx - 7, by); ctx.quadraticCurveTo(cx, by - 2, cx + 7, by);
-      }
+      if (mood === 'angry') { ctx.moveTo(cx - side * 7, by + 3.5); ctx.lineTo(cx + side * 7, by - 2.5); }
+      else if (mood === 'annoyed') { ctx.moveTo(cx - side * 7, by + 1.5); ctx.lineTo(cx + side * 7, by - 1.0); }
+      else if (mood === 'confused') { const lift = side === 1 ? -3.5 : 1.5; ctx.moveTo(cx - 7, by + lift); ctx.quadraticCurveTo(cx, by + lift - 2, cx + 7, by + lift); }
+      else if (mood === 'happy') { ctx.moveTo(cx - 7, by - 1); ctx.quadraticCurveTo(cx, by - 4.5, cx + 7, by - 1); }
+      else if (mood === 'nervous') { ctx.moveTo(cx - side * 7, by - 2.5); ctx.lineTo(cx + side * 7, by + 2.5); }
+      else { ctx.moveTo(cx - 7, by); ctx.quadraticCurveTo(cx, by - 2, cx + 7, by); }
       ctx.stroke();
     }
     ctx.restore();
   }
 
   function drawBeardAndMouth(ctx, ap, headY, rx, ry, mood, isTalking, time) {
-    const my = headY + 21;
-    const hc = ap.hairColor;
-
+    const my = headY + 21, hc = ap.hairColor;
     ctx.save();
     if (ap.beard !== 'none') {
-      ctx.fillStyle = hc.base;
-      ctx.strokeStyle = hc.dark;
-      ctx.lineWidth = 1.2;
-
+      ctx.fillStyle = hc.base; ctx.strokeStyle = hc.dark; ctx.lineWidth = 1.2;
       if (ap.beard === 'stubble') {
-        ctx.fillStyle = 'rgba(24, 24, 27, 0.16)';
-        ctx.beginPath(); ctx.arc(0, headY + 12, rx * 0.86, 0.15, Math.PI - 0.15); ctx.fill();
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.16)'; ctx.beginPath(); ctx.arc(0, headY + 12, rx * 0.86, 0.15, Math.PI - 0.15); ctx.fill();
       } else if (ap.beard === 'full_beard' || ap.beard === 'long_beard') {
         const extra = ap.beard === 'long_beard' ? 18 : 4;
-        ctx.beginPath();
-        ctx.moveTo(-rx + 2, headY + 8);
-        ctx.quadraticCurveTo(-rx + 2, headY + ry + 6 + extra, 0, headY + ry + 10 + extra);
-        ctx.quadraticCurveTo(rx - 2, headY + ry + 6 + extra, rx - 2, headY + 8);
-        ctx.quadraticCurveTo(0, headY + 16, -rx + 2, headY + 8);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-rx + 2, headY + 8); ctx.quadraticCurveTo(-rx + 2, headY + ry + 6 + extra, 0, headY + ry + 10 + extra); ctx.quadraticCurveTo(rx - 2, headY + ry + 6 + extra, rx - 2, headY + 8); ctx.quadraticCurveTo(0, headY + 16, -rx + 2, headY + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else if (ap.beard === 'goatee') {
         ctx.beginPath(); ctx.ellipse(0, my + 7, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
       } else if (ap.beard === 'soul_patch') {
@@ -2370,86 +1917,50 @@
         ctx.fillStyle = hc.dark;
         ctx.beginPath();
         if (ap.beard === 'handlebar') {
-          ctx.moveTo(0, my - 6);
-          ctx.quadraticCurveTo(-14, my - 9, -20, my - 1);
-          ctx.quadraticCurveTo(-10, my - 1, 0, my - 2);
-          ctx.quadraticCurveTo(10, my - 1, 20, my - 1);
-          ctx.quadraticCurveTo(14, my - 9, 0, my - 6);
-        } else {
-          ctx.ellipse(0, my - 4, 14.5, 4.8, 0, 0, Math.PI * 2);
-        }
+          ctx.moveTo(0, my - 6); ctx.quadraticCurveTo(-14, my - 9, -20, my - 1); ctx.quadraticCurveTo(-10, my - 1, 0, my - 2); ctx.quadraticCurveTo(10, my - 1, 20, my - 1); ctx.quadraticCurveTo(14, my - 9, 0, my - 6);
+        } else { ctx.ellipse(0, my - 4, 14.5, 4.8, 0, 0, Math.PI * 2); }
         ctx.fill();
       }
     }
 
     const talkOpen = isTalking ? (0.4 + 0.6 * Math.abs(Math.sin(time * 13))) : 0;
-    ctx.strokeStyle = ap.gender === 'f' ? '#9f1239' : '#7f1d1d';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
+    ctx.strokeStyle = ap.gender === 'f' ? '#9f1239' : '#7f1d1d'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
 
-    if (talkOpen > 0.35) {
-      ctx.fillStyle = '#450a0a';
-      ctx.beginPath();
-      ctx.ellipse(0, my + 1, 7.6, 2.5 + talkOpen * 3.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (mood === 'happy') {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(0, my - 2, 10, 0.15, Math.PI - 0.15); ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (mood === 'angry') {
-      ctx.beginPath(); ctx.arc(0, my + 7, 9, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke();
-    } else if (mood === 'annoyed' || mood === 'nervous' || mood === 'confused') {
-      ctx.beginPath(); ctx.moveTo(-8, my + 1); ctx.quadraticCurveTo(0, my - 2, 8, my + 2); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.moveTo(-7.5, my); ctx.quadraticCurveTo(0, my + 3, 7.5, my); ctx.stroke();
-    }
+    if (talkOpen > 0.35) { ctx.fillStyle = '#450a0a'; ctx.beginPath(); ctx.ellipse(0, my + 1, 7.6, 2.5 + talkOpen * 3.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    else if (mood === 'happy') { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, my - 2, 10, 0.15, Math.PI - 0.15); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    else if (mood === 'angry') { ctx.beginPath(); ctx.arc(0, my + 7, 9, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke(); }
+    else if (mood === 'annoyed' || mood === 'nervous' || mood === 'confused') { ctx.beginPath(); ctx.moveTo(-8, my + 1); ctx.quadraticCurveTo(0, my - 2, 8, my + 2); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(-7.5, my); ctx.quadraticCurveTo(0, my + 3, 7.5, my); ctx.stroke(); }
     ctx.restore();
   }
 
   function drawGlasses(ctx, ap, headY) {
     const g = ap.glasses;
     if (g === 'none') return;
-    const ey = headY - 5;
-    const ex = 14.5;
-
+    const ey = headY - 5, ex = 14.5;
     ctx.save();
     if (g === 'aviators') {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-      ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2.0;
-      for (let s = -1; s <= 1; s += 2) {
-        ctx.beginPath(); ctx.ellipse(s * ex, ey + 1, 10.5, 8.5, 0.08 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'; ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2.0;
+      for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.ellipse(s * ex, ey + 1, 10.5, 8.5, 0.08 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(-4, ey - 2); ctx.lineTo(4, ey - 2); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(-ex - 5, ey - 3); ctx.lineTo(-ex + 2, ey + 4); ctx.moveTo(ex - 5, ey - 3); ctx.lineTo(ex + 2, ey + 4); ctx.stroke();
     } else if (g === 'round_gold') {
-      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.9;
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.16)';
+      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.9; ctx.fillStyle = 'rgba(224, 242, 254, 0.16)';
       for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * ex, ey, 9.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(-5.2, ey); ctx.lineTo(5.2, ey); ctx.stroke();
     } else if (g === 'thick_black') {
-      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3.0;
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.14)';
-      for (let s = -1; s <= 1; s += 2) {
-        ctx.beginPath(); ctx.rect(s * ex - 10, ey - 7, 20, 14); ctx.fill(); ctx.stroke();
-      }
+      ctx.strokeStyle = '#090d16'; ctx.lineWidth = 3.0; ctx.fillStyle = 'rgba(224, 242, 254, 0.14)';
+      for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.rect(s * ex - 10, ey - 7, 20, 14); ctx.fill(); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(-4.5, ey - 1); ctx.lineTo(4.5, ey - 1); ctx.stroke();
     } else if (g === 'reading_half') {
-      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8;
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.22)';
-      for (let s = -1; s <= 1; s += 2) {
-        ctx.beginPath(); ctx.arc(s * ex, ey + 1, 9, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8; ctx.fillStyle = 'rgba(224, 242, 254, 0.22)';
+      for (let s = -1; s <= 1; s += 2) { ctx.beginPath(); ctx.arc(s * ex, ey + 1, 9, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke(); }
       ctx.beginPath(); ctx.moveTo(-5.5, ey + 1); ctx.lineTo(5.5, ey + 1); ctx.stroke();
     } else if (g === 'cat_glasses') {
-      ctx.strokeStyle = '#be123c'; ctx.lineWidth = 2.4;
-      ctx.fillStyle = 'rgba(254, 242, 242, 0.14)';
+      ctx.strokeStyle = '#be123c'; ctx.lineWidth = 2.4; ctx.fillStyle = 'rgba(254, 242, 242, 0.14)';
       for (let s = -1; s <= 1; s += 2) {
-        ctx.beginPath();
-        ctx.moveTo(s * (ex - 9), ey - 4);
-        ctx.lineTo(s * (ex + 11), ey - 9);
-        ctx.quadraticCurveTo(s * (ex + 9), ey + 8, s * (ex - 8), ey + 5);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(s * (ex - 9), ey - 4); ctx.lineTo(s * (ex + 11), ey - 9); ctx.quadraticCurveTo(s * (ex + 9), ey + 8, s * (ex - 8), ey + 5); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
       ctx.beginPath(); ctx.moveTo(-5.5, ey - 2); ctx.lineTo(5.5, ey - 2); ctx.stroke();
     }
@@ -2461,111 +1972,61 @@
     if (hw === 'none') return;
 
     ctx.save();
-    // Subtelny cień rzucany przez czapkę/kapelusz na górną część czoła
     if (hw !== 'headphones' && hw !== 'cat_ears' && hw !== 'cat_ears_cyber') {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
-      ctx.beginPath();
-      ctx.ellipse(0, headY - 12, rx * 0.92, 5.5, 0, 0, Math.PI);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, headY - 12, rx * 0.92, 5.5, 0, 0, Math.PI); ctx.fill();
     }
-
-    ctx.strokeStyle = 'rgba(0,0,0,0.68)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(0,0,0,0.68)'; ctx.lineWidth = 1.8;
 
     if (hw === 'cat_ears' || hw === 'cat_ears_cyber') {
       const twitch = Math.sin(time * 3.8 + (ap.hatColor.length || 1)) > 0.94 ? 0.12 : 0;
       const isCyber = hw === 'cat_ears_cyber';
-
-      ctx.strokeStyle = isCyber ? '#1e293b' : '#27272a';
-      ctx.lineWidth = isCyber ? 5.5 : 3.5;
+      ctx.strokeStyle = isCyber ? '#1e293b' : '#27272a'; ctx.lineWidth = isCyber ? 5.5 : 3.5;
       ctx.beginPath(); ctx.arc(0, headY - 4, rx + 2, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-
       for (let s = -1; s <= 1; s += 2) {
-        ctx.save();
-        ctx.translate(s * (rx * 0.56), headY - ry + 3);
-        ctx.rotate(s * (0.28 + (s === 1 ? twitch : 0)));
-        ctx.fillStyle = isCyber ? '#1e293b' : ap.earFurColor;
-        ctx.strokeStyle = isCyber ? '#38bdf8' : 'rgba(0,0,0,0.7)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-12, 4); ctx.lineTo(0, -24); ctx.lineTo(12, 4); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-
+        ctx.save(); ctx.translate(s * (rx * 0.56), headY - ry + 3); ctx.rotate(s * (0.28 + (s === 1 ? twitch : 0)));
+        ctx.fillStyle = isCyber ? '#1e293b' : ap.earFurColor; ctx.strokeStyle = isCyber ? '#38bdf8' : 'rgba(0,0,0,0.7)'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(-12, 4); ctx.lineTo(0, -24); ctx.lineTo(12, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = isCyber ? '#f472b6' : '#fda4af';
-        ctx.beginPath();
-        ctx.moveTo(-6.5, 1); ctx.lineTo(0, -16); ctx.lineTo(6.5, 1); ctx.closePath();
-        ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-6.5, 1); ctx.lineTo(0, -16); ctx.lineTo(6.5, 1); ctx.closePath(); ctx.fill();
         ctx.restore();
       }
       if (isCyber) {
         ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(-rx - 4, headY - 2, 7, 13, 0, 0, Math.PI * 2);
-        ctx.ellipse(rx + 4, headY - 2, 7, 13, 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(-rx - 4, headY - 2, 7, 13, 0, 0, Math.PI * 2); ctx.ellipse(rx + 4, headY - 2, 7, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     } else if (hw === 'flat_cap') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.beginPath();
-      ctx.ellipse(0, headY - ry + 11, rx + 7, 15, -0.05, Math.PI * 0.96, Math.PI * 2.04);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath(); ctx.ellipse(5, headY - ry + 14, rx + 10, 6.5, 0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ap.hatColor; ctx.beginPath(); ctx.ellipse(0, headY - ry + 11, rx + 7, 15, -0.05, Math.PI * 0.96, Math.PI * 2.04); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.beginPath(); ctx.ellipse(5, headY - ry + 14, rx + 10, 6.5, 0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (hw === 'baseball_cap') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.beginPath(); ctx.arc(0, headY - 12, rx + 3, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
-      ctx.beginPath(); ctx.arc(0, headY - 28, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.30)';
-      ctx.beginPath(); ctx.ellipse(4, headY - 13, rx + 11, 7, 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ap.hatColor; ctx.beginPath(); ctx.arc(0, headY - 12, rx + 3, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.arc(0, headY - 28, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.beginPath(); ctx.ellipse(4, headY - 13, rx + 11, 7, 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (hw === 'beanie') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.beginPath(); ctx.arc(0, headY - 12, rx + 4, Math.PI, 0); ctx.lineTo(rx + 4, headY - 10); ctx.lineTo(-rx - 4, headY - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fillRect(-rx - 4, headY - 18, (rx + 4) * 2, 8);
-      ctx.strokeRect(-rx - 4, headY - 18, (rx + 4) * 2, 8);
+      ctx.fillStyle = ap.hatColor; ctx.beginPath(); ctx.arc(0, headY - 12, rx + 4, Math.PI, 0); ctx.lineTo(rx + 4, headY - 10); ctx.lineTo(-rx - 4, headY - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(-rx - 4, headY - 18, (rx + 4) * 2, 8); ctx.strokeRect(-rx - 4, headY - 18, (rx + 4) * 2, 8);
       ctx.strokeStyle = 'rgba(0,0,0,0.24)'; ctx.lineWidth = 1;
-      for (let bx = -rx + 2; bx < rx; bx += 8) {
-        ctx.beginPath(); ctx.moveTo(bx, headY - 18); ctx.lineTo(bx, headY - 10); ctx.stroke();
-      }
+      for (let bx = -rx + 2; bx < rx; bx += 8) { ctx.beginPath(); ctx.moveTo(bx, headY - 18); ctx.lineTo(bx, headY - 10); ctx.stroke(); }
     } else if (hw === 'beret_moher') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.beginPath(); ctx.ellipse(-4, headY - ry + 6, rx + 13, 18, -0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.beginPath(); ctx.arc(-4, headY - ry - 11, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = ap.hatColor; ctx.beginPath(); ctx.ellipse(-4, headY - ry + 6, rx + 13, 18, -0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(-4, headY - ry - 11, 4, 0, Math.PI * 2); ctx.fill();
     } else if (hw === 'ushanka') {
-      ctx.fillStyle = '#5c4033';
-      rRect(ctx, -rx - 6, headY - ry - 10, (rx + 6) * 2, 26, 6);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#8b6f5c';
-      ctx.fillRect(-rx - 10, headY - 12, 12, 28);
-      ctx.fillRect(rx - 2, headY - 12, 12, 28);
-      ctx.strokeRect(-rx - 10, headY - 12, 12, 28);
-      ctx.strokeRect(rx - 2, headY - 12, 12, 28);
+      ctx.fillStyle = '#5c4033'; rRect(ctx, -rx - 6, headY - ry - 10, (rx + 6) * 2, 26, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8b6f5c'; ctx.fillRect(-rx - 10, headY - 12, 12, 28); ctx.fillRect(rx - 2, headY - 12, 12, 28); ctx.strokeRect(-rx - 10, headY - 12, 12, 28); ctx.strokeRect(rx - 2, headY - 12, 12, 28);
     } else if (hw === 'bucket_hat') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.beginPath(); ctx.moveTo(-rx - 2, headY - 14); ctx.lineTo(-rx + 5, headY - ry - 10); ctx.lineTo(rx - 5, headY - ry - 10); ctx.lineTo(rx + 2, headY - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ap.hatColor; ctx.beginPath(); ctx.moveTo(-rx - 2, headY - 14); ctx.lineTo(-rx + 5, headY - ry - 10); ctx.lineTo(rx - 5, headY - ry - 10); ctx.lineTo(rx + 2, headY - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(0, headY - 14, rx + 13, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (hw === 'headphones') {
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(0, headY - 4, rx + 4, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, headY - 4, rx + 4, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
       ctx.fillStyle = ap.hatColor; ctx.strokeStyle = '#090d16'; ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(-rx - 4, headY - 2, 7.5, 14, 0, 0, Math.PI * 2);
-      ctx.ellipse(rx + 4, headY - 2, 7.5, 14, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-rx - 4, headY - 2, 7.5, 14, 0, 0, Math.PI * 2); ctx.ellipse(rx + 4, headY - 2, 7.5, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (hw === 'bandana') {
-      ctx.fillStyle = ap.hatColor;
-      ctx.fillRect(-rx - 1, headY - 22, (rx + 1) * 2, 10);
-      ctx.strokeRect(-rx - 1, headY - 22, (rx + 1) * 2, 10);
+      ctx.fillStyle = ap.hatColor; ctx.fillRect(-rx - 1, headY - 22, (rx + 1) * 2, 10); ctx.strokeRect(-rx - 1, headY - 22, (rx + 1) * 2, 10);
       ctx.beginPath(); ctx.moveTo(rx, headY - 17); ctx.lineTo(rx + 15, headY - 10); ctx.lineTo(rx + 10, headY - 2); ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (hw === 'fedora') {
-      ctx.fillStyle = '#27272a';
-      ctx.beginPath(); ctx.moveTo(-rx + 2, headY - 16); ctx.lineTo(-rx + 10, headY - ry - 14); ctx.lineTo(rx - 10, headY - ry - 14); ctx.lineTo(rx - 2, headY - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = ap.hatColor;
-      ctx.fillRect(-rx + 4, headY - 22, (rx - 4) * 2, 5);
-      ctx.fillStyle = '#18181b';
-      ctx.beginPath(); ctx.ellipse(0, headY - 15, rx + 16, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#27272a'; ctx.beginPath(); ctx.moveTo(-rx + 2, headY - 16); ctx.lineTo(-rx + 10, headY - ry - 14); ctx.lineTo(rx - 10, headY - ry - 14); ctx.lineTo(rx - 2, headY - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ap.hatColor; ctx.fillRect(-rx + 4, headY - 22, (rx - 4) * 2, 5);
+      ctx.fillStyle = '#18181b'; ctx.beginPath(); ctx.ellipse(0, headY - 15, rx + 16, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   }
@@ -2585,8 +2046,7 @@
     const sw = ap.build === 'broad' ? 74 : (ap.build === 'slim' ? 56 : 64);
     const sh = 74;
 
-    let rx = 34;
-    let ry = 42;
+    let rx = 34, ry = 42;
     if (ap.faceShape === 'round')  { rx = 38; ry = 39; }
     if (ap.faceShape === 'square') { rx = 36; ry = 41; }
     if (ap.faceShape === 'long')   { rx = 31; ry = 46; }
@@ -2601,24 +2061,18 @@
 
     if (!isPortrait && client.isSpecialVip) {
       const g = ctx.createRadialGradient(0, headY + 12, 16, 0, headY + 12, 76);
-      g.addColorStop(0, 'rgba(253, 224, 71, 0.25)');
-      g.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, headY + 12, 76, 0, Math.PI * 2); ctx.fill();
+      g.addColorStop(0, 'rgba(253, 224, 71, 0.25)'); g.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, headY + 12, 76, 0, Math.PI * 2); ctx.fill();
     }
 
     drawHairBack(ctx, ap, headY, rx, ry);
     drawOutfit(ctx, ap, sw, sh);
 
-    ctx.fillStyle = ap.skin.base;
-    ctx.fillRect(-13, -sh - 16, 26, 22);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
-    ctx.beginPath(); ctx.ellipse(0, -sh - 5, 14, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ap.skin.base; ctx.fillRect(-13, -sh - 16, 26, 22);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.20)'; ctx.beginPath(); ctx.ellipse(0, -sh - 5, 14, 7.5, 0, 0, Math.PI * 2); ctx.fill();
 
     for (let s = -1; s <= 1; s += 2) {
-      ctx.fillStyle = ap.skin.ear;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = ap.skin.ear; ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.ellipse(s * (rx + 1), headY + 2, 6.5, 10.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (ap.earrings) {
         ctx.fillStyle = ap.neckwear === 'silver_chain' ? '#e2e8f0' : '#fde047';
@@ -2627,41 +2081,23 @@
     }
 
     const fg = ctx.createRadialGradient(-10, headY - 12, 5, 0, headY, Math.max(rx, ry) * 1.18);
-    fg.addColorStop(0, ap.skin.hi || ap.skin.base);
-    fg.addColorStop(0.58, ap.skin.base);
-    fg.addColorStop(1, ap.skin.shade);
-    ctx.fillStyle = fg;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.74)';
-    ctx.lineWidth = 1.9;
+    fg.addColorStop(0, ap.skin.hi || ap.skin.base); fg.addColorStop(0.58, ap.skin.base); fg.addColorStop(1, ap.skin.shade);
+    ctx.fillStyle = fg; ctx.strokeStyle = 'rgba(15, 23, 42, 0.74)'; ctx.lineWidth = 1.9;
 
     ctx.beginPath();
     if (ap.faceShape === 'square') {
-      ctx.moveTo(-rx, headY - ry * 0.5);
-      ctx.quadraticCurveTo(-rx, headY - ry, 0, headY - ry);
-      ctx.quadraticCurveTo(rx, headY - ry, rx, headY - ry * 0.5);
-      ctx.lineTo(rx - 2, headY + ry * 0.65);
-      ctx.quadraticCurveTo(rx - 3, headY + ry, 0, headY + ry);
-      ctx.quadraticCurveTo(-rx + 3, headY + ry, -rx + 2, headY + ry * 0.65);
-      ctx.closePath();
+      ctx.moveTo(-rx, headY - ry * 0.5); ctx.quadraticCurveTo(-rx, headY - ry, 0, headY - ry); ctx.quadraticCurveTo(rx, headY - ry, rx, headY - ry * 0.5);
+      ctx.lineTo(rx - 2, headY + ry * 0.65); ctx.quadraticCurveTo(rx - 3, headY + ry, 0, headY + ry); ctx.quadraticCurveTo(-rx + 3, headY + ry, -rx + 2, headY + ry * 0.65); ctx.closePath();
     } else if (ap.faceShape === 'sharp') {
-      ctx.moveTo(-rx, headY - ry * 0.3);
-      ctx.quadraticCurveTo(-rx, headY - ry, 0, headY - ry);
-      ctx.quadraticCurveTo(rx, headY - ry, rx, headY - ry * 0.3);
-      ctx.lineTo(rx * 0.52, headY + ry * 0.72);
-      ctx.quadraticCurveTo(0, headY + ry + 3, -rx * 0.52, headY + ry * 0.72);
-      ctx.closePath();
+      ctx.moveTo(-rx, headY - ry * 0.3); ctx.quadraticCurveTo(-rx, headY - ry, 0, headY - ry); ctx.quadraticCurveTo(rx, headY - ry, rx, headY - ry * 0.3);
+      ctx.lineTo(rx * 0.52, headY + ry * 0.72); ctx.quadraticCurveTo(0, headY + ry + 3, -rx * 0.52, headY + ry * 0.72); ctx.closePath();
     } else {
       ctx.ellipse(0, headY, rx, ry, 0, 0, Math.PI * 2);
     }
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(); ctx.stroke();
 
-    ctx.fillStyle = ap.skin.blush;
-    ctx.globalAlpha = ap.faceMark === 'blush_heavy' ? 0.44 : 0.20;
-    ctx.beginPath();
-    ctx.ellipse(-rx * 0.55, headY + 9, 8.5, 4.8, 0, 0, Math.PI * 2);
-    ctx.ellipse(rx * 0.55, headY + 9, 8.5, 4.8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = ap.skin.blush; ctx.globalAlpha = ap.faceMark === 'blush_heavy' ? 0.44 : 0.20;
+    ctx.beginPath(); ctx.ellipse(-rx * 0.55, headY + 9, 8.5, 4.8, 0, 0, Math.PI * 2); ctx.ellipse(rx * 0.55, headY + 9, 8.5, 4.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
 
     if (ap.faceMark === 'freckles') {
@@ -2683,17 +2119,13 @@
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath(); ctx.arc(19.5, headY - 15.5, 1.6, 0, Math.PI * 2); ctx.arc(21.5, headY - 12.5, 1.6, 0, Math.PI * 2); ctx.fill();
     } else if (ap.faceMark === 'smudge') {
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.34)';
-      ctx.beginPath(); ctx.ellipse(-18, headY + 10, 7, 3.2, -0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.34)'; ctx.beginPath(); ctx.ellipse(-18, headY + 10, 7, 3.2, -0.35, 0, Math.PI * 2); ctx.fill();
     }
 
     if (ap.wrinkles > 0) {
       ctx.strokeStyle = 'rgba(120, 53, 15, 0.28)'; ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-14, headY - 22); ctx.quadraticCurveTo(0, headY - 24, 14, headY - 22);
-      if (ap.wrinkles >= 2) {
-        ctx.moveTo(-11, headY - 27); ctx.quadraticCurveTo(0, headY - 29, 11, headY - 27);
-      }
+      ctx.beginPath(); ctx.moveTo(-14, headY - 22); ctx.quadraticCurveTo(0, headY - 24, 14, headY - 22);
+      if (ap.wrinkles >= 2) { ctx.moveTo(-11, headY - 27); ctx.quadraticCurveTo(0, headY - 29, 11, headY - 27); }
       ctx.stroke();
     }
 
@@ -2704,40 +2136,28 @@
     drawHairFront(ctx, ap, headY, rx, ry);
     drawHeadwear(ctx, ap, headY, rx, ry, time);
 
-    // Rekwizyty trzymane w dłoni klienta (karta, niebieska paczka do nadania, telefon)
     if (!isPortrait && client.handState === 'holding_card') {
-      const rxHand = 46;
-      const ryHand = -14 + Math.sin(time * 5) * 3;
-      ctx.fillStyle = ap.skin.base;
-      ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.6;
+      const rxHand = 46, ryHand = -14 + Math.sin(time * 5) * 3;
+      ctx.fillStyle = ap.skin.base; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(rxHand, ryHand, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(rxHand - 18, ryHand - 18, 28, 18);
-      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.2;
-      ctx.strokeRect(rxHand - 18, ryHand - 18, 28, 18);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(rxHand - 14, ryHand - 11, 6, 5);
+      ctx.fillStyle = '#0284c7'; ctx.fillRect(rxHand - 18, ryHand - 18, 28, 18);
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.2; ctx.strokeRect(rxHand - 18, ryHand - 18, 28, 18);
+      ctx.fillStyle = '#fde047'; ctx.fillRect(rxHand - 14, ryHand - 11, 6, 5);
     } else if (!isPortrait && client.handState === 'holding_parcel_send') {
       const bob = Math.sin(time * 3.2) * 2.2;
-      ctx.fillStyle = '#1d4ed8';
-      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+      ctx.fillStyle = '#1d4ed8'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
       rRect(ctx, -34, -36 + bob, 68, 42, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
-      ctx.fillRect(-5, -35 + bob, 10, 40);
-      ctx.fillStyle = '#f8fafc';
-      rRect(ctx, -20, -28 + bob, 40, 22, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)'; ctx.fillRect(-5, -35 + bob, 10, 40);
+      ctx.fillStyle = '#f8fafc'; rRect(ctx, -20, -28 + bob, 40, 22, 2); ctx.fill();
       ctx.fillStyle = '#0c4a6e'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
       ctx.fillText('NADANIE', 0, -14 + bob);
-      // Dłonie po bokach kartonu
       ctx.fillStyle = ap.skin.base; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(-34, -14 + bob, 9, 0, Math.PI * 2); ctx.arc(34, -14 + bob, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (!isPortrait && client.handState === 'holding_phone') {
-      const rxHand = 46;
-      const ryHand = -22 + Math.sin(time * 3.6) * 2;
+      const rxHand = 46, ryHand = -22 + Math.sin(time * 3.6) * 2;
       ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4;
       rRect(ctx, rxHand - 9, ryHand - 22, 18, 32, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      rRect(ctx, rxHand - 7, ryHand - 18, 14, 24, 1.5); ctx.fill();
+      ctx.fillStyle = '#38bdf8'; rRect(ctx, rxHand - 7, ryHand - 18, 14, 24, 1.5); ctx.fill();
       ctx.fillStyle = ap.skin.base; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
       ctx.beginPath(); ctx.arc(rxHand, ryHand + 6, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
@@ -2750,17 +2170,12 @@
     if (client._portraitUrl) return client._portraitUrl;
     const c = document.createElement('canvas');
     const dpr = 2;
-    c.width = 76 * dpr;
-    c.height = 94 * dpr;
+    c.width = 76 * dpr; c.height = 94 * dpr;
     const g = c.getContext('2d');
     g.scale(dpr, dpr);
-
     const bg = g.createLinearGradient(0, 0, 0, 94);
-    bg.addColorStop(0, '#dbeafe');
-    bg.addColorStop(1, '#bfdbfe');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, 76, 94);
-
+    bg.addColorStop(0, '#dbeafe'); bg.addColorStop(1, '#bfdbfe');
+    g.fillStyle = bg; g.fillRect(0, 0, 76, 94);
     drawClient(g, client, 38, 112, 0.56, 0, { isPortrait: true, overrideMood: 'neutral' });
     client._portraitUrl = c.toDataURL('image/png');
     return client._portraitUrl;
@@ -2768,35 +2183,34 @@
 
   function drawQueueSilhouette(ctx, client, x, bottomY, scale = 0.44, time = 0) {
     if (!client) return;
-    ctx.save();
-    ctx.globalAlpha = 0.84;
+    ctx.save(); ctx.globalAlpha = 0.84;
     drawClient(ctx, client, x, bottomY, scale, time, { overrideMood: 'neutral' });
     ctx.restore();
   }
 
-  function tickClientAnim(client, dt) {
+  function tickClientAnim(client, dt, session = null) {
     if (!client) return;
     client.blinkTimer = (client.blinkTimer || 3) - dt;
-    if (client.blinkTimer <= 0) {
-      client.blinkDur = 0.14;
-      client.blinkTimer = 2.4 + Math.random() * 3.8;
-    }
+    if (client.blinkTimer <= 0) { client.blinkDur = 0.14; client.blinkTimer = 2.4 + Math.random() * 3.8; }
     if ((client.blinkDur || 0) > 0) client.blinkDur = Math.max(0, client.blinkDur - dt);
     if ((client.talkTimer || 0) > 0) client.talkTimer = Math.max(0, client.talkTimer - dt);
 
     if (client.state === 'entering') {
       client.enterProgress = Math.min(1, (client.enterProgress || 0) + dt * 2.4);
-      if (client.enterProgress >= 1) {
-        client.state = client.orderRevealed ? 'ordering' : 'dialog';
-      }
+      if (client.enterProgress >= 1) client.state = client.orderRevealed ? 'ordering' : 'dialog';
     } else if (client.state === 'leaving') {
       client.leaveProgress = Math.min(1, (client.leaveProgress || 0) + dt * 2.6);
+    } else if (session && D() && D().getDifficultySpec(session).patienceEnabled) {
+      // Na poziomie „Kryzys PRL” długie czekanie łagodnie obniża mnożnik napiwku (min. 0.25×)
+      client.waitTimeSec = (client.waitTimeSec || 0) + dt;
+      const ratio = client.waitTimeSec / Math.max(25, client.patienceMaxSec || 60);
+      client.patienceTipMult = ratio <= 0.5 ? 1.0 : clamp(1.0 - (ratio - 0.5) * 0.9, 0.25, 1.0);
     }
 
     if (client.state !== 'leaving' && client.mood !== 'happy') {
       const m = client.mistakes || 0;
       if (m >= 2) client.mood = 'angry';
-      else if (m === 1) client.mood = 'annoyed';
+      else if (m === 1 || (client.patienceTipMult < 0.55)) client.mood = 'annoyed';
       else if (client.pendingRemoveItemUid) client.mood = 'confused';
       else if (!client.isAdult && client.hasAge18Item && client.askedForId) client.mood = 'nervous';
       else client.mood = 'neutral';
