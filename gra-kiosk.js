@@ -1,8 +1,9 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.4 FINAL
-   Plik: gra-kiosk.js (v3.4 FINAL — Część 1/2: Loader Modułów v3.4, 6-Stacyjne
-   Radio PRL A/B + 21 SFX zsynchronizowane z GameSound, Style Desktop + Mobile
-   + Debet/Trudność/Marża/Rynek, Modale v3.4 oraz Konsola Płatnicza 3×4)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.5 ADAPTIVE
+   Plik: gra-kiosk.js (v3.5 ADAPTIVE — Część 1/2: Loader Modułów v3.4,
+   Inteligentny Dyrektor Trudności i Marży AI, 6-Stacyjne Radio PRL A/B + 21 SFX
+   zsynchronizowane z GameSound, Style Desktop + Mobile, Modale bez ręcznych
+   przełączników trudności/marży oraz Konsola Płatnicza 3×4)
    Zgodność: engine.js v2.0, app.js, sound.js, art-svg.js,
              gra-kiosk-dane.js v3.4, gra-kiosk-klienci.js v3.4,
              gra-kiosk-produkty.js v3.4, gra-kiosk-grafika.js v3.4
@@ -13,7 +14,7 @@
   'use strict';
 
   const GAME_ID = 'kiosk';
-  const STYLE_ID = 'ksk-v3-4-styles';
+  const STYLE_ID = 'ksk-v3-5-styles';
   const CACHE_VER = '3.4';
 
   const MODULE_FILES = Object.freeze([
@@ -95,6 +96,224 @@
 
   function midiToHz(midi) {
     return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  // =========================================================================
+  // 0. INTELIGENTNY DYREKTOR ROZGRYWKI (ADAPTACYJNA TRUDNOŚĆ I MARŻA RYNKOWA)
+  //    Zoptymalizowany pod średni poziom (normal), dynamicznie dopasowuje
+  //    tempo i marżę do sytuacji gracza, pory dnia, eventów i losowości.
+  // =========================================================================
+  function resolveDifficultyIds(dane) {
+    const list = Array.isArray(dane && dane.DIFFICULTIES) ? dane.DIFFICULTIES : [];
+    const easy = (list.find((d) => d.id === 'easy') || list[0] || { id: 'easy' }).id;
+    const normal = (list.find((d) => d.id === 'normal') || list[Math.floor(list.length / 2)] || { id: 'normal' }).id;
+    const hard = (list.find((d) => d.id === 'hard') || list[list.length - 1] || { id: 'hard' }).id;
+    return { easy, normal, hard };
+  }
+
+  function resolveMarginIds(dane) {
+    const modes = Array.isArray(dane && dane.MARGIN_MODES) ? dane.MARGIN_MODES : [];
+    if (modes.length === 0) return { low: 'low', normal: 'normal', high: 'high' };
+    const sorted = modes.slice().sort((a, b) => {
+      const ma = Number(a.priceMult != null ? a.priceMult : (a.mult != null ? a.mult : (a.retailMult != null ? a.retailMult : 1)));
+      const mb = Number(b.priceMult != null ? b.priceMult : (b.mult != null ? b.mult : (b.retailMult != null ? b.retailMult : 1)));
+      return ma - mb;
+    });
+    const low = sorted[0].id;
+    const high = sorted[sorted.length - 1].id;
+    const midObj = modes.find((m) => m.id === 'normal' || m.id === 'standard') || sorted[Math.floor(sorted.length / 2)] || modes[0];
+    return { low, normal: midObj.id, high };
+  }
+
+  function createAdaptiveDirector(dane) {
+    const diffIds = resolveDifficultyIds(dane);
+    const marginIds = resolveMarginIds(dane);
+
+    const mem = {
+      timerSec: 75,
+      consecutiveHard: 0,
+      consecutiveEasy: 0,
+      lastTempoLabel: 'Standardowe tempo ruchu',
+      lastMarketReason: 'Rynek osiedlowy w równowadze'
+    };
+
+    function rollNextInterval() {
+      return 65 + Math.random() * 32; // Co ~65–97 s między klientami
+    }
+
+    function evaluate(session, dayEvt, trigger) {
+      const day = Math.max(1, Number(session.day) || 1);
+      const moneyGr = Number(session.moneyGr) || 0;
+      const rep = Number(session.reputation) || 50;
+      const streak = Number(session.streak) || 0;
+      const dayRatio = dane.clamp((Number(session.dayTimeSec) || 0) / Math.max(1, Number(session.dayDurationSec) || 420), 0, 1);
+
+      const prevDiff = session.difficulty || diffIds.normal;
+      const prevMarginSpec = typeof dane.getMarginSpec === 'function' ? dane.getMarginSpec(session) : null;
+      const prevMarginId = prevMarginSpec ? prevMarginSpec.id : marginIds.normal;
+
+      // --- 1. Indeks presji (0.0 = idealny środek / średni poziom trudności) ---
+      let pressure = 0;
+
+      // Sytuacja finansowa: wsparcie przy problemach, wyzwanie przy dużej nadwyżce
+      if (moneyGr < 0) pressure -= 0.72;
+      else if (moneyGr < 7000) pressure -= 0.38;
+      else if (moneyGr > 70000 && day >= 5) pressure += 0.42;
+      else if (moneyGr > 36000 && day >= 3) pressure += 0.24;
+
+      // Renoma i passa gracza
+      if (rep < 35) pressure -= 0.48;
+      else if (rep < 46) pressure -= 0.20;
+      else if (rep >= 75) pressure += 0.24;
+
+      if (streak >= 8) pressure += 0.42;
+      else if (streak >= 4) pressure += 0.24;
+      else if (streak === 0 && (session.dayStats && (session.dayStats.dismissedNoStock || 0) >= 2)) pressure -= 0.24;
+
+      // Naturalny rytm pory dnia (szczyt poranny i popołudniowy vs spokojne okna)
+      const isMorningRush = dayRatio >= 0.08 && dayRatio <= 0.28;
+      const isAfternoonRush = dayRatio >= 0.56 && dayRatio <= 0.80;
+      const isQuietWindow = (dayRatio >= 0.32 && dayRatio <= 0.48) || dayRatio > 0.85;
+      if (isAfternoonRush) pressure += 0.26;
+      else if (isMorningRush) pressure += 0.20;
+      else if (isQuietWindow) pressure -= 0.22;
+
+      // Event Dnia
+      if (dayEvt && typeof dayEvt.spawnMult === 'number') {
+        if (dayEvt.spawnMult <= 0.82) pressure += 0.18;
+        else if (dayEvt.spawnMult >= 1.15) pressure -= 0.18;
+      }
+
+      // Anty-monotonia i ochrona przed przemęczeniem
+      if (mem.consecutiveHard >= 2) pressure -= 0.62;
+      else if (mem.consecutiveHard === 1) pressure -= 0.18;
+      if (mem.consecutiveEasy >= 2) pressure += 0.42;
+
+      // Kontrolowana losowość (wycentrowana na 0, aby środek był najczęstszy)
+      const noise = (Math.random() - 0.5) * 0.92;
+      const score = pressure + noise;
+
+      let nextDiff = diffIds.normal;
+      if (day === 1) {
+        // Dzień 1: łagodne wejście, głównie normal z lekką szansą na oddech
+        nextDiff = score <= -0.38 ? diffIds.easy : diffIds.normal;
+      } else {
+        if (score <= -0.52) nextDiff = diffIds.easy;
+        else if (score >= 0.58) nextDiff = diffIds.hard;
+        else nextDiff = diffIds.normal;
+      }
+
+      if (nextDiff === diffIds.hard) {
+        mem.consecutiveHard += 1;
+        mem.consecutiveEasy = 0;
+      } else if (nextDiff === diffIds.easy) {
+        mem.consecutiveEasy += 1;
+        mem.consecutiveHard = 0;
+      } else {
+        mem.consecutiveHard = 0;
+        mem.consecutiveEasy = 0;
+      }
+
+      // --- 2. Inteligentna koniunktura marży rynkowej (z bazą na 0% / normal) ---
+      let marketScore = 0;
+      if (rep < 40) marketScore -= 0.46; // Promocja ściąga klientów i ratuje renomę
+      else if (rep >= 68) marketScore += 0.24;
+
+      if (isMorningRush || isAfternoonRush) marketScore += 0.24;
+      else if (isQuietWindow) marketScore -= 0.20;
+
+      if (moneyGr < 0 && rep >= 50) marketScore += 0.26; // Dobry kiosk w chwilowym debecie dostaje wyższy popyt
+      if (nextDiff === diffIds.hard) marketScore += 0.20;
+      if (nextDiff === diffIds.easy) marketScore -= 0.16;
+
+      marketScore += (Math.random() - 0.5) * 0.88;
+
+      let nextMarginId = marginIds.normal;
+      if (day === 1 && trigger === 'day_start') {
+        nextMarginId = marginIds.normal;
+      } else if (marketScore <= -0.54) {
+        nextMarginId = marginIds.low;
+      } else if (marketScore >= 0.58) {
+        nextMarginId = marginIds.high;
+      } else {
+        nextMarginId = marginIds.normal;
+      }
+
+      session.difficulty = nextDiff;
+      if (typeof dane.setMarginMode === 'function') {
+        dane.setMarginMode(session, nextMarginId);
+      }
+
+      mem.timerSec = rollNextInterval();
+
+      const diffChanged = nextDiff !== prevDiff;
+      const marginChanged = nextMarginId !== prevMarginId;
+
+      if (nextDiff === diffIds.hard) mem.lastTempoLabel = 'Godzina szczytu — klienci się spieszą';
+      else if (nextDiff === diffIds.easy) mem.lastTempoLabel = 'Spokojniejsza pora przy okienku';
+      else mem.lastTempoLabel = 'Standardowe tempo ruchu';
+
+      if (nextMarginId === marginIds.high) mem.lastMarketReason = 'Wzmożony popyt na osiedlu — wyższe ceny detaliczne';
+      else if (nextMarginId === marginIds.low) mem.lastMarketReason = 'Osiedlowa obniżka — niższe ceny, szybszy wzrost renomy';
+      else mem.lastMarketReason = 'Rynek osiedlowy w równowadze';
+
+      let toastText = null;
+      let toastKind = 'info';
+
+      if (trigger === 'mid_day') {
+        if (diffChanged && nextDiff === diffIds.hard) {
+          toastText = 'Godzina szczytu przy okienku! Klienci się spieszą — uważaj na cierpliwość.';
+          toastKind = 'warn';
+        } else if (diffChanged && nextDiff === diffIds.easy) {
+          toastText = 'Ruch lekko wyhamował — spokojniejsza pora na ogarnięcie półek.';
+          toastKind = 'info';
+        } else if (marginChanged && nextMarginId === marginIds.high) {
+          toastText = 'Skok popytu na osiedlu! Ceny detaliczne wzrosły o +15%.';
+          toastKind = 'ok';
+        } else if (marginChanged && nextMarginId === marginIds.low) {
+          toastText = 'Konkurencja tnie ceny: rynek obniżył detal o -10% (większy ruch i łatwiejsza renoma).';
+          toastKind = 'info';
+        } else if (diffChanged && nextDiff === diffIds.normal) {
+          toastText = 'Ruch wrócił do normalnego rytmu.';
+          toastKind = 'info';
+        }
+      }
+
+      return {
+        diffChanged,
+        marginChanged,
+        difficulty: nextDiff,
+        marginId: nextMarginId,
+        tempoLabel: mem.lastTempoLabel,
+        marketReason: mem.lastMarketReason,
+        toastText,
+        toastKind
+      };
+    }
+
+    return {
+      resetForNewSession(session, dayEvt) {
+        mem.consecutiveHard = 0;
+        mem.consecutiveEasy = 0;
+        return evaluate(session, dayEvt, 'day_start');
+      },
+      onDayStart(session, dayEvt) {
+        return evaluate(session, dayEvt, 'day_start');
+      },
+      tick(dt, session, dayEvt, canSwitchNow) {
+        mem.timerSec -= dt;
+        if (mem.timerSec <= 0 && canSwitchNow) {
+          return evaluate(session, dayEvt, 'mid_day');
+        }
+        return null;
+      },
+      getStatus() {
+        return {
+          tempoLabel: mem.lastTempoLabel,
+          marketReason: mem.lastMarketReason
+        };
+      }
+    };
   }
 
   // =========================================================================
@@ -633,13 +852,14 @@
   }
 
   // =========================================================================
-  // 2. STYLE CSS KIOSKU v3.4 FINAL (DESKTOP + MOBILE + DEBET/TRUDNOŚĆ/RYNEK)
+  // 2. STYLE CSS KIOSKU v3.5 ADAPTIVE (DESKTOP + MOBILE)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     [
       'ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles',
-      'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles', 'ksk-v3-3-styles'
+      'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles',
+      'ksk-v3-3-styles', 'ksk-v3-4-styles'
     ].forEach((id) => {
       const old = document.getElementById(id);
       if (old) old.remove();
@@ -693,53 +913,36 @@
       }
       .ksk-win-ctrl:hover { border-color: #fde047; color: #fef08a; background: rgba(30, 41, 59, 0.96); }
 
-      /* --- MENU GŁÓWNE + WYBÓR TRUDNOŚCI v3.4 --- */
+      /* --- MENU GŁÓWNE („ODPALASZ I GRASZ”) --- */
       .ksk-menu-scrim {
         position: absolute; inset: 0; z-index: 12;
         background: linear-gradient(90deg, rgba(6, 12, 10, 0.94) 0%, rgba(8, 16, 14, 0.78) 40%, rgba(6, 10, 14, 0.35) 100%);
         display: flex; align-items: stretch; justify-content: space-between;
-        padding: 24px 30px; gap: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        padding: 26px 32px; gap: 22px; overflow-y: auto; -webkit-overflow-scrolling: touch;
       }
-      .ksk-menu-left { width: 410px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+      .ksk-menu-left { width: 410px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
       .ksk-brand-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ksk-gold); }
       .ksk-brand-tag::before { content: ''; width: 22px; height: 1.5px; background: var(--ksk-gold); }
       .ksk-title {
-        margin: 6px 0 4px; font-family: 'Space Grotesk', sans-serif; font-size: 2.04rem; font-weight: 800; line-height: 1.02;
+        margin: 8px 0 6px; font-family: 'Space Grotesk', sans-serif; font-size: 2.15rem; font-weight: 800; line-height: 1.02;
         letter-spacing: 0.03em; text-transform: uppercase;
         background: linear-gradient(180deg, #fffbeb 0%, #f5cf74 52%, #b57a28 100%);
         -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       }
-      .ksk-subtitle { font-size: 0.78rem; color: #cbd5e1; line-height: 1.42; margin: 0; }
-      .ksk-diff-wrap { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
-      .ksk-diff-label { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8; }
-      .ksk-diff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-      .ksk-diff-card {
-        display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border-radius: 5px;
-        background: rgba(12, 22, 20, 0.78); border: 1.5px solid rgba(148, 163, 184, 0.26);
-        color: #cbd5e1; text-align: left; cursor: pointer; transition: all 0.14s ease;
-      }
-      .ksk-diff-card:hover { border-color: var(--diff-col, #fde047); }
-      .ksk-diff-card.is-selected {
-        border-color: var(--diff-col, #fde047);
-        background: rgba(24, 52, 42, 0.92);
-        box-shadow: 0 0 0 1px var(--diff-col, #fde047) inset;
-      }
-      .ksk-diff-card strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.76rem; color: var(--diff-col, #fef3c7); }
-      .ksk-diff-card span { font-size: 0.62rem; color: #94a3b8; line-height: 1.25; }
-      .ksk-diff-desc { font-size: 0.69rem; color: #cbd5e1; line-height: 1.35; padding: 5px 8px; border-radius: 4px; background: rgba(15, 28, 24, 0.72); border-left: 2.5px solid var(--diff-col, #fde047); }
+      .ksk-subtitle { font-size: 0.80rem; color: #cbd5e1; line-height: 1.46; margin: 0; }
 
-      .ksk-menu-nav { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; }
+      .ksk-menu-nav { display: flex; flex-direction: column; gap: 7px; margin: 10px 0 0; }
       .ksk-menu-btn {
         display: flex; flex-direction: column; gap: 2px; width: 100%;
-        padding: 10px 15px; border: 1px solid rgba(230, 184, 92, 0.24);
+        padding: 11px 16px; border: 1px solid rgba(230, 184, 92, 0.24);
         border-left: 3px solid rgba(230, 184, 92, 0.45); border-radius: 4px;
         background: linear-gradient(90deg, rgba(22, 56, 43, 0.78) 0%, rgba(12, 22, 20, 0.42) 100%);
         color: #f1efe7; text-align: left; cursor: pointer; transition: all 0.15s ease;
       }
-      .ksk-menu-btn:hover { border-left-color: var(--ksk-gold-hi); padding-left: 20px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.28) 0%, rgba(22, 56, 43, 0.45) 100%); }
+      .ksk-menu-btn:hover { border-left-color: var(--ksk-gold-hi); padding-left: 22px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.28) 0%, rgba(22, 56, 43, 0.45) 100%); }
       .ksk-menu-btn.is-primary { border-left-color: var(--ksk-gold-hi); background: linear-gradient(90deg, rgba(217, 119, 6, 0.36) 0%, rgba(22, 56, 43, 0.50) 100%); }
-      .ksk-menu-btn strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef3c7; }
-      .ksk-menu-btn span { font-size: 0.70rem; color: #94a3b8; }
+      .ksk-menu-btn strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.94rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef3c7; }
+      .ksk-menu-btn span { font-size: 0.72rem; color: #94a3b8; }
 
       .ksk-menu-card {
         align-self: flex-end; width: 338px; max-width: 100%; padding: 15px 17px; border-radius: 6px;
@@ -963,7 +1166,7 @@
       .ksk-coin-disc { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--c-rim); background: radial-gradient(circle, var(--c-in) 54%, var(--c-out) 58%); display: flex; align-items: center; justify-content: center; font-size: 0.50rem; color: #090d16; font-weight: 900; }
       .ksk-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
 
-      /* --- MODALE + MARŻA I RYNEK v3.4 --- */
+      /* --- MODALE I PASEK KONIUNKTURY RYNKU --- */
       .ksk-modal-bg { position: absolute; inset: 0; z-index: 40; background: rgba(4, 8, 12, 0.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 12px; }
       .ksk-modal-bg.is-floating { background: transparent; backdrop-filter: none; pointer-events: none; }
       .ksk-modal-bg.is-floating .ksk-modal-card { pointer-events: auto; position: absolute; }
@@ -973,10 +1176,11 @@
       .ksk-modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
       .ksk-modal-foot { padding: 9px 14px; border-top: 1px solid rgba(230, 184, 92, 0.22); background: rgba(6, 10, 12, 0.88); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 
-      .ksk-margin-bar {
+      .ksk-market-strip {
         display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
         padding: 7px 10px; border-radius: 5px;
-        background: rgba(15, 28, 25, 0.88); border: 1px solid rgba(230, 184, 92, 0.34);
+        background: rgba(15, 28, 25, 0.86); border: 1px solid rgba(230, 184, 92, 0.30);
+        font-size: 0.72rem; color: #cbd5e1;
       }
       .ksk-mkt-badge {
         display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 0.61rem; font-weight: 800;
@@ -1059,7 +1263,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.4 FINAL)
+  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.5 ADAPTIVE)
   // =========================================================================
   function buildModalHeaderControls(canMinimize = true, canClose = true, closeTitle = 'Zamknij [Esc]') {
     return `
@@ -1169,7 +1373,7 @@
     `;
   }
 
-  function buildWholesaleModalHtml(session, activeTab, dane, prodMod, gfx) {
+  function buildWholesaleModalHtml(session, activeTab, directorStatus, dane, prodMod, gfx) {
     const isReportPhase = session.phase === 'report';
     const cats = [
       { id: 'all',          label: 'Wszystkie' },
@@ -1189,10 +1393,6 @@
     const hitId = session.hitOfDayProdId || null;
     const curMargin = dane.getMarginSpec(session);
     const debtLim = dane.DEBT_WHOLESALE_LIMIT_GR;
-
-    const marginBtns = dane.MARGIN_MODES.map((m) => `
-      <button type="button" class="ksk-btn ksk-btn-xs ${curMargin.id === m.id ? 'is-active' : ''}" data-set-margin="${esc(m.id)}" style="${curMargin.id === m.id ? `border-color:${m.color};color:${m.color};` : ''}">${esc(m.label)}</button>
-    `).join('');
 
     const cards = filtered.length === 0
       ? '<div style="grid-column:1/-1;font-size:0.78rem;color:#94a3b8;text-align:center;padding:18px;">Brak odblokowanych towarów w tej strefie — sprawdź Licencje w Ulepszeniach!</div>'
@@ -1234,6 +1434,8 @@
 
     const hitProd = hitId ? prodMod.getProductById(hitId) : null;
     const delInfo = `Kartony: <strong style="color:#fef08a;">${session.deliveries.length}/${delCap}</strong>${discPct > 0 ? ` · <span style="color:#4ade80;">Rabat -${discPct}%</span>` : ''} · Kredyt hurtowni do <strong style="color:#fca5a5;">${esc(dane.formatPln(debtLim))}</strong>${hitProd ? ` · Hit: <strong style="color:#fde047;">${esc(hitProd.shortName)}</strong>` : ''}`;
+    const marketReason = (directorStatus && directorStatus.marketReason) || 'Rynek osiedlowy w równowadze';
+    const tempoLabel = (directorStatus && directorStatus.tempoLabel) || 'Standardowe tempo ruchu';
 
     return `
       <div class="ksk-modal-card">
@@ -1242,12 +1444,9 @@
           ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
         </div>
         <div class="ksk-modal-body">
-          <div class="ksk-margin-bar">
-            <div style="display:flex;flex-direction:column;gap:2px;">
-              <strong style="font-size:0.74rem;color:#fef3c7;">Marża sklepu: <span style="color:${curMargin.color};">${esc(curMargin.label)}</span></strong>
-              <span style="font-size:0.66rem;color:#94a3b8;">${esc(curMargin.desc)}</span>
-            </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">${marginBtns}</div>
+          <div class="ksk-market-strip">
+            <span>Koniunktura rynku: <strong style="color:${curMargin.color};">${esc(curMargin.label)}</strong> — ${esc(marketReason)}</span>
+            <span style="font-size:0.67rem;color:#94a3b8;">Ruch: <strong style="color:#fef3c7;">${esc(tempoLabel)}</strong></span>
           </div>
           <div class="ksk-tabs">
             ${cats.map((c) => `<button type="button" class="ksk-btn ksk-btn-xs ${activeTab === c.id ? 'is-active' : ''}" data-shop-tab="${c.id}">${esc(c.label)}</button>`).join('')}
@@ -1379,7 +1578,6 @@
 
   function buildDayReportModalHtml(session, dane, kli) {
     const st = session.dayStats;
-    const diffSpec = dane.getDifficultySpec(session);
     const rentGr = dane.getDailyRentGr(session);
     const elecGr = Math.round(Number(st.electricityGr) || 0);
     const taxGr = dane.getHighRevenueTaxGr(session);
@@ -1397,10 +1595,7 @@
       <div class="ksk-modal-card" style="max-width:590px;">
         <div class="ksk-modal-head" data-win-drag="modal">
           <h3>Raport Dnia ${session.day} · ${esc(dane.formatDatePl(session.date))}</h3>
-          <div style="display:flex;gap:5px;align-items:center;">
-            <span class="ksk-event-pill" style="color:${diffSpec.color};">${esc(diffSpec.short)}</span>
-            <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
-          </div>
+          <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
         </div>
         <div class="ksk-modal-body">
           <div class="ksk-report-rows">
@@ -1730,7 +1925,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.4 FINAL (DESKTOP + MOBILE)
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.5 ADAPTIVE (DESKTOP + MOBILE)
   // =========================================================================
   const WINPOS_KEY = 'mecepy_kiosk_winpos_v1';
 
@@ -1786,6 +1981,7 @@
     let session = dane.createSession('normal');
     let nextTrayUid = 1;
     const savedWinPos = loadSavedWinPositions();
+    const director = createAdaptiveDirector(dane);
 
     if (prodMod && typeof prodMod.warmSpriteCache === 'function') {
       try { prodMod.warmSpriteCache(settings.graphicsQuality || 'ultra'); } catch (_e) {}
@@ -1805,7 +2001,6 @@
     ctx.on(document, 'keydown', unlockAudio);
 
     const state = {
-      selectedDifficulty: 'normal',
       cameraX: CENTER_CAM_X,
       targetCamX: CENTER_CAM_X,
       underCameraX: CENTER_CAM_X,
@@ -2644,22 +2839,15 @@
       const volPct = Math.round(settings.masterVolume * 100);
       const radPct = Math.round((settings.radioVolume !== undefined ? settings.radioVolume : 0.56) * 100);
       const st = audio.getStation();
-      const diffSpec = dane.getDifficultySpec(session);
       const canFinishEarly = screen === 'play' && session.phase === 'open' && !state.activeClient;
       const qOpts = [{ id: 'low', label: 'Niska' }, { id: 'medium', label: 'Średnia' }, { id: 'ultra', label: 'Ultra HD' }];
       return `
         <div class="ksk-modal-card" style="max-width:560px;">
           <div class="ksk-modal-head" data-win-drag="modal">
-            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu (v3.4 FINAL)</h3>
+            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu</h3>
             ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
           </div>
           <div class="ksk-modal-body">
-            ${screen === 'play' ? `
-              <div class="ksk-row-opt">
-                <span>Aktywny poziom trudności zmiany</span>
-                <strong style="color:${diffSpec.color};">${esc(diffSpec.label)} (${esc(diffSpec.short)})</strong>
-              </div>
-            ` : ''}
             <div class="ksk-row-opt">
               <span>Jakość grafiki, tekstur HD i shaderów</span>
               <div style="display:flex;gap:4px;">
@@ -2710,9 +2898,9 @@
               </div>
             ` : ''}
             <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.71rem;color:#cbd5e1;">
-              <strong style="color:#fde047;">Sterowanie v3.4 (PC + Telefon):</strong>
+              <strong style="color:#fde047;">Sterowanie (PC + Telefon):</strong>
               <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru lub paczki, by wziąć do ręki.</span>
-              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia + Marża) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
+              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
             </div>
           </div>
           <div class="ksk-modal-foot">
@@ -2739,7 +2927,7 @@
       let html = '';
       if (state.modalType === 'id' && state.activeClient) html = buildIdCardModalHtml(session, state.activeClient, kli, dane);
       else if (state.modalType === 'magnifier' && state.modalData) html = buildMagnifierModalHtml(state.modalData, session, gfx, dane);
-      else if (state.modalType === 'shop') html = buildWholesaleModalHtml(session, state.shopTab, dane, prodMod, gfx);
+      else if (state.modalType === 'shop') html = buildWholesaleModalHtml(session, state.shopTab, director.getStatus(), dane, prodMod, gfx);
       else if (state.modalType === 'upgrades') html = buildUpgradesModalHtml(session, state.upgTab, dane, gfx);
       else if (state.modalType === 'decor') html = buildDecorationsModalHtml(session, state.decorTab, dane, gfx);
       else if (state.modalType === 'report') html = buildDayReportModalHtml(session, dane, kli);
@@ -2775,7 +2963,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4C. PRZEPŁYW KLIENTA, PRZEWIJANIE CISZY, PŁATNOŚCI I RAPORT DNIA v3.4
+    // 4C. PRZEPŁYW KLIENTA, PRZEWIJANIE CISZY, PŁATNOŚCI I RAPORT DNIA
     // -----------------------------------------------------------------------
     function settleRegularCreditRepayment(cli) {
       if (!cli || !cli.regularId || !(cli.repayCreditGr > 0) || cli.creditRepaid) return;
@@ -3272,10 +3460,9 @@
         }
       }
 
-      // Nalicz Punkty Rangi (PR) w silniku konsoli za rzetelnie przepracowany dzień
+      // Nalicz Punkty Rangi (PR) w silniku konsoli za przepracowany dzień
       if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.addMatchPR === 'function' && (session.dayStats.served || 0) >= 2) {
-        const diffBonus = session.difficulty === 'hard' ? 1.35 : (session.difficulty === 'easy' ? 0.85 : 1.0);
-        const dayPR = Math.min(90, Math.round(((session.dayStats.served || 0) * 5 + (session.dayStats.perfectServed || 0) * 3 + (session.dailyChallenge && session.dailyChallenge.completed ? 15 : 0)) * diffBonus));
+        const dayPR = Math.min(90, Math.round((session.dayStats.served || 0) * 5 + (session.dayStats.perfectServed || 0) * 3 + (session.dailyChallenge && session.dailyChallenge.completed ? 15 : 0)));
         const daySessionKey = `${ctx.getSessionId() || 'kiosk'}_d${session.day}`;
         const scoreNow = Math.max(0, Math.round(session.moneyGr / 100)) + session.totalStats.served * 15;
         try {
@@ -3577,7 +3764,7 @@
             <button type="button" class="ksk-win-ctrl" data-cli-act="min-bubble">—</button>
           </div>
         </div>
-        ${showPatience ? `<div class="ksk-patience-bar" title="Cierpliwość klienta (tryb Kryzys PRL)"><div class="ksk-patience-fill" data-patience-fill style="width:${Math.round(patRatio * 100)}%;background:${patColor};"></div></div>` : ''}
+        ${showPatience ? `<div class="ksk-patience-bar" title="Klient się spieszy — cierpliwość spada"><div class="ksk-patience-fill" data-patience-fill style="width:${Math.round(patRatio * 100)}%;background:${patColor};"></div></div>` : ''}
         <div class="ksk-speech-box ${hasMoreDialog ? 'is-clickable' : ''}" ${hasMoreDialog ? 'data-cli-act="next-dialog"' : ''}>
           <div>„${esc(cli.currentSpeech)}”</div>
           ${hasMoreDialog ? `<div class="ksk-dialog-foot"><span>Dalej (${esc(stepCounter)}) ▸</span><button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="skip-dialog" style="padding:1px 6px;font-size:0.62rem;">Pomiń</button></div>` : ''}
@@ -4067,7 +4254,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO (Z TRUDNOŚCIĄ) I EVENTÓW UI v3.4
+    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO („ODPALASZ I GRASZ”) I EVENTÓW UI
     // -----------------------------------------------------------------------
     function buildShellDom() {
       shell.innerHTML = '';
@@ -4130,7 +4317,7 @@
         <div class="ksk-island">
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="radio" title="Radio PRL [N/M]">${gfx.renderIconSvg('radio', 13)}</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="lights" title="Lampy [L]">${gfx.renderIconSvg('bulb', 13)}</button>
-          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia, Marża i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="decor" title="Wystrój Kiosku [V]">${gfx.renderIconSvg('decor', 12)} Wystrój</button>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Ulepszenia [U]">${gfx.renderIconSvg('upgrade', 12)} Ulepszenia</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia">${gfx.renderIconSvg('gear', 13)}</button>
@@ -4179,31 +4366,17 @@
 
       const auto = dane.getAutosaveSummary();
       const rec = dane.loadRecords();
-      const curDiff = dane.getDifficultySpec(state.selectedDifficulty);
-      const autoDiff = auto ? dane.getDifficultySpec(auto.difficulty || 'normal') : null;
-
-      const diffCardsHtml = dane.DIFFICULTIES.map((d) => `
-        <button type="button" class="ksk-diff-card ${curDiff.id === d.id ? 'is-selected' : ''}" data-menu-diff="${esc(d.id)}" style="--diff-col:${d.color};">
-          <strong>${esc(d.short)}</strong>
-          <span>${esc(d.label)}</span>
-        </button>
-      `).join('');
 
       menuScrimEl.innerHTML = `
         <div class="ksk-menu-left">
           <div>
-            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D MASTERPIECE+ · v3.4 FINAL</span>
+            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR KIOSKU 2D</span>
             <h1 class="ksk-title">Kiosk Mecepy</h1>
-            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, dynamiczny rynek i marża sklepu, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę” oraz 6-stacyjne Radio PRL A/B.</p>
-            <div class="ksk-diff-wrap">
-              <span class="ksk-diff-label">Poziom trudności nowej gry:</span>
-              <div class="ksk-diff-grid">${diffCardsHtml}</div>
-              <div class="ksk-diff-desc" style="--diff-col:${curDiff.color};">${esc(curDiff.desc)}</div>
-            </div>
+            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, żywy rynek osiedlowy, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę” oraz 6-stacyjne Radio PRL A/B.</p>
           </div>
           <nav class="ksk-menu-nav">
-            ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę (${esc(autoDiff.short)})</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
-            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk (${esc(curDiff.label)})</strong><span>Start z 195,00 zł · Rynek dzienny · Kredyt hurtowni do -300 zł</span></button>
+            ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
+            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>Start z 195,00 zł · Żywe tempo ruchu i dynamiczny rynek</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika i shadery HD</span></button>
           </nav>
@@ -4219,15 +4392,20 @@
             <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
           </div>
           <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.45;">
-            <strong style="color:#4ade80;">Wersja 3.4 FINAL:</strong> 3 poziomy trudności, marża sklepu (-10%/0%/+15%), wahania cen hurtu i detalu, rachunki za prąd/podatek/debet, shadery pory dnia i pełna integracja z silnikiem MECEPY GRY!
+            <strong style="color:#4ade80;">Żywy osiedlowy rytm:</strong> tempo ruchu, cierpliwość klientów i koniunktura cenowa same reagują na porę dnia, Twoje wyniki i sytuację na osiedlu. Odpalasz i grasz!
           </div>
         </aside>
       `;
     }
 
     function startPlaySession(loadedSession) {
-      session = loadedSession || dane.createSession(state.selectedDifficulty || 'normal');
-      state.selectedDifficulty = session.difficulty || 'normal';
+      const isNew = !loadedSession;
+      session = loadedSession || dane.createSession('normal');
+      const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+      if (isNew) {
+        director.resetForNewSession(session, dayEvt);
+      }
+
       screen = 'play';
       closeModal(true);
       menuScrimEl.style.display = 'none';
@@ -4250,26 +4428,17 @@
       audio.unlock();
 
       if (session.phase === 'report') { openModal('report'); return; }
-      const diffSpec = dane.getDifficultySpec(session);
-      const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
-      if (dayEvt.id !== 'normal') ctx.toast(`Dzień ${session.day} (${diffSpec.short}) — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
-      else ctx.toast(`Otwarto Kiosk Mecepy v3.4 — Dzień ${session.day} (${diffSpec.label})!`, 'ok');
+      if (dayEvt.id !== 'normal') ctx.toast(`Dzień ${session.day} — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
+      else ctx.toast(`Otwarto Kiosk Mecepy — Dzień ${session.day}!`, 'ok');
     }
 
     function bindUiEvents() {
       menuScrimEl.addEventListener('click', (e) => {
-        const diffBtn = e.target.closest('[data-menu-diff]');
-        if (diffBtn) {
-          state.selectedDifficulty = diffBtn.dataset.menuDiff || 'normal';
-          audio.playClick();
-          renderMainMenu();
-          return;
-        }
         const btn = e.target.closest('[data-menu-act]');
         if (!btn) return;
         audio.playClick();
         const act = btn.dataset.menuAct;
-        if (act === 'new') startPlaySession(dane.createSession(state.selectedDifficulty));
+        if (act === 'new') startPlaySession(null);
         else if (act === 'continue') { const r = dane.loadAutosave(); if (r.ok) startPlaySession(r.session); else ctx.toast(r.reason, 'warn'); }
         else if (act === 'import') fileInput.click();
         else if (act === 'settings') openModal('settings');
@@ -4459,19 +4628,6 @@
         const decorTab = e.target.closest('[data-decor-tab]');
         if (decorTab) { state.decorTab = decorTab.dataset.decorTab; audio.playClick(); renderModal(); return; }
 
-        const marginBtn = e.target.closest('[data-set-margin]');
-        if (marginBtn) {
-          const r = dane.setMarginMode(session, marginBtn.dataset.setMargin);
-          if (r.ok) {
-            recalcScannerTotal();
-            audio.playClick();
-            ctx.toast(`Marża sklepu: ${r.margin.label} — ceny na półkach zaktualizowane.`, 'info');
-            syncPosDock();
-            renderModal();
-          }
-          return;
-        }
-
         const hitBtn = e.target.closest('[data-set-hit]');
         if (hitBtn) {
           const pid = hitBtn.dataset.setHit;
@@ -4588,13 +4744,14 @@
         else if (act === 'open-decor') openModal('decor');
         else if (act === 'next-day') {
           const { totalBillsGr, dayEvent, courierPickedUpSent } = dane.startNextDay(session);
+          const evtObj = kli.getDayEventById(dayEvent || 'normal');
+          director.onDayStart(session, evtObj);
           closeModal(true);
           elecGrAcc = 0;
           state.queue = []; state.activeClient = null; state.spawnTimer = 3.5;
           const nextLight = gfx.computeInteriorLighting(session, state, elapsedTime);
           state.lampPower = nextLight.lightsOn ? 1 : 0; state.prevLightsOn = nextLight.lightsOn;
           resetPosState(); syncHudTop(); syncClientBubble(); syncPosDock(); syncHeldBar(); audio.playDoorBell();
-          const evtObj = kli.getDayEventById(dayEvent || 'normal');
           const courierTxt = courierPickedUpSent > 0 ? ` Kurier zabrał ${courierPickedUpSent} nadanych paczek!` : '';
           ctx.toast(evtObj.id !== 'normal' ? `Dzień ${session.day} (${evtObj.name})! Rachunki: -${dane.formatPln(totalBillsGr)}.${courierTxt}` : `Dzień ${session.day} rozpoczęty! Rachunki: -${dane.formatPln(totalBillsGr)}.${courierTxt}`, 'ok');
         } else if (act === 'toggle-radio') { toggleRadioMute(); renderModal(); }
@@ -4621,7 +4778,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4G. KLAWIATURA v3.4 (ZSYNCHRONIZOWANA Z PAUZĄ I ESCAPE W app.js)
+    // 4G. KLAWIATURA (ZSYNCHRONIZOWANA Z PAUZĄ I ESCAPE W app.js)
     // -----------------------------------------------------------------------
     ctx.on(document, 'keydown', (e) => {
       if (destroyed) return;
@@ -4715,7 +4872,7 @@
     ctx.on(document, 'keyup', (e) => { keysDown.delete(String(e.key || '').toLowerCase()); });
 
     // -----------------------------------------------------------------------
-    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.4 FINAL (PRĄD, CIERPLIWOŚĆ, SHADERY)
+    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.5 ADAPTIVE (DYREKTOR AI, PRĄD, CIERPLIWOŚĆ)
     // -----------------------------------------------------------------------
     function tickFrame(dt) {
       if (destroyed || !canvasApi) return;
@@ -4808,7 +4965,21 @@
         const simDt = softModalSlow ? dt * 0.25 : dt;
         session.dayTimeSec = Math.min(session.dayDurationSec, session.dayTimeSec + simDt);
 
-        // Naliczanie rachunku za prąd przy zapalonych świetlówkach (skalowane trudnością)
+        const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+
+        // Inteligentny Dyrektor Rozgrywki: moduluje trudność i marżę wyłącznie między klientami
+        const canShiftSafely = !state.activeClient && state.trayItems.length === 0 && !state.dragging && !state.heldItem;
+        const dirShift = director.tick(simDt, session, dayEvt, canShiftSafely);
+        if (dirShift) {
+          if (dirShift.marginChanged) recalcScannerTotal();
+          if (dirShift.toastText) ctx.toast(dirShift.toastText, dirShift.toastKind || 'info');
+          if (dirShift.diffChanged || dirShift.marginChanged) {
+            syncHudTop();
+            if (state.modalType === 'shop' && !state.modalMinimized) renderModal();
+          }
+        }
+
+        // Naliczanie rachunku za prąd przy zapalonych świetlówkach
         if (lightInfo.lightsOn && state.lampPower > 0.25) {
           const diffSpec = dane.getDifficultySpec(session);
           elecGrAcc += simDt * 1.45 * (diffSpec.elecMult || 1.0);
@@ -4820,7 +4991,6 @@
         }
 
         if (session.dayTimeSec < session.dayDurationSec && state.queue.length < 3) {
-          const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
           const vehPos = (elapsedTime * 54) % 1500;
           const isBusPassing = Math.floor((elapsedTime * 54) / 1500) % 3 === 0;
           if (isBusPassing && vehPos > 395 && vehPos < 430 && state.busSpawnCooldown <= 0) {
@@ -4944,7 +5114,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v3.4 FINAL...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
