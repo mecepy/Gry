@@ -1,13 +1,12 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Dane, Ekonomia i Zapis
-   Plik: gra-kiosk-dane.js (v3.4 FINAL — Etap 1/4)
-   Poprawki v3.4 FINAL:
-     - Zapis/odczyt phase, dayTimeSec, dayStats, receiptJammed, shutterJammed
-       (blokuje exploit omijania czynszu przez odświeżenie na Raporcie Dnia)
-     - Zapis _regularVisits, _lastRegularId, _seenSpecialToday (bywalcy
-       pamiętają liczbę wizyt po przeładowaniu gry)
-     - Dodano dayStats.scratchPayoutsCount (poprawne naliczanie Wyzwania Dnia
-       ch_services_2 przy wielokrotnej wypłacie zdrapek)
+   Plik: gra-kiosk-dane.js (v3.6 — Ekspozytor przy Ladzie + Stojak Podstawowy)
+   Nowości v3.6:
+     - 2 nowe strefy: counter_rack (6 slotów na ladzie) i basics_rack (12 slotów
+       na nowym prawym regale: 6 produktów + 6 wolnych miejsc na kolejne licencje)
+     - 2 nowe, tanie licencje startowe (45,00 zł i 65,00 zł) + 12 podstawowych
+       produktów bez naruszania starych 26 ulepszeń i 67 towarów
+     - Dynamiczne generatory slotów: getDynamicCounterRackSlots i getDynamicBasicsShelfSlots
      - Pełna kompatybilność wsteczna zapisów v1–v9
    Eksport globalny: window.KioskDane
    ========================================================================== */
@@ -21,15 +20,17 @@
 
   const DAY_DURATION_SEC = 420;
   const START_DATE = Object.freeze({ y: 2026, m: 12, d: 29 });
-  const DEBT_WHOLESALE_LIMIT_GR = -30000; // -300,00 zł: limit zamawiania towaru na minusie
+  const DEBT_WHOLESALE_LIMIT_GR = -30000;
   const TIP_MULT_CAP = 2.20;
 
   const ZONES = Object.freeze({
     parcels:      { id: 'parcels',      label: 'Magazyn Paczek',    camX: 340,  camY: 0 },
     left:         { id: 'left',         label: 'Prasa & Zdrapki',   camX: 1030, camY: 0 },
+    counter_rack: { id: 'counter_rack', label: 'Ekspozytor',        camX: 1120, camY: 0 },
     center:       { id: 'center',       label: 'Okienko & Lada',    camX: 1860, camY: 0 },
     right:        { id: 'right',        label: 'Lodówka & Kawa',    camX: 2670, camY: 0 },
     right_ext:    { id: 'right_ext',    label: 'Nowy Regał',        camX: 3380, camY: 0 },
+    basics_rack:  { id: 'basics_rack',  label: 'Stojak Podstawowy', camX: 4016, camY: 0 },
     under_left:   { id: 'under_left',   label: 'Pod Ladą (Lewo)',   camX: 910,  camY: 1 },
     under_center: { id: 'under_center', label: 'Pod Ladą (Środek)', camX: 1860, camY: 1 },
     under_right:  { id: 'under_right',  label: 'Pod Ladą (Prawo)',  camX: 2810, camY: 1 },
@@ -37,7 +38,7 @@
   });
 
   // =========================================================================
-  // 0. POZIOMY TRUDNOŚCI I PROGI MARŻY SKLEPU (v3.4)
+  // 0. PROFILE TRUDNOŚCI I KONIUNKTURY MARŻY (STEROWANE ADAPTACYJNIE)
   // =========================================================================
   const DIFFICULTIES = Object.freeze([
     {
@@ -391,7 +392,7 @@
   }
 
   // =========================================================================
-  // 3. KATALOG 67 PRODUKTÓW
+  // 3. KATALOG 79 PRODUKTÓW (67 DOTYCHCZASOWYCH + 12 PODSTAWOWYCH v3.6)
   // =========================================================================
   const PRODUCTS = Object.freeze([
     {
@@ -862,13 +863,101 @@
       unlockUpgrade: 'lic_premium18', shape: 'snus', col1: '#0ea5e9', col2: '#f8fafc', col3: '#0c4a6e',
       tags: ['tyton', 'mieta', 'premium', 'mocne', 'pod_lada'], sweetness: 0, strength: 3,
       aliases: ['miętowe woreczki nikotynowe', 'mocnego snusa']
+    },
+
+    // --- NOWA STREFA 1 (v3.6): EKSPOZYTOR PRZY LADZIE (6 PODSTAWOWYCH DROBIAZGÓW) ---
+    {
+      id: 'plasters_pack', name: 'Plastry z Opatrunkiem', shortName: 'Plastry', cat: 'drobne', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 0, priceGr: 329, packSize: 10, packCostGr: 1700, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'plasters', col1: '#ef4444', col2: '#ffffff', col3: '#991b1b',
+      tags: ['higiena', 'apteczka', 'domowe', 'drobne', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['plastry z opatrunkiem', 'plasterki na skaleczenie']
+    },
+    {
+      id: 'mint_pastilles', name: 'Cukierki Miętowe (Rolka)', shortName: 'Miętówki', cat: 'slodycze', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 1, priceGr: 229, packSize: 12, packCostGr: 1300, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'mints', col1: '#10b981', col2: '#ecfdf5', col3: '#047857',
+      tags: ['slodkie', 'mieta', 'swieze', 'drobne', 'tanie', 'lekkie'], sweetness: 1, strength: 0,
+      aliases: ['rolkę miętówek', 'cukierki miętowe na oddech']
+    },
+    {
+      id: 'lip_balm', name: 'Pomadka Ochronna', shortName: 'Pomadka', cat: 'drobne', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 2, priceGr: 449, packSize: 8, packCostGr: 1950, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'lipbalm', col1: '#0284c7', col2: '#fef3c7', col3: '#1e3a8a',
+      tags: ['higiena', 'domowe', 'drobne', 'deszcz'], sweetness: 0, strength: 0,
+      aliases: ['pomadkę ochronną do ust', 'sztyft na spierzchnięte usta']
+    },
+    {
+      id: 'wet_wipes', name: 'Chusteczki Nawilżane', shortName: 'Nawilżane', cat: 'drobne', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 3, priceGr: 379, packSize: 10, packCostGr: 1950, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'wetwipes', col1: '#06b6d4', col2: '#f0fdfa', col3: '#155e75',
+      tags: ['higiena', 'swieze', 'domowe', 'drobne', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['chusteczki nawilżane', 'mokre chusteczki do rąk']
+    },
+    {
+      id: 'envelope_c6', name: 'Koperta ze Znaczkiem', shortName: 'Koperta', cat: 'drobne', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 4, priceGr: 299, packSize: 12, packCostGr: 1650, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'envelope', col1: '#f8fafc', col2: '#dc2626', col3: '#475569',
+      tags: ['biurowe', 'poczta', 'drobne', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['kopertę ze znaczkiem', 'kopertę listową']
+    },
+    {
+      id: 'jelly_bears', name: 'Żelki Owocowe Mini', shortName: 'Żelki Mini', cat: 'slodycze', zone: 'counter_rack',
+      shelfRow: 0, shelfCol: 5, priceGr: 249, packSize: 12, packCostGr: 1400, age18: false,
+      unlockUpgrade: 'lic_basic_desk', shape: 'gummies', col1: '#f59e0b', col2: '#fde047', col3: '#b45309',
+      tags: ['slodkie', 'owoc', 'przekaska', 'do_jedzenia', 'drobne', 'tanie', 'lekkie'], sweetness: 3, strength: 0,
+      aliases: ['małą paczkę żelków', 'owocowe misie żelki']
+    },
+
+    // --- NOWA STREFA 2 (v3.6): STOJAK PODSTAWOWY (6 PODSTAW + 6 WOLNYCH SLOTÓW) ---
+    {
+      id: 'juice_box', name: 'Soczek w Kartoniku', shortName: 'Soczek 200ml', cat: 'napoje', zone: 'basics_rack',
+      shelfRow: 0, shelfCol: 0, priceGr: 269, packSize: 12, packCostGr: 1600, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'juicebox', col1: '#22c55e', col2: '#fef08a', col3: '#15803d',
+      tags: ['napoj', 'sok', 'owoc', 'lekkie', 'zdrowe', 'tanie'], sweetness: 2, strength: 0,
+      aliases: ['soczek ze słomką', 'mały soczek w kartoniku']
+    },
+    {
+      id: 'biscuits_petit', name: 'Herbatniki Maślane', shortName: 'Herbatniki', cat: 'slodycze', zone: 'basics_rack',
+      shelfRow: 0, shelfCol: 1, priceGr: 349, packSize: 10, packCostGr: 1850, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'biscuits', col1: '#2563eb', col2: '#fef3c7', col3: '#1e3a8a',
+      tags: ['slodkie', 'wypiek', 'przekaska', 'do_jedzenia', 'lekkie', 'tanie'], sweetness: 2, strength: 0,
+      aliases: ['paczkę herbatników', 'maślane herbatniki do herbaty']
+    },
+    {
+      id: 'corn_puffs', name: 'Chrupki Kukurydziane', shortName: 'Chrupki', cat: 'slone', zone: 'basics_rack',
+      shelfRow: 0, shelfCol: 2, priceGr: 299, packSize: 10, packCostGr: 1550, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'cornpuffs', col1: '#eab308', col2: '#fffbeb', col3: '#a16207',
+      tags: ['slone', 'przekaska', 'lekkie', 'do_jedzenia', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['chrupki kukurydziane', 'lekkie żółte chrupki']
+    },
+    {
+      id: 'chocolate_dragees', name: 'Draże Czekoladowe', shortName: 'Draże', cat: 'slodycze', zone: 'basics_rack',
+      shelfRow: 0, shelfCol: 3, priceGr: 289, packSize: 12, packCostGr: 1650, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'dragees', col1: '#9333ea', col2: '#fef08a', col3: '#581c87',
+      tags: ['slodkie', 'czekolada', 'przekaska', 'do_jedzenia', 'tanie'], sweetness: 3, strength: 0,
+      aliases: ['draże czekoladowe', 'paczkę korsarzy / draży']
+    },
+    {
+      id: 'bread_roll', name: 'Bułka Kajzerka', shortName: 'Kajzerka', cat: 'jedzenie', zone: 'basics_rack',
+      shelfRow: 1, shelfCol: 0, priceGr: 149, packSize: 12, packCostGr: 850, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'kaiser_roll', col1: '#d97706', col2: '#fef3c7', col3: '#78350f',
+      tags: ['jedzenie', 'wypiek', 'do_jedzenia', 'lekkie', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['świeżą kajzerkę', 'zwykłą bułkę']
+    },
+    {
+      id: 'notebook_a5', name: 'Zeszyt w Kratkę A5', shortName: 'Zeszyt A5', cat: 'drobne', zone: 'basics_rack',
+      shelfRow: 1, shelfCol: 1, priceGr: 399, packSize: 10, packCostGr: 2050, age18: false,
+      unlockUpgrade: 'lic_basic_pantry', shape: 'notebook_a5', col1: '#0ea5e9', col2: '#ffffff', col3: '#0369a1',
+      tags: ['biurowe', 'prasa', 'akcesoria', 'drobne', 'tanie'], sweetness: 0, strength: 0,
+      aliases: ['zeszyt w kratkę', 'zwykły zeszyt szkolny']
     }
   ]);
 
   const PRODUCT_MAP = new Map(PRODUCTS.map((p) => [p.id, p]));
 
   // =========================================================================
-  // 3B. DYNAMICZNY RYNEK v3.4: WAHANIA CEN W SKLEPIE I PROMOCJE W HURTOWNI
+  // 3B. DYNAMICZNY RYNEK: WAHANIA CEN W SKLEPIE I PROMOCJE W HURTOWNI
   // =========================================================================
   function rollDailyMarket(session) {
     const allProds = (window.KioskProdukty && typeof window.KioskProdukty.getAllProducts === 'function')
@@ -943,7 +1032,7 @@
   }
 
   // =========================================================================
-  // 4. GENERATORY DYNAMICZNYCH PÓŁEK: PRAWY SEGMENT + 3 DOŁY POD LADĄ
+  // 4. GENERATORY DYNAMICZNYCH PÓŁEK: PRAWY SEGMENT, STOJAK PODST., EKSPOZYTOR, DÓŁ
   // =========================================================================
   function getDynamicRightShelfSlots(allProducts = PRODUCTS) {
     const extProds = (allProducts || []).filter((p) => p && p.zone === 'right_ext');
@@ -975,6 +1064,79 @@
     return {
       slotsMap, totalRows, colsPerRow, originX, originY, slotW, slotH, gapX, gapY,
       panelRect: { x: 3096, y: 74, w: colsPerRow * slotW + (colsPerRow - 1) * gapX + 52, h: 372 }
+    };
+  }
+
+  function getDynamicCounterRackSlots(allProducts = PRODUCTS) {
+    const rackProds = (allProducts || []).filter((p) => p && p.zone === 'counter_rack');
+    const colsPerRow = 6;
+    const slotW = 68;
+    const slotH = 64;
+    const gapX = 4;
+    const originX = 726;
+    const originY = 456;
+
+    const slotsMap = new Map();
+    rackProds.forEach((prod, idx) => {
+      const col = prod.shelfCol !== undefined ? prod.shelfCol : idx;
+      slotsMap.set(prod.id, {
+        x: originX + col * (slotW + gapX),
+        y: originY,
+        w: slotW, h: slotH, row: 0, col
+      });
+    });
+
+    return {
+      slotsMap, totalSlots: colsPerRow, colsPerRow, originX, originY, slotW, slotH, gapX,
+      panelRect: { x: 718, y: 446, w: colsPerRow * slotW + (colsPerRow - 1) * gapX + 16, h: 78 }
+    };
+  }
+
+  function getDynamicBasicsShelfSlots(allProducts = PRODUCTS) {
+    const rackProds = (allProducts || []).filter((p) => p && p.zone === 'basics_rack');
+    const colsPerRow = 4;
+    const slotW = 136;
+    const slotH = 92;
+    const gapX = 16;
+    const gapY = 26;
+    const originX = 3720;
+    const originY = 104;
+
+    const slotsMap = new Map();
+    const occupied = new Set();
+    rackProds.forEach((prod, idx) => {
+      const row = prod.shelfRow !== undefined ? prod.shelfRow : Math.floor(idx / colsPerRow);
+      const col = prod.shelfCol !== undefined ? prod.shelfCol : (idx % colsPerRow);
+      occupied.add(`${row}_${col}`);
+      slotsMap.set(prod.id, {
+        x: originX + col * (slotW + gapX),
+        y: originY + row * (slotH + gapY),
+        w: slotW, h: slotH, row, col
+      });
+    });
+
+    const maxRowUsed = rackProds.reduce((m, p, i) => {
+      const r = p.shelfRow !== undefined ? p.shelfRow : Math.floor(i / colsPerRow);
+      return Math.max(m, r);
+    }, 2);
+    const totalRows = Math.max(3, maxRowUsed + 1);
+
+    const emptySlots = [];
+    for (let r = 0; r < totalRows; r++) {
+      for (let c = 0; c < colsPerRow; c++) {
+        if (!occupied.has(`${r}_${c}`)) {
+          emptySlots.push({
+            x: originX + c * (slotW + gapX),
+            y: originY + r * (slotH + gapY),
+            w: slotW, h: slotH, row: r, col: c
+          });
+        }
+      }
+    }
+
+    return {
+      slotsMap, emptySlots, totalRows, colsPerRow, originX, originY, slotW, slotH, gapX, gapY,
+      panelRect: { x: 3700, y: 74, w: colsPerRow * slotW + (colsPerRow - 1) * gapX + 40, h: 372 }
     };
   }
 
@@ -1028,6 +1190,7 @@
     { id: 'sweet_any', label: 'coś słodkiego', phrases: ['coś słodkiego do przegryzienia', 'jakiegoś słodycza', 'coś małego i słodkiego'], exactTags: ['slodkie'], partialTags: ['guma'], excludeTags: ['vape', 'alkohol', 'napoj'], requireAge18: false, minSweetness: 2, partialIfLowSweet: true },
     { id: 'sweet_light', label: 'lekką słodką przekąskę', phrases: ['jakąś lekką słodką przekąskę', 'coś słodkiego, ale nie za ciężkiego'], exactTags: ['wafelek', 'lizak', 'guma'], partialTags: ['slodkie'], excludeTags: ['vape', 'alkohol', 'napoj', 'duze'], requireAge18: false },
     { id: 'salty_snack', label: 'coś słonego', phrases: ['coś słonego do chrupania', 'jakąś słoną przekąskę', 'coś do pochrupania'], exactTags: ['slone'], partialTags: ['orzech', 'jedzenie'], excludeTags: ['slodkie', 'vape', 'alkohol', 'napoj'], requireAge18: false },
+    { id: 'cheap_snack', label: 'coś drobnego do przegryzienia', phrases: ['jakąś tanią przekąskę na szybko', 'coś drobnego do pochrupania za parę złotych'], exactTags: ['tanie', 'przekaska'], matchAllExact: true, partialTags: ['slodkie', 'slone', 'wypiek'], excludeTags: ['vape', 'alkohol', 'napoj'], requireAge18: false },
     { id: 'quick_meal', label: 'coś konkretnego do zjedzenia', phrases: ['coś konkretnego na głód', 'jakąś szybką szamę do ręki', 'coś do zjedzenia, bo padam z głodu'], exactTags: ['konkretne'], partialTags: ['jedzenie', 'slone', 'wypiek'], excludeTags: ['vape', 'alkohol', 'napoj', 'guma'], requireAge18: false },
     { id: 'drink_cold', label: 'coś zimnego do picia', phrases: ['coś zimnego z lodówki', 'jakiś chłodny napój', 'coś do picia na zimno'], exactTags: ['zimne'], partialTags: ['napoj'], excludeTags: ['alkohol', 'vape', 'zgrzewka'], requireAge18: false },
     { id: 'drink_energy', label: 'coś na pobudzenie (18+)', phrases: ['jakiegoś energetyka', 'coś zimnego na pobudzenie'], exactTags: ['energetyk'], partialTags: ['yerba', 'kawa', 'cola'], excludeTags: ['alkohol', 'vape'], requireAge18: true },
@@ -1042,6 +1205,8 @@
     { id: 'scratch_any', label: 'jakąś zdrapkę (18+)', phrases: ['dowolną zdrapkę', 'coś na szczęście z gabloty'], exactTags: ['zdrapka'], partialTags: ['krzyzowka'], excludeTags: ['alkohol', 'tyton'], requireAge18: true },
     { id: 'fire_any', label: 'coś do ognia', phrases: ['coś do rozpalenia', 'zapalniczkę albo zapałki'], exactTags: ['ogien'], partialTags: ['akcesoria'], excludeTags: ['tyton', 'alkohol'], requireAge18: false },
     { id: 'ticket_any', label: 'jakiś bilet na autobus', phrases: ['jakiś bilet komunikacji', 'bilet na przejazd'], exactTags: ['bilet'], partialTags: ['drobne'], excludeTags: ['prasa', 'alkohol'], requireAge18: false },
+    { id: 'hygiene_care', label: 'coś higienicznego / z apteczki', phrases: ['coś z drobiazgów higienicznych', 'chusteczki, pomadkę albo plasterki'], exactTags: ['higiena'], partialTags: ['domowe', 'drobne'], excludeTags: ['alkohol', 'tyton', 'jedzenie'], requireAge18: false },
+    { id: 'school_post', label: 'coś biurowego lub pocztowego', phrases: ['coś do pisania, zeszyt albo kopertę', 'jakiś drobiazg szkolno-biurowy'], exactTags: ['biurowe'], partialTags: ['poczta', 'prasa'], excludeTags: ['alkohol', 'tyton', 'jedzenie'], requireAge18: false },
     { id: 'bag_any', label: 'reklamówkę (pod ladą)', phrases: ['jakąś reklamówkę do spakowania', 'siatkę z pod lady'], exactTags: ['torba'], partialTags: ['pod_lada'], excludeTags: ['alkohol', 'tyton'], requireAge18: false },
     { id: 'tech_any', label: 'coś z elektroniki / GSM (pod ladą)', phrases: ['coś do telefonu z pod lady', 'jakiś gadżet GSM albo kabelek'], exactTags: ['gsm'], partialTags: ['elektronika'], excludeTags: ['alkohol', 'tyton', 'jedzenie'], requireAge18: false },
     { id: 'hobby_any', label: 'coś retro lub do zabawy (pod ladą)', phrases: ['coś fajnego na nudę', 'jakiś gadżet retro albo karty z pod lady'], exactTags: ['hobby'], partialTags: ['retro', 'prasa'], excludeTags: ['alkohol', 'tyton', 'jedzenie'], requireAge18: false },
@@ -1094,7 +1259,7 @@
   }
 
   // =========================================================================
-  // 6. DRZEWKO 26 ULEPSZEŃ (ZBALANSOWANE CENY STARTOWE v3.4)
+  // 6. DRZEWKO 28 ULEPSZEŃ (2 NOWE TANIE LICENCJE + 26 STARYCH NIENARUSZONYCH)
   // =========================================================================
   const UPGRADE_CATEGORIES = Object.freeze([
     { id: 'towar',     label: 'Licencje i Towar' },
@@ -1104,6 +1269,11 @@
   ]);
 
   const UPGRADES = Object.freeze([
+    // --- NOWE TANIE LICENCJE STARTOWE (v3.6) ---
+    { id: 'lic_basic_desk', cat: 'towar', name: 'Ekspozytor: Drobiazgi przy Kasie', costGr: 4500, icon: 'box', desc: 'Stawia ekspozytor na lewym blacie lady: Plastry, Miętówki, Pomadka, Chusteczki nawilżane, Koperta i Żelki Mini.' },
+    { id: 'lic_basic_pantry', cat: 'towar', name: 'Stojak Podstawowy: Artykuły Codzienne', costGr: 6500, icon: 'box', desc: 'Otwiera nowy Stojak po prawej [6]: Soczek 200ml, Herbatniki, Chrupki, Draże, Kajzerka i Zeszyt A5 (+6 wolnych półek).' },
+
+    // --- DOTYCHCZASOWE 26 ULEPSZEŃ (100% BEZ ZMIAN) ---
     { id: 'lic_cigs_plus', cat: 'towar', name: 'Rozszerzony Tytoń (18+)', costGr: 10500, icon: 'box', desc: 'Odblokowuje Papierosy Slim i Zielone Klik na górnej półce.' },
     { id: 'lic_under_bulk', cat: 'towar', name: 'Magazyn Pod Ladą (Środek)', costGr: 11500, icon: 'box', desc: 'Odblokowuje w środkowym dole [S]: Zgrzewkę Wody 6× i Klej Błyskawiczny.' },
     { id: 'lic_press_scratch', cat: 'towar', name: 'Zdrapki (18+) i Pełna Prasa', costGr: 12000, icon: 'news', desc: 'Odblokowuje 2 Zdrapki (z wygranymi do wypłaty!), Magazyn Moto, Baterie AA i Długopisy.' },
@@ -1202,7 +1372,7 @@
   }
 
   // =========================================================================
-  // 8. RENOMA, FALE RUCHU, KOSZTY STAŁE, PODATEK I ANTY-EXPLOIT (v3.4)
+  // 8. RENOMA, FALE RUCHU, KOSZTY STAŁE, PODATEK I ANTY-EXPLOIT
   // =========================================================================
   const REPUTATION_TIERS = Object.freeze([
     { id: 'bad',   min: 0,  max: 24,  label: 'Podejrzana buda', color: '#ef4444', spawnMult: 1.40, tipMult: 0.45, richChance: 0.05 },
@@ -2052,6 +2222,8 @@
     evaluateChargedPrice,
     evaluateChange,
     getDynamicRightShelfSlots,
+    getDynamicCounterRackSlots,
+    getDynamicBasicsShelfSlots,
     getDynamicUnderShelfSlots,
     getParcelSlotCap,
     getDeliveryCap,
