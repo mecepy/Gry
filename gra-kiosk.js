@@ -1,10 +1,11 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.3
-   Plik: gra-kiosk.js (v3.3 — Część 1/2: Loader Modułów v3.3, 6-Stacyjne
-   Radio PRL A/B + 21 SFX, Arkusz Stylów Desktop + Mobile, Generatory Modali
-   [Dowód 18+, Lupa/UV, Hurtownia + HIT DNIA, 26 Ulepszeń, Wystrój 12 Ozdób,
-   Raport Dnia z Wyzwaniem] oraz Konsola Płatnicza 3×4 obsługująca zakupy,
-   odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie i krechę)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.4 FINAL
+   Plik: gra-kiosk.js (v3.4 FINAL — Część 1/2: Loader Modułów v3.4, 6-Stacyjne
+   Radio PRL A/B + 21 SFX zsynchronizowane z GameSound, Style Desktop + Mobile
+   + Debet/Trudność/Marża/Rynek, Modale v3.4 oraz Konsola Płatnicza 3×4)
+   Zgodność: engine.js v2.0, app.js, sound.js, art-svg.js,
+             gra-kiosk-dane.js v3.4, gra-kiosk-klienci.js v3.4,
+             gra-kiosk-produkty.js v3.4, gra-kiosk-grafika.js v3.4
    Rejestracja: GameEngine.register('kiosk', ...)
    Zero emoji · 100% Canvas 2D + SVG + Web Audio API
    ========================================================================== */
@@ -12,8 +13,8 @@
   'use strict';
 
   const GAME_ID = 'kiosk';
-  const STYLE_ID = 'ksk-v3-3-styles';
-  const CACHE_VER = '3.3';
+  const STYLE_ID = 'ksk-v3-4-styles';
+  const CACHE_VER = '3.4';
 
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kiosk-dane.js',     globalName: 'KioskDane' },
@@ -98,6 +99,7 @@
 
   // =========================================================================
   // 1. STUDYJNY SILNIK MUZYCZNY RADIA PRL (6 STACJI FM · SEKCJE A/B)
+  //    Zsynchronizowany z GameSound (sound.js): respektuje ciszę i głośność konsoli
   // =========================================================================
   const RADIO_STATIONS = Object.freeze([
     {
@@ -246,7 +248,7 @@
     }
   ]);
 
-  function createKioskAudio(getConsoleSoundOn) {
+  function createKioskAudio(getConsoleSoundOn, getConsoleVolume) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let ac = null;
     let sfxGain = null;
@@ -275,6 +277,11 @@
 
     function isConsoleOn() {
       return typeof getConsoleSoundOn === 'function' ? Boolean(getConsoleSoundOn()) : true;
+    }
+
+    function getEffectiveMaster() {
+      const cVol = typeof getConsoleVolume === 'function' ? Math.max(0, Math.min(1, Number(getConsoleVolume()) || 0)) : 1;
+      return masterVol * cVol;
     }
 
     function buildNoiseBuffers(ctx) {
@@ -314,7 +321,7 @@
         try {
           ac = new AudioCtx();
           sfxGain = ac.createGain();
-          sfxGain.gain.value = masterVol * 0.65;
+          sfxGain.gain.value = getEffectiveMaster() * 0.65;
           sfxGain.connect(ac.destination);
 
           radioBus = ac.createGain(); radioBus.gain.value = 1.0;
@@ -365,10 +372,11 @@
     function syncGains() {
       if (!ac || !sfxGain || !radioGain) return;
       const now = ac.currentTime;
-      const on = isConsoleOn() && masterVol > 0.01;
-      sfxGain.gain.setTargetAtTime(on ? masterVol * 0.62 : 0.0001, now, 0.03);
+      const eff = getEffectiveMaster();
+      const on = isConsoleOn() && eff > 0.01;
+      sfxGain.gain.setTargetAtTime(on ? eff * 0.62 : 0.0001, now, 0.03);
       const rOn = on && radioEnabled && !paused && radioVol > 0.01;
-      radioGain.gain.setTargetAtTime(rOn ? masterVol * radioVol * 0.56 : 0.0001, now, 0.12);
+      radioGain.gain.setTargetAtTime(rOn ? eff * radioVol * 0.56 : 0.0001, now, 0.12);
     }
 
     function playEPNote(midi, t, dur, vel = 0.085, detuneCents = 0) {
@@ -533,7 +541,7 @@
     function radioLoop() {
       if (destroyed || !ac || ac.state !== 'running') return;
       syncGains();
-      if (!radioEnabled || paused || !isConsoleOn() || masterVol <= 0.01 || radioVol <= 0.01) {
+      if (!radioEnabled || paused || !isConsoleOn() || getEffectiveMaster() <= 0.01 || radioVol <= 0.01) {
         nextTime = ac.currentTime + 0.1; return;
       }
       if (nextTime < ac.currentTime - 0.30) nextTime = ac.currentTime + 0.05;
@@ -551,7 +559,7 @@
     }
 
     function tone(freq, dur, type = 'sine', vol = 0.25, delay = 0, slideTo = null) {
-      if (!init() || !isConsoleOn() || masterVol <= 0.01) return;
+      if (!init() || !isConsoleOn() || getEffectiveMaster() <= 0.01) return;
       const t = ac.currentTime + delay;
       const osc = ac.createOscillator(); const g = ac.createGain();
       osc.type = type; osc.frequency.setValueAtTime(freq, t);
@@ -561,7 +569,7 @@
     }
 
     function noiseBurst(dur, vol = 0.22, filterFreq = 1800, delay = 0) {
-      if (!init() || !noiseBuf || !isConsoleOn() || masterVol <= 0.01) return;
+      if (!init() || !noiseBuf || !isConsoleOn() || getEffectiveMaster() <= 0.01) return;
       const t = ac.currentTime + delay;
       const src = ac.createBufferSource(); src.buffer = noiseBuf;
       const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = filterFreq;
@@ -571,6 +579,7 @@
 
     return {
       unlock,
+      syncGains,
       setVolume(v) { masterVol = Math.max(0, Math.min(1, Number(v) || 0)); syncGains(); },
       setRadioVolume(v) { radioVol = Math.max(0, Math.min(1, Number(v) || 0)); syncGains(); },
       setRadioEnabled(on) { radioEnabled = Boolean(on); syncGains(); },
@@ -624,11 +633,14 @@
   }
 
   // =========================================================================
-  // 2. STYLE CSS KIOSKU v3.3 (DESKTOP + PEŁNY TRYB MOBILNY POD TELEFON)
+  // 2. STYLE CSS KIOSKU v3.4 FINAL (DESKTOP + MOBILE + DEBET/TRUDNOŚĆ/RYNEK)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
-    ['ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles', 'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles'].forEach((id) => {
+    [
+      'ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles',
+      'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles', 'ksk-v3-3-styles'
+    ].forEach((id) => {
       const old = document.getElementById(id);
       if (old) old.remove();
     });
@@ -681,35 +693,53 @@
       }
       .ksk-win-ctrl:hover { border-color: #fde047; color: #fef08a; background: rgba(30, 41, 59, 0.96); }
 
-      /* --- MENU GŁÓWNE --- */
+      /* --- MENU GŁÓWNE + WYBÓR TRUDNOŚCI v3.4 --- */
       .ksk-menu-scrim {
         position: absolute; inset: 0; z-index: 12;
         background: linear-gradient(90deg, rgba(6, 12, 10, 0.94) 0%, rgba(8, 16, 14, 0.78) 40%, rgba(6, 10, 14, 0.35) 100%);
         display: flex; align-items: stretch; justify-content: space-between;
-        padding: 26px 32px; gap: 22px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        padding: 24px 30px; gap: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch;
       }
-      .ksk-menu-left { width: 392px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+      .ksk-menu-left { width: 410px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
       .ksk-brand-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ksk-gold); }
       .ksk-brand-tag::before { content: ''; width: 22px; height: 1.5px; background: var(--ksk-gold); }
       .ksk-title {
-        margin: 8px 0 4px; font-family: 'Space Grotesk', sans-serif; font-size: 2.10rem; font-weight: 800; line-height: 1.02;
+        margin: 6px 0 4px; font-family: 'Space Grotesk', sans-serif; font-size: 2.04rem; font-weight: 800; line-height: 1.02;
         letter-spacing: 0.03em; text-transform: uppercase;
         background: linear-gradient(180deg, #fffbeb 0%, #f5cf74 52%, #b57a28 100%);
         -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       }
-      .ksk-subtitle { font-size: 0.80rem; color: #cbd5e1; line-height: 1.45; margin: 0; }
-      .ksk-menu-nav { display: flex; flex-direction: column; gap: 7px; margin: 14px 0; }
+      .ksk-subtitle { font-size: 0.78rem; color: #cbd5e1; line-height: 1.42; margin: 0; }
+      .ksk-diff-wrap { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+      .ksk-diff-label { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #94a3b8; }
+      .ksk-diff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .ksk-diff-card {
+        display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border-radius: 5px;
+        background: rgba(12, 22, 20, 0.78); border: 1.5px solid rgba(148, 163, 184, 0.26);
+        color: #cbd5e1; text-align: left; cursor: pointer; transition: all 0.14s ease;
+      }
+      .ksk-diff-card:hover { border-color: var(--diff-col, #fde047); }
+      .ksk-diff-card.is-selected {
+        border-color: var(--diff-col, #fde047);
+        background: rgba(24, 52, 42, 0.92);
+        box-shadow: 0 0 0 1px var(--diff-col, #fde047) inset;
+      }
+      .ksk-diff-card strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.76rem; color: var(--diff-col, #fef3c7); }
+      .ksk-diff-card span { font-size: 0.62rem; color: #94a3b8; line-height: 1.25; }
+      .ksk-diff-desc { font-size: 0.69rem; color: #cbd5e1; line-height: 1.35; padding: 5px 8px; border-radius: 4px; background: rgba(15, 28, 24, 0.72); border-left: 2.5px solid var(--diff-col, #fde047); }
+
+      .ksk-menu-nav { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; }
       .ksk-menu-btn {
         display: flex; flex-direction: column; gap: 2px; width: 100%;
-        padding: 12px 16px; border: 1px solid rgba(230, 184, 92, 0.24);
+        padding: 10px 15px; border: 1px solid rgba(230, 184, 92, 0.24);
         border-left: 3px solid rgba(230, 184, 92, 0.45); border-radius: 4px;
         background: linear-gradient(90deg, rgba(22, 56, 43, 0.78) 0%, rgba(12, 22, 20, 0.42) 100%);
         color: #f1efe7; text-align: left; cursor: pointer; transition: all 0.15s ease;
       }
-      .ksk-menu-btn:hover { border-left-color: var(--ksk-gold-hi); padding-left: 22px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.28) 0%, rgba(22, 56, 43, 0.45) 100%); }
+      .ksk-menu-btn:hover { border-left-color: var(--ksk-gold-hi); padding-left: 20px; background: linear-gradient(90deg, rgba(230, 184, 92, 0.28) 0%, rgba(22, 56, 43, 0.45) 100%); }
       .ksk-menu-btn.is-primary { border-left-color: var(--ksk-gold-hi); background: linear-gradient(90deg, rgba(217, 119, 6, 0.36) 0%, rgba(22, 56, 43, 0.50) 100%); }
-      .ksk-menu-btn strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.96rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef3c7; }
-      .ksk-menu-btn span { font-size: 0.72rem; color: #94a3b8; }
+      .ksk-menu-btn strong { font-family: 'Space Grotesk', sans-serif; font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef3c7; }
+      .ksk-menu-btn span { font-size: 0.70rem; color: #94a3b8; }
 
       .ksk-menu-card {
         align-self: flex-end; width: 338px; max-width: 100%; padding: 15px 17px; border-radius: 6px;
@@ -754,6 +784,7 @@
         display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; max-width: 100%;
       }
       .ksk-money-box { display: inline-flex; align-items: center; gap: 4px; font-family: 'Space Grotesk', monospace; font-size: 0.84rem; font-weight: 800; color: #86efac; padding-right: 6px; border-right: 1px solid rgba(148, 163, 184, 0.2); }
+      .ksk-money-box.is-debt { color: #f87171; animation: kskPulseRed 1.4s ease-in-out infinite; border-radius: 3px; padding: 1px 5px; background: rgba(185, 28, 28, 0.26); }
       .ksk-rep-box { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }
       .ksk-rep-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.60rem; font-weight: 800; gap: 4px; }
       .ksk-rep-track { height: 5px; border-radius: 3px; background: #1e293b; overflow: hidden; }
@@ -771,7 +802,7 @@
         50% { box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.08); }
       }
 
-      /* --- PASEK „TRZYMASZ W RĘCE” (TRYB DOTYKOWY / MOBILNY TAP-TO-HOLD!) --- */
+      /* --- PASEK „TRZYMASZ W RĘCE” (TRYB DOTYKOWY / MOBILNY TAP-TO-HOLD) --- */
       .ksk-held-bar {
         position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 28;
         display: none; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: center;
@@ -812,6 +843,8 @@
       .ksk-tier-pill { font-size: 0.57rem; font-weight: 800; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; border: 1px solid currentColor; }
       .ksk-special-tag { font-size: 0.57rem; font-weight: 800; text-transform: uppercase; padding: 1.5px 6px; border-radius: 3px; background: linear-gradient(90deg, #eab308, #f59e0b); color: #090d16; }
       .ksk-regular-tag { font-size: 0.57rem; font-weight: 800; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: rgba(22, 163, 74, 0.24); border: 1px solid #4ade80; color: #bbf7d0; }
+      .ksk-patience-bar { height: 4px; border-radius: 2px; background: rgba(30, 41, 59, 0.9); overflow: hidden; }
+      .ksk-patience-fill { height: 100%; transition: width 0.25s linear, background 0.25s ease; }
       .ksk-speech-box { position: relative; padding: 6px 8px; border-radius: 5px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(148, 163, 184, 0.22); font-size: 0.75rem; color: #f8fafc; line-height: 1.34; }
       .ksk-speech-box.is-clickable { cursor: pointer; border-color: rgba(253, 224, 71, 0.55); background: rgba(234, 179, 8, 0.10); }
       .ksk-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; padding-top: 4px; border-top: 1px dashed rgba(253, 224, 71, 0.26); font-size: 0.65rem; font-weight: 800; color: #fde047; }
@@ -930,15 +963,27 @@
       .ksk-coin-disc { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--c-rim); background: radial-gradient(circle, var(--c-in) 54%, var(--c-out) 58%); display: flex; align-items: center; justify-content: center; font-size: 0.50rem; color: #090d16; font-weight: 900; }
       .ksk-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
 
-      /* --- MODALE --- */
+      /* --- MODALE + MARŻA I RYNEK v3.4 --- */
       .ksk-modal-bg { position: absolute; inset: 0; z-index: 40; background: rgba(4, 8, 12, 0.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 12px; }
       .ksk-modal-bg.is-floating { background: transparent; backdrop-filter: none; pointer-events: none; }
       .ksk-modal-bg.is-floating .ksk-modal-card { pointer-events: auto; position: absolute; }
-      .ksk-modal-card { width: 100%; max-width: 720px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
+      .ksk-modal-card { width: 100%; max-width: 740px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
       .ksk-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid rgba(230, 184, 92, 0.24); background: linear-gradient(90deg, rgba(22, 56, 43, 0.72), rgba(12, 22, 20, 0.45)); }
       .ksk-modal-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-family: 'Space Grotesk', sans-serif; font-size: 0.90rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef08a; }
       .ksk-modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
       .ksk-modal-foot { padding: 9px 14px; border-top: 1px solid rgba(230, 184, 92, 0.22); background: rgba(6, 10, 12, 0.88); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+      .ksk-margin-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding: 7px 10px; border-radius: 5px;
+        background: rgba(15, 28, 25, 0.88); border: 1px solid rgba(230, 184, 92, 0.34);
+      }
+      .ksk-mkt-badge {
+        display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 0.61rem; font-weight: 800;
+        vertical-align: middle; margin-left: 3px;
+      }
+      .ksk-mkt-badge.is-promo { background: rgba(22, 163, 74, 0.26); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.5); }
+      .ksk-mkt-badge.is-hike { background: rgba(185, 28, 28, 0.28); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.5); }
 
       .ksk-modal-pill {
         position: absolute; right: 10px; bottom: 10px; z-index: 41; display: none; align-items: center; gap: 7px;
@@ -1014,7 +1059,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.3)
+  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.4 FINAL)
   // =========================================================================
   function buildModalHeaderControls(canMinimize = true, canClose = true, closeTitle = 'Zamknij [Esc]') {
     return `
@@ -1029,7 +1074,9 @@
     const photo = kli.getClientIdPortrait(client);
     const cutoffStr = `${String(session.date.d).padStart(2, '0')}.${String(session.date.m).padStart(2, '0')}.${session.date.y - 18}`;
     const baseVal = client.totalActualGr > 0 ? client.totalActualGr : 2000;
-    const bribedGr = Math.round(baseVal * 1.35);
+    const bribedGr = Math.round(baseVal * 1.60);
+    const nextMinorNum = (session.dayStats.minorsServed || 0) + 1;
+    const finePct = Math.round(dane.getProgressiveMinorFineChance(nextMinorNum) * 100);
 
     return `
       <div class="ksk-modal-card" style="max-width:520px;">
@@ -1058,13 +1105,13 @@
             <span>Pełnoletni do: <strong style="color:#4ade80;">${esc(cutoffStr)}</strong></span>
           </div>
           <div style="font-size:0.72rem;color:#cbd5e1;line-height:1.45;">
-            Jeśli klient jest niepełnoletni, możesz <strong>odmówić</strong> (+3 Renomy) albo <strong>przymknąć oko</strong> (+35% ceny${client.totalActualGr > 0 ? `: ${esc(dane.formatPln(bribedGr))}` : ''}, -10 Renomy i ryzyko mandatu).
+            Jeśli klient jest niepełnoletni, możesz <strong>odmówić</strong> (+3 Renomy) albo <strong>przymknąć oko</strong> (+60% ceny${client.totalActualGr > 0 ? `: ${esc(dane.formatPln(bribedGr))}` : ''}, kara Renomy i <strong>${finePct}%</strong> ryzyka mandatu 150 zł).
           </div>
         </div>
         <div class="ksk-modal-foot">
           <button type="button" class="ksk-btn ksk-btn-red" data-mod-act="id-refuse">Odmów 18+</button>
           <div style="display:flex;gap:6px;">
-            <button type="button" class="ksk-btn ksk-btn-gold" data-mod-act="id-sell-risk">Przymknij oko</button>
+            <button type="button" class="ksk-btn ksk-btn-gold" data-mod-act="id-sell-risk">Przymknij oko (+60%)</button>
             <button type="button" class="ksk-btn ksk-btn-green" data-mod-act="id-accept">Oddaj dowód</button>
           </div>
         </div>
@@ -1136,58 +1183,79 @@
     ];
     const allProds = prodMod.getAllProducts().filter((p) => dane.isProductUnlocked(session, p.id));
     const filtered = activeTab === 'all' ? allProds : allProds.filter((p) => p.zone === activeTab);
-    const discPct = typeof dane.getWholesaleDiscountPct === 'function' ? dane.getWholesaleDiscountPct(session) : 0;
-    const delCap = typeof dane.getDeliveryCap === 'function' ? dane.getDeliveryCap(session) : 6;
+    const discPct = dane.getWholesaleDiscountPct(session);
+    const delCap = dane.getDeliveryCap(session);
     const hasFastRestock = dane.hasUpgrade(session, 'eq_fast_restock');
     const hitId = session.hitOfDayProdId || null;
+    const curMargin = dane.getMarginSpec(session);
+    const debtLim = dane.DEBT_WHOLESALE_LIMIT_GR;
+
+    const marginBtns = dane.MARGIN_MODES.map((m) => `
+      <button type="button" class="ksk-btn ksk-btn-xs ${curMargin.id === m.id ? 'is-active' : ''}" data-set-margin="${esc(m.id)}" style="${curMargin.id === m.id ? `border-color:${m.color};color:${m.color};` : ''}">${esc(m.label)}</button>
+    `).join('');
 
     const cards = filtered.length === 0
       ? '<div style="grid-column:1/-1;font-size:0.78rem;color:#94a3b8;text-align:center;padding:18px;">Brak odblokowanych towarów w tej strefie — sprawdź Licencje w Ulepszeniach!</div>'
       : filtered.map((p) => {
           const stock = Math.max(0, Number(session.stock[p.id]) || 0);
+          const mkt = dane.getProductMarketInfo(session, p);
           const packCostGr = dane.getWholesalePackCostGr(session, p);
           const unitBuy = Math.round(packCostGr / Math.max(1, p.packSize));
-          const profit = p.priceGr - unitBuy;
-          const canBuy = session.moneyGr >= packCostGr && session.deliveries.length < delCap;
+          const profit = mkt.effectivePriceGr - unitBuy;
+          const canBuy = (session.moneyGr - packCostGr >= debtLim) && session.deliveries.length < delCap;
           const thumb = prodMod.getProductThumbnail(p.id, 48, 48);
           const isHit = hitId === p.id;
-          const costHtml = discPct > 0
-            ? `<s style="opacity:0.55;margin-right:4px;">${esc(dane.formatPln(p.packCostGr))}</s><b style="color:#4ade80;">${esc(dane.formatPln(packCostGr))}</b>`
+
+          let mktBadge = '';
+          if (mkt.wholesaleTrend < 0) mktBadge = `<span class="ksk-mkt-badge is-promo">HURT -${Math.round((1 - mkt.wholesaleMult) * 100)}%</span>`;
+          else if (mkt.wholesaleTrend > 0) mktBadge = `<span class="ksk-mkt-badge is-hike">HURT +${Math.round((mkt.wholesaleMult - 1) * 100)}%</span>`;
+
+          const retailColor = mkt.retailTrend > 0 ? '#fca5a5' : (mkt.retailTrend < 0 ? '#4ade80' : '#e2e8f0');
+          const retailArrow = mkt.retailTrend > 0 ? '▲ ' : (mkt.retailTrend < 0 ? '▼ ' : '');
+          const costHtml = packCostGr !== p.packCostGr
+            ? `<s style="opacity:0.55;margin-right:4px;">${esc(dane.formatPln(p.packCostGr))}</s><b style="color:${packCostGr < p.packCostGr ? '#4ade80' : '#fca5a5'};">${esc(dane.formatPln(packCostGr))}</b>`
             : `<b>${esc(dane.formatPln(packCostGr))}</b>`;
 
           return `
             <div class="ksk-shop-card ${isHit ? 'is-hit' : ''}">
               <div class="ksk-shop-thumb"><img src="${thumb}" alt="" /></div>
               <div class="ksk-shop-info">
-                <strong>${isHit ? '<span style="color:#fde047;">★ </span>' : ''}${esc(p.name)} ${p.age18 ? '<span style="color:#f87171;">[18+]</span>' : ''}</strong>
-                <span>Stan: <b style="color:${stock <= 2 ? '#f87171' : '#86efac'};">${stock} szt.</b> · Detal: ${esc(dane.formatPln(p.priceGr))} (+${esc(dane.formatPln(profit))}/szt.)</span>
+                <strong>${isHit ? '<span style="color:#fde047;">★ </span>' : ''}${esc(p.name)} ${p.age18 ? '<span style="color:#f87171;">[18+]</span>' : ''}${mktBadge}</strong>
+                <span>Stan: <b style="color:${stock <= 2 ? '#f87171' : '#86efac'};">${stock} szt.</b> · Detal: <b style="color:${retailColor};">${retailArrow}${esc(dane.formatPln(mkt.effectivePriceGr))}</b> (${profit >= 0 ? '+' : ''}${esc(dane.formatPln(profit))}/szt.)</span>
                 <span>Paczka: ${p.packSize} szt. za ${costHtml}</span>
               </div>
               <div class="ksk-shop-btns">
                 <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-order-prod="${esc(p.id)}" ${canBuy ? '' : 'disabled'}>Zamów</button>
-                <button type="button" class="ksk-btn ksk-btn-xs ${isHit ? 'ksk-btn-green' : ''}" data-set-hit="${esc(p.id)}" title="Wystaw karteczkę HIT DNIA na szybie (większy popyt!)">${isHit ? '★ HIT' : 'Hit Dnia'}</button>
+                <button type="button" class="ksk-btn ksk-btn-xs ${isHit ? 'ksk-btn-green' : ''}" data-set-hit="${esc(p.id)}" title="Wystaw karteczkę HIT DNIA na szybie (większy popyt)">${isHit ? '★ HIT' : 'Hit Dnia'}</button>
               </div>
             </div>
           `;
         }).join('');
 
     const hitProd = hitId ? prodMod.getProductById(hitId) : null;
-    const delInfo = `Kartony pod ladą: <strong style="color:#fef08a;">${session.deliveries.length}/${delCap}</strong>${discPct > 0 ? ` · <span style="color:#4ade80;">Rabat -${discPct}%!</span>` : ''}${hitProd ? ` · Hit: <strong style="color:#fde047;">${esc(hitProd.shortName)}</strong>` : ''}`;
+    const delInfo = `Kartony: <strong style="color:#fef08a;">${session.deliveries.length}/${delCap}</strong>${discPct > 0 ? ` · <span style="color:#4ade80;">Rabat -${discPct}%</span>` : ''} · Kredyt hurtowni do <strong style="color:#fca5a5;">${esc(dane.formatPln(debtLim))}</strong>${hitProd ? ` · Hit: <strong style="color:#fde047;">${esc(hitProd.shortName)}</strong>` : ''}`;
 
     return `
       <div class="ksk-modal-card">
         <div class="ksk-modal-head" data-win-drag="modal">
-          <h3>${gfx.renderIconSvg('truck', 16)} Zeszyt Hurtowni · Kasa: ${esc(dane.formatPln(session.moneyGr))}</h3>
+          <h3>${gfx.renderIconSvg('truck', 16)} Zeszyt Hurtowni · Kasa: <span style="color:${session.moneyGr < 0 ? '#f87171' : '#86efac'};">${esc(dane.formatPln(session.moneyGr))}</span></h3>
           ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
         </div>
         <div class="ksk-modal-body">
+          <div class="ksk-margin-bar">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <strong style="font-size:0.74rem;color:#fef3c7;">Marża sklepu: <span style="color:${curMargin.color};">${esc(curMargin.label)}</span></strong>
+              <span style="font-size:0.66rem;color:#94a3b8;">${esc(curMargin.desc)}</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">${marginBtns}</div>
+          </div>
           <div class="ksk-tabs">
             ${cats.map((c) => `<button type="button" class="ksk-btn ksk-btn-xs ${activeTab === c.id ? 'is-active' : ''}" data-shop-tab="${c.id}">${esc(c.label)}</button>`).join('')}
           </div>
           <div class="ksk-shop-grid">${cards}</div>
         </div>
         <div class="ksk-modal-foot">
-          <span style="font-size:0.73rem;color:#cbd5e1;">${delInfo}</span>
+          <span style="font-size:0.71rem;color:#cbd5e1;">${delInfo}</span>
           <div style="display:flex;gap:6px;">
             ${hasFastRestock && session.deliveries.length > 0 ? '<button type="button" class="ksk-btn ksk-btn-green" data-mod-act="unpack-all">Rozłóż wszystkie kartony</button>' : ''}
             <button type="button" class="ksk-btn ${isReportPhase ? 'ksk-btn-gold' : ''}" data-mod-act="close">${isReportPhase ? 'Wróć do Raportu' : 'Zamknij'}</button>
@@ -1205,10 +1273,11 @@
     ];
     const list = dane.UPGRADES.filter((u) => u.cat === activeTab);
     const ownedTotal = session.upgrades.length;
+    const inDebt = session.moneyGr < 0;
 
     const cards = list.map((u) => {
       const owned = dane.hasUpgrade(session, u.id);
-      const canBuy = !owned && session.moneyGr >= u.costGr;
+      const canBuy = !owned && !inDebt && session.moneyGr >= u.costGr;
       const iconKey = u.icon === 'card' ? 'card'
         : (u.icon === 'scan' ? 'scan'
         : (u.icon === 'spark' ? 'spark'
@@ -1232,10 +1301,11 @@
     return `
       <div class="ksk-modal-card">
         <div class="ksk-modal-head" data-win-drag="modal">
-          <h3>${gfx.renderIconSvg('upgrade', 16)} Ulepszenia (${ownedTotal}/${dane.UPGRADES.length}) · Kasa: ${esc(dane.formatPln(session.moneyGr))}</h3>
+          <h3>${gfx.renderIconSvg('upgrade', 16)} Ulepszenia (${ownedTotal}/${dane.UPGRADES.length}) · Kasa: <span style="color:${inDebt ? '#f87171' : '#86efac'};">${esc(dane.formatPln(session.moneyGr))}</span></h3>
           ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
         </div>
         <div class="ksk-modal-body">
+          ${inDebt ? '<div class="ksk-wrong-alert">Jesteś na debecie — spłać najpierw minus na koncie, aby kupować ulepszenia.</div>' : ''}
           <div class="ksk-tabs">
             ${tabs.map((t) => `<button type="button" class="ksk-btn ksk-btn-xs ${activeTab === t.id ? 'is-active' : ''}" data-upg-tab="${t.id}">${esc(t.label)}</button>`).join('')}
           </div>
@@ -1261,19 +1331,17 @@
     const ownedCount = (session.decorations || []).length;
     const activeCount = (session.activeDecorations || []).length;
     const tipPct = Math.round((dane.getDecorationTipMult(session) - 1) * 100);
+    const inDebt = session.moneyGr < 0;
 
     const cards = list.map((d) => {
       const owned = dane.hasDecoration(session, d.id);
       const active = dane.isDecorationActive(session, d.id);
-      const canBuy = !owned && session.moneyGr >= d.costGr;
+      const canBuy = !owned && !inDebt && session.moneyGr >= d.costGr;
       const thumb = typeof gfx.getDecorationThumbnail === 'function' ? gfx.getDecorationThumbnail(d.id, 52, 52) : '';
 
-      let actionBtn = '';
-      if (!owned) {
-        actionBtn = `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-buy-decor="${esc(d.id)}" ${canBuy ? '' : 'disabled'}>${esc(dane.formatPln(d.costGr))}</button>`;
-      } else {
-        actionBtn = `<button type="button" class="ksk-btn ksk-btn-xs ${active ? 'ksk-btn-green' : ''}" data-toggle-decor="${esc(d.id)}">${active ? 'Wystawiona' : 'Schowana'}</button>`;
-      }
+      const actionBtn = !owned
+        ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-buy-decor="${esc(d.id)}" ${canBuy ? '' : 'disabled'}>${esc(dane.formatPln(d.costGr))}</button>`
+        : `<button type="button" class="ksk-btn ksk-btn-xs ${active ? 'ksk-btn-green' : ''}" data-toggle-decor="${esc(d.id)}">${active ? 'Wystawiona' : 'Schowana'}</button>`;
 
       return `
         <div class="ksk-shop-card ${owned ? (active ? 'is-owned' : 'is-decor-off') : ''}">
@@ -1291,10 +1359,11 @@
     return `
       <div class="ksk-modal-card">
         <div class="ksk-modal-head" data-win-drag="modal">
-          <h3>${gfx.renderIconSvg('decor', 16)} Wystrój Kiosku (${ownedCount}/${dane.DECORATIONS.length}) · Kasa: ${esc(dane.formatPln(session.moneyGr))}</h3>
+          <h3>${gfx.renderIconSvg('decor', 16)} Wystrój Kiosku (${ownedCount}/${dane.DECORATIONS.length}) · Kasa: <span style="color:${inDebt ? '#f87171' : '#86efac'};">${esc(dane.formatPln(session.moneyGr))}</span></h3>
           ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
         </div>
         <div class="ksk-modal-body">
+          ${inDebt ? '<div class="ksk-wrong-alert">Jesteś na debecie — spłać najpierw minus, aby kupować nowe ozdoby.</div>' : ''}
           <div class="ksk-tabs">
             ${tabs.map((t) => `<button type="button" class="ksk-btn ksk-btn-xs ${activeTab === t.id ? 'is-active' : ''}" data-decor-tab="${t.id}">${esc(t.label)}</button>`).join('')}
           </div>
@@ -1310,23 +1379,33 @@
 
   function buildDayReportModalHtml(session, dane, kli) {
     const st = session.dayStats;
-    const rentGr = 2200 + session.upgrades.length * 360;
-    const netGr = st.revenueGr + st.tipsGr + st.parcelFeesGr + (st.challengeRewardGr || 0) - st.wholesaleSpentGr - st.finesGr - rentGr;
+    const diffSpec = dane.getDifficultySpec(session);
+    const rentGr = dane.getDailyRentGr(session);
+    const elecGr = Math.round(Number(st.electricityGr) || 0);
+    const taxGr = dane.getHighRevenueTaxGr(session);
+    const interestGr = dane.getDebtInterestGr(session);
+    const totalBillsGr = rentGr + elecGr + taxGr + interestGr;
+    const projectedBalanceGr = session.moneyGr - totalBillsGr;
+
+    const netGr = st.revenueGr + st.tipsGr + st.parcelFeesGr + (st.challengeRewardGr || 0) - st.wholesaleSpentGr - st.finesGr - totalBillsGr;
     const repTier = dane.getReputationTier(session.reputation);
     const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
     const ch = session.dailyChallenge;
     const openCreditGr = Object.values(session.creditTabs || {}).reduce((s, v) => s + (Number(v) || 0), 0);
 
     return `
-      <div class="ksk-modal-card" style="max-width:575px;">
+      <div class="ksk-modal-card" style="max-width:590px;">
         <div class="ksk-modal-head" data-win-drag="modal">
           <h3>Raport Dnia ${session.day} · ${esc(dane.formatDatePl(session.date))}</h3>
-          <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
+          <div style="display:flex;gap:5px;align-items:center;">
+            <span class="ksk-event-pill" style="color:${diffSpec.color};">${esc(diffSpec.short)}</span>
+            <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
+          </div>
         </div>
         <div class="ksk-modal-body">
           <div class="ksk-report-rows">
             <div class="ksk-report-row"><span>Obsłużeni klienci (Bezbłędne / Brak towaru)</span><strong>${st.served} (<span style="color:#4ade80;">${st.perfectServed || 0}</span> / <span style="color:#f59e0b;">${st.dismissedNoStock || 0}</span>)</strong></div>
-            <div class="ksk-report-row"><span>Paczki (Odbiory / Nadania) · Usługi (Doład. / Rozm.)</span><strong>${st.parcelsPicked || 0} / ${st.parcelsSent || 0} · ${st.topupsSold || 0} / ${st.exchangesDone || 0}</strong></div>
+            <div class="ksk-report-row"><span>Paczki (Odbiory / Nadania) · Usługi (Doład. / Rozm. / Zdrap.)</span><strong>${st.parcelsPicked || 0} / ${st.parcelsSent || 0} · ${st.topupsSold || 0} / ${st.exchangesDone || 0} / ${st.scratchPayoutsCount || 0}</strong></div>
             <div class="ksk-report-row"><span>Utarg ze sprzedaży</span><strong style="color:#86efac;">+${esc(dane.formatPln(st.revenueGr))}</strong></div>
             <div class="ksk-report-row"><span>Napiwki, wystrój i premie VIP</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
             <div class="ksk-report-row"><span>Prowizje (Paczki, Doładowania, Zdrapki)</span><strong style="color:#7dd3fc;">+${esc(dane.formatPln(st.parcelFeesGr))}</strong></div>
@@ -1334,8 +1413,13 @@
             ${openCreditGr > 0 ? `<div class="ksk-report-row"><span>Zeszyt „Na krechę” (do oddania przez bywalców)</span><strong style="color:#fde047;">${esc(dane.formatPln(openCreditGr))}</strong></div>` : ''}
             <div class="ksk-report-row"><span>Zakupy w Hurtowni</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(st.wholesaleSpentGr))}</strong></div>
             ${st.finesGr > 0 ? `<div class="ksk-report-row"><span>Mandaty (18+ / fałszywki)</span><strong style="color:#ef4444;">-${esc(dane.formatPln(st.finesGr))}</strong></div>` : ''}
-            <div class="ksk-report-row"><span>Czynsz i prąd na kolejny dzień</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(rentGr))}</strong></div>
-            <div class="ksk-report-row is-total"><span>Bilans dnia (Saldo po opłatach: ${esc(dane.formatPln(Math.max(0, session.moneyGr - rentGr)))})</span><span>${netGr >= 0 ? '+' : ''}${esc(dane.formatPln(netGr))}</span></div>
+            <div class="ksk-report-row"><span>Czynsz lokalu + Rachunek za prąd (świetlówki)</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(rentGr))} / -${esc(dane.formatPln(elecGr))}</strong></div>
+            ${taxGr > 0 ? `<div class="ksk-report-row"><span>Podatek obrotowy (10% powyżej 300 zł utargu)</span><strong style="color:#fca5a5;">-${esc(dane.formatPln(taxGr))}</strong></div>` : ''}
+            ${interestGr > 0 ? `<div class="ksk-report-row"><span>Odsetki od debetu (5%)</span><strong style="color:#ef4444;">-${esc(dane.formatPln(interestGr))}</strong></div>` : ''}
+            <div class="ksk-report-row is-total">
+              <span>Bilans dnia (Saldo po rachunkach: <span style="color:${projectedBalanceGr < 0 ? '#f87171' : '#86efac'};">${esc(dane.formatPln(projectedBalanceGr))}</span>)</span>
+              <span>${netGr >= 0 ? '+' : ''}${esc(dane.formatPln(netGr))}</span>
+            </div>
           </div>
           <div class="ksk-row-opt" style="font-size:0.74rem;">
             <span>Renoma: <strong style="color:${repTier.color};">${Math.round(session.reputation)}/100 (${esc(repTier.label)})</strong></span>
@@ -1423,7 +1507,8 @@
           const p = prodMod.getProductById(it.prodId);
           const isTarget = active.pendingRemoveItemUid && active.pendingRemoveItemUid === it.trayUid;
           const cls = isTarget ? 'is-cancel-target' : (it.matchGrade === 'yellow' ? 'is-yellow' : '');
-          const pricePart = hasClientScreen && p ? ` · ${dane.formatPlnShort(p.priceGr)} zł` : '';
+          const effGr = p ? dane.getEffectiveProductPriceGr(session, p) : 0;
+          const pricePart = hasClientScreen && p ? ` · ${dane.formatPlnShort(effGr)} zł` : '';
           return `<span class="ksk-scan-pill ${cls}"><span>${esc(p ? p.shortName : it.prodId)}${esc(pricePart)}</span><button type="button" class="ksk-scan-rm" data-remove-tray-uid="${esc(it.trayUid)}">${isTarget ? 'USUŃ!' : '×'}</button></span>`;
         }).join('')
       : `<span style="font-size:0.68rem;font-weight:800;color:#94a3b8;letter-spacing:0.05em;text-transform:uppercase;">
@@ -1504,6 +1589,7 @@
       ? (active.scratchPrizeGr || 0)
       : (isExchange ? (active.exchangeNoteGr || 0) : (isPayingCash ? Math.max(0, active.paidTotalGr - active.chargedGr) : 0));
     const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
+    const awaitingCreditChoice = Boolean(active.visitType === 'shopping' && active.state === 'paying' && active.wantsCreditShortageGr > 0 && active.creditDecision === null);
 
     let suspectBannerHtml = '';
     const firstPaperNote = (!isScratch && isPayingCash) ? (active.paymentNotes || []).find((n) => !n.isCoin) : null;
@@ -1516,9 +1602,8 @@
       `;
     }
 
-    // Baner Zeszytu „Na krechę” (gdy stałemu bywalcowi brakuje 2–5 zł!)
     let creditBannerHtml = '';
-    if (active.visitType === 'shopping' && active.state === 'paying' && active.wantsCreditShortageGr > 0 && active.creditDecision === null) {
+    if (awaitingCreditChoice) {
       creditBannerHtml = `
         <div class="ksk-credit-banner">
           <span style="display:inline-flex;align-items:center;gap:6px;">${gfx.renderIconSvg('book', 14)}<span>Stały bywalec prosi o <strong>${esc(dane.formatPln(active.wantsCreditShortageGr))} na zeszyt („na krechę”)</strong> — odda przy następnej wizycie!</span></span>
@@ -1550,13 +1635,17 @@
         </div>
       `;
     } else {
-      const changeTargetText = !isPayingCash ? '—' : ((hasChangeHelper || hasAutoChange) ? dane.formatPln(targetOutGr) : 'Policz sam');
+      const changeTargetText = !isPayingCash
+        ? '—'
+        : (awaitingCreditChoice
+            ? 'Decyzja o krechę'
+            : ((hasChangeHelper || hasAutoChange || targetOutGr === 0) ? dane.formatPln(targetOutGr) : 'Policz sam'));
       const changeGivenText = !isPayingCash ? '—' : dane.formatPln(givenGr);
-      const exactChangeGlow = isPayingCash && (hasChangeHelper || hasAutoChange) && givenGr === targetOutGr ? 'color:#4ade80;' : '';
+      const exactChangeGlow = isPayingCash && !awaitingCreditChoice && (hasChangeHelper || hasAutoChange || targetOutGr === 0) && givenGr === targetOutGr ? 'color:#4ade80;' : '';
 
       readoutHtml = `
         <div class="ksk-readout-panel ${isCard ? 'is-card' : ''}">
-          <div class="ksk-ro-header"><span>${gfx.renderIconSvg(isTopupPaying ? 'phone' : (isCard ? 'card' : 'cash'), 13)} ${isTopupPaying ? 'DOŁADOWANIE' : (isCard ? 'TERMINAL KART' : 'KASA POS-99')}</span><span class="ksk-ro-badge">${active.minorBribeActive ? '+35% 18+' : (isCard ? 'KARTA' : 'GOTÓWKA')}</span></div>
+          <div class="ksk-ro-header"><span>${gfx.renderIconSvg(isTopupPaying ? 'phone' : (isCard ? 'card' : 'cash'), 13)} ${isTopupPaying ? 'DOŁADOWANIE' : (isCard ? 'TERMINAL KART' : 'KASA POS-99')}</span><span class="ksk-ro-badge">${active.minorBribeActive ? '+60% 18+' : (isCard ? 'KARTA' : 'GOTÓWKA')}</span></div>
           <div class="ksk-ro-row"><span>${isTopupPaying ? 'KWOTA PREPAID' : 'SUMA ZE SKANERA'}</span><strong style="color:#fef08a;">${esc(dane.formatPln(isTopupPaying ? active.topupAmountGr : scanSumGr))}</strong></div>
           <div class="ksk-ro-row ${!isPayingCash ? 'is-active' : ''}"><span>${isCard ? 'NA TERMINALU' : 'NA KASIE'}</span><strong>${esc(dane.formatPln(chargedGr))}</strong></div>
           <div class="ksk-ro-row"><span>OD KLIENTA</span><strong style="color:#86efac;">${isPayingCash ? esc(dane.formatPln(active.paidTotalGr)) : (isCard ? 'KARTA' : '—')}</strong></div>
@@ -1591,7 +1680,7 @@
     if (isPayingCash) {
       const grouped = groupChangeTray(state.changeTray, dane);
       const chipsHtml = grouped.length === 0
-        ? '<span style="font-size:0.66rem;color:#64748b;">Klikaj nominały poniżej, by ułożyć resztę</span>'
+        ? `<span style="font-size:0.66rem;color:#64748b;">${targetOutGr === 0 && !awaitingCreditChoice ? 'Odliczone — kliknij „Zatwierdź bez reszty”' : 'Klikaj nominały poniżej, by ułożyć resztę'}</span>`
         : grouped.map((g) => `<button type="button" class="ksk-change-chip" data-rm-denom="${g.valueGr}">${g.count}× ${esc(g.label)} ×</button>`).join('');
 
       const notesHtml = dane.BANKNOTES.map((b) => {
@@ -1610,7 +1699,9 @@
         ? `<button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="inspect-note">${gfx.renderIconSvg('search', 11)} Lupa</button>`
         : '';
 
-      const giveBtnLabel = isScratch ? 'Wypłać nagrodę' : (isExchange ? 'Wydaj drobne' : 'Wydaj resztę');
+      const giveBtnLabel = isScratch
+        ? 'Wypłać nagrodę'
+        : (isExchange ? 'Wydaj drobne' : (targetOutGr === 0 && !awaitingCreditChoice ? 'Zatwierdź (bez reszty)' : 'Wydaj resztę'));
 
       return `
         ${barHeadHtml}
@@ -1626,9 +1717,9 @@
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
                 <button type="button" class="ksk-btn ksk-btn-xs" data-pos-act="undo-denom" ${state.changeTray.length === 0 ? 'disabled' : ''}>Cofnij</button>
                 <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-red" data-pos-act="clear-denom" ${state.changeTray.length === 0 ? 'disabled' : ''}>Wyczyść</button>
-                ${hasAutoChange ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-blue" data-pos-act="auto-change" title="Automatycznie dobierz nominały reszty">${gfx.renderIconSvg('spark', 11)} Dobierz resztę</button>` : ''}
+                ${hasAutoChange ? `<button type="button" class="ksk-btn ksk-btn-xs ksk-btn-blue" data-pos-act="auto-change" title="Automatycznie dobierz nominały reszty" ${awaitingCreditChoice ? 'disabled' : ''}>${gfx.renderIconSvg('spark', 11)} Dobierz resztę</button>` : ''}
               </div>
-              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change">${gfx.renderIconSvg('check', 13)} ${giveBtnLabel}</button>
+              <button type="button" class="ksk-btn ksk-btn-green" data-pos-act="give-change" ${awaitingCreditChoice ? 'disabled' : ''}>${gfx.renderIconSvg('check', 13)} ${giveBtnLabel}</button>
             </div>
           </div>
         </div>
@@ -1639,7 +1730,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.3 (DESKTOP + MOBILE)
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.4 FINAL (DESKTOP + MOBILE)
   // =========================================================================
   const WINPOS_KEY = 'mecepy_kiosk_winpos_v1';
 
@@ -1692,7 +1783,7 @@
     let destroyed = false;
     let screen = 'menu';
     let settings = dane.loadSettings();
-    let session = dane.createSession();
+    let session = dane.createSession('normal');
     let nextTrayUid = 1;
     const savedWinPos = loadSavedWinPositions();
 
@@ -1700,7 +1791,10 @@
       try { prodMod.warmSpriteCache(settings.graphicsQuality || 'ultra'); } catch (_e) {}
     }
 
-    const audio = createKioskAudio(() => (ctx.sound ? ctx.sound.isEnabled() : true));
+    const audio = createKioskAudio(
+      () => (ctx.sound ? ctx.sound.isEnabled() : true),
+      () => (ctx.sound ? ctx.sound.getVolume() : 1)
+    );
     audio.setVolume(settings.masterVolume);
     audio.setRadioVolume(settings.radioVolume !== undefined ? settings.radioVolume : 0.56);
     audio.setRadioEnabled(settings.radioEnabled);
@@ -1711,6 +1805,7 @@
     ctx.on(document, 'keydown', unlockAudio);
 
     const state = {
+      selectedDifficulty: 'normal',
       cameraX: CENTER_CAM_X,
       targetCamX: CENTER_CAM_X,
       underCameraX: CENTER_CAM_X,
@@ -1768,6 +1863,7 @@
     let elapsedTime = 0;
     let uiSyncAcc = 0;
     let autosaveAcc = 0;
+    let elecGrAcc = 0;
 
     let menuScrimEl = null;
     let hudTopEl = null;
@@ -2022,7 +2118,14 @@
     }
 
     function applyReputation(delta) {
-      session.reputation = dane.clamp((Number(session.reputation) || 50) + delta, 0, 100);
+      const raw = Number(delta) || 0;
+      if (raw === 0) return;
+      let eff = raw;
+      if (raw < 0) {
+        const diff = dane.getDifficultySpec(session);
+        eff = -Math.max(1, Math.round(Math.abs(raw) * (diff.repPenMult || 1.0)));
+      }
+      session.reputation = dane.clamp((Number(session.reputation) || 50) + eff, 0, 100);
       syncHudTop();
     }
 
@@ -2042,7 +2145,9 @@
     }
 
     function maybeTriggerReceiptJam() {
-      if (session.day >= 2 && !session.receiptJammed && Math.random() < 0.085) {
+      const diff = dane.getDifficultySpec(session);
+      const jamProb = diff.jamChance !== undefined ? diff.jamChance : 0.08;
+      if (session.day >= 2 && !session.receiptJammed && Math.random() < jamProb) {
         session.receiptJammed = true;
         audio.playError();
         ctx.toast('Zaciął się papier w kasie! Kliknij kasę POS-99, by wyrwać zacięty paragon.', 'warn');
@@ -2053,6 +2158,7 @@
       if (client) client.mistakes = (client.mistakes || 0) + 1;
       if (breakStreak && (session.streak || 0) > 0) session.streak = 0;
       if (repDelta) applyReputation(repDelta);
+      if (ctx.fx && typeof ctx.fx.shake === 'function') ctx.fx.shake(clientBubbleEl || shell);
       syncHudTop();
       syncClientBubble();
     }
@@ -2069,11 +2175,11 @@
         const it = state.trayItems[i];
         if (it.kind === 'product') {
           const p = prodMod.getProductById(it.prodId);
-          if (p) sumGr += p.priceGr;
+          if (p) sumGr += dane.getEffectiveProductPriceGr(session, p);
         }
       }
       if (state.activeClient && state.activeClient.minorBribeActive) {
-        sumGr = Math.round(sumGr * 1.35);
+        sumGr = Math.round(sumGr * 1.60);
       }
       state.scannerTotalGr = sumGr;
       return sumGr;
@@ -2271,10 +2377,14 @@
     function autoFillChangeTray() {
       const cli = state.activeClient;
       if (!cli || !dane.hasUpgrade(session, 'eq_auto_change')) return;
+      if (cli.visitType === 'shopping' && cli.wantsCreditShortageGr > 0 && cli.creditDecision === null) {
+        audio.playError();
+        ctx.toast('Najpierw zdecyduj w sprawie Zeszytu „Na krechę”!', 'warn');
+        return;
+      }
       let targetGr = 0;
       if (cli.visitType === 'scratch_win') targetGr = cli.scratchPrizeGr || 0;
       else if (cli.visitType === 'exchange') {
-        // Przy rozmienianiu zawsze dobieramy mniejsze nominały (nie oddajemy identycznego banknotu!)
         const half = Math.floor((cli.exchangeNoteGr || 5000) / 2);
         state.changeTray = dane.getAutoChangeDenoms(half).concat(dane.getAutoChangeDenoms((cli.exchangeNoteGr || 5000) - half));
         audio.playCoin(); syncPosDock();
@@ -2534,17 +2644,24 @@
       const volPct = Math.round(settings.masterVolume * 100);
       const radPct = Math.round((settings.radioVolume !== undefined ? settings.radioVolume : 0.56) * 100);
       const st = audio.getStation();
+      const diffSpec = dane.getDifficultySpec(session);
       const canFinishEarly = screen === 'play' && session.phase === 'open' && !state.activeClient;
       const qOpts = [{ id: 'low', label: 'Niska' }, { id: 'medium', label: 'Średnia' }, { id: 'ultra', label: 'Ultra HD' }];
       return `
         <div class="ksk-modal-card" style="max-width:560px;">
           <div class="ksk-modal-head" data-win-drag="modal">
-            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu (v3.3)</h3>
+            <h3>${gfx.renderIconSvg('gear', 16)} Ustawienia, Radio PRL i Tryb Telefonu (v3.4 FINAL)</h3>
             ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
           </div>
           <div class="ksk-modal-body">
+            ${screen === 'play' ? `
+              <div class="ksk-row-opt">
+                <span>Aktywny poziom trudności zmiany</span>
+                <strong style="color:${diffSpec.color};">${esc(diffSpec.label)} (${esc(diffSpec.short)})</strong>
+              </div>
+            ` : ''}
             <div class="ksk-row-opt">
-              <span>Jakość grafiki, tekstur HD i oświetlenia</span>
+              <span>Jakość grafiki, tekstur HD i shaderów</span>
               <div style="display:flex;gap:4px;">
                 ${qOpts.map((q) => `<button type="button" class="ksk-btn ksk-btn-xs ${settings.graphicsQuality === q.id ? 'is-active' : ''}" data-set-qual="${q.id}">${q.label}</button>`).join('')}
               </div>
@@ -2577,7 +2694,7 @@
               <button type="button" class="ksk-btn ksk-btn-xs ${settings.edgePanHover ? 'ksk-btn-green' : ''}" data-toggle-set="edgePanHover">${settings.edgePanHover ? 'WŁ' : 'WYŁ'}</button>
             </div>
             <div class="ksk-row-opt">
-              <span>Cenówki na półkach</span>
+              <span>Cenówki rynkowe na półkach</span>
               <button type="button" class="ksk-btn ksk-btn-xs ${settings.showPriceTags ? 'ksk-btn-green' : ''}" data-toggle-set="showPriceTags">${settings.showPriceTags ? 'WŁ' : 'WYŁ'}</button>
             </div>
             ${(state.posCustomPos || state.bubbleCustomPos) ? `
@@ -2593,9 +2710,9 @@
               </div>
             ` : ''}
             <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.71rem;color:#cbd5e1;">
-              <strong style="color:#fde047;">Sterowanie v3.3 (PC + Telefon):</strong>
+              <strong style="color:#fde047;">Sterowanie v3.4 (PC + Telefon):</strong>
               <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru lub paczki, by wziąć do ręki.</span>
-              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia + Hit) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
+              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia + Marża) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
             </div>
           </div>
           <div class="ksk-modal-foot">
@@ -2658,7 +2775,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4C. PRZEPŁYW KLIENTA, PRZEWIJANIE CISZY, PŁATNOŚCI I RAPORT DNIA
+    // 4C. PRZEPŁYW KLIENTA, PRZEWIJANIE CISZY, PŁATNOŚCI I RAPORT DNIA v3.4
     // -----------------------------------------------------------------------
     function settleRegularCreditRepayment(cli) {
       if (!cli || !cli.regularId || !(cli.repayCreditGr > 0) || cli.creditRepaid) return;
@@ -2754,7 +2871,7 @@
     function syncProgressWithConsole() {
       const rec = dane.loadRecords();
       rec.bestDay = Math.max(rec.bestDay, session.day);
-      rec.bestMoneyGr = Math.max(rec.bestMoneyGr, session.moneyGr);
+      rec.bestMoneyGr = Math.max(rec.bestMoneyGr, Math.max(0, session.moneyGr));
       rec.bestStreak = Math.max(rec.bestStreak || 0, session.bestStreak || 0, session.streak || 0);
       rec.totalServed = Math.max(rec.totalServed || 0, session.totalStats.served || 0);
       rec.totalFakesCaught = Math.max(rec.totalFakesCaught || 0, session.totalStats.fakesCaught || 0);
@@ -2771,11 +2888,12 @@
       if (!cli) return;
 
       const repTier = dane.getReputationTier(session.reputation);
+      const marginSpec = dane.getMarginSpec(session);
       const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
       const hasLed = dane.hasUpgrade(session, 'eq_led_sign');
       const hasClientScreen = dane.hasUpgrade(session, 'eq_pricelist');
       const hasHiFi = dane.hasUpgrade(session, 'eq_hifi_radio') && state.radioOn;
-      const decorTipMult = typeof dane.getDecorationTipMult === 'function' ? dane.getDecorationTipMult(session) : 1.0;
+      const decorTipMult = dane.getDecorationTipMult(session);
 
       const passedFake = cli.paymentMethod === 'cash' && cli.hasFakeNote;
       const illegalMinor = cli.hasAge18Item && !cli.isAdult;
@@ -2791,19 +2909,24 @@
         session.dayStats.perfectServed = (session.dayStats.perfectServed || 0) + 1;
 
         const streakInfo = dane.getStreakBonusInfo(session.streak);
-        tipGr = Math.round(
-          cli.tipBaseGr *
+        const rawMult =
           (hasYellow ? 0.65 : 1.0) *
           repTier.tipMult *
           streakInfo.tipMult *
           (dayEvt.tipEventMult || 1.0) *
+          (marginSpec.tipMult || 1.0) *
+          (cli.patienceTipMult || 1.0) *
           (hasLed ? 1.20 : 1.0) *
           (hasClientScreen ? 1.15 : 1.0) *
           (hasHiFi ? 1.10 : 1.0) *
-          decorTipMult
-        );
+          decorTipMult;
+        const cappedMult = Math.min(dane.TIP_MULT_CAP || 2.20, rawMult);
+        tipGr = Math.round(cli.tipBaseGr * cappedMult);
 
         applyReputation(hasYellow ? 1 : 2);
+        if (marginSpec.repBonusChance > 0 && Math.random() < marginSpec.repBonusChance) {
+          applyReputation(1);
+        }
         if (session.streak > 0 && session.streak % 3 === 0) {
           applyReputation(2);
           audio.playStreak();
@@ -2830,16 +2953,17 @@
         session.dayStats.fakesMissed += 1;
         applyReputation(-4);
         audio.playError();
+        if (ctx.fx) ctx.fx.shake(shell);
         ctx.toast(`UWAGA: Przyjąłeś FAŁSZYWY banknot (${dane.formatPln(fakeLoss)})!`, 'error');
       }
 
       if (illegalMinor) {
         session.dayStats.minorsServed += 1;
         applyReputation(-10);
-        ctx.toast(cli.minorBribeActive ? 'Sprzedano 18+ nieletniemu za dopłatą! (-10 Renomy)' : 'BŁĄD 18+: Sprzedano nieletniemu! (-10 Renomy)', 'error');
+        ctx.toast(cli.minorBribeActive ? 'Sprzedano 18+ nieletniemu za dopłatą (+60%)! (-10 Renomy)' : 'BŁĄD 18+: Sprzedano nieletniemu! (-10 Renomy)', 'error');
       }
 
-      session.moneyGr = Math.max(0, session.moneyGr + earnedGr + tipGr);
+      session.moneyGr = Math.round(session.moneyGr + earnedGr + tipGr);
       session.dayStats.served += 1;
       session.dayStats.revenueGr += Math.max(0, cli.chargedGr);
       session.dayStats.tipsGr += tipGr;
@@ -2891,9 +3015,13 @@
         cli.chargedGr = cli.topupAmountGr;
         cli.handState = 'idle';
         const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
-        const pay = kli.buildCashPayment(cli.topupAmountGr, cli.tier, true, session.day || 1, { fakeBonus: dayEvt.fakeBonus || 0 });
+        const pay = kli.buildCashPayment(cli.topupAmountGr, cli.tier, true, session.day || 1, {
+          fakeBonus: dayEvt.fakeBonus || 0,
+          difficulty: session.difficulty || 'normal'
+        });
         cli.paymentNotes = pay.notes;
         cli.paidTotalGr = pay.paidGr;
+        cli.isExactCashPayment = Boolean(pay.isExactPayment);
         cli.hasFakeNote = pay.hasFake;
         cli.hasSuspectAlert = Boolean(pay.hasSuspectAlert);
         cli.suspectAlertReason = pay.suspectReason || '';
@@ -2916,7 +3044,7 @@
 
       const actualGr = kli.prepareClientPayment(cli, session, state.trayItems);
       const chargedGr = dane.parsePlnInputToGr(state.posInputStr);
-      const ev = dane.evaluateChargedPrice(actualGr, chargedGr, cli.minorBribeActive);
+      const ev = dane.evaluateChargedPrice(actualGr, chargedGr, cli.minorBribeActive, cli.totalWholesaleCostGr || 0);
 
       if (!ev.accepted) {
         recordMistake(cli, ev.repDelta || 0, Boolean(ev.breaksStreak));
@@ -2942,21 +3070,43 @@
         audio.playKey();
         ctx.toast(state.touchAssist ? 'Dotknij przycisku „Podaj terminal” lub terminala po prawej!' : 'Chwyć terminal po prawej i przeciągnij do klienta!', 'info');
       } else {
-        if (cli.paidTotalGr < chargedGr) {
-          const rebuilt = kli.buildCashPayment(chargedGr, cli.tier, true, session.day, {
-            forceFakeNote: Boolean(cli.forceFakeNote), forceMinBanknoteGr: cli.forceMinBanknoteGr || 0
-          });
-          cli.paymentNotes = rebuilt.notes; cli.paidTotalGr = rebuilt.paidGr; cli.hasFakeNote = rebuilt.hasFake;
-          cli.hasSuspectAlert = Boolean(rebuilt.hasSuspectAlert); cli.suspectAlertReason = rebuilt.suspectReason || '';
-        }
-        // Jeśli stały bywalec ma prosić o krechę, upewniamy się, że kwota zakupów jest większa niż brakująca kwota
-        if (cli.wantsCreditShortageGr > 0 && cli.chargedGr <= cli.wantsCreditShortageGr + 100) {
+        const askingCredit = cli.wantsCreditShortageGr > 0 && cli.creditDecision === null;
+        if (askingCredit && chargedGr <= cli.wantsCreditShortageGr + 100) {
           cli.wantsCreditShortageGr = 0;
         }
+
+        if (cli.wantsCreditShortageGr > 0 && cli.creditDecision === null) {
+          const shortPayGr = Math.max(50, chargedGr - cli.wantsCreditShortageGr);
+          if (cli.paidTotalGr !== shortPayGr) {
+            const shortBuilt = kli.buildCashPayment(shortPayGr, cli.tier, false, session.day, {
+              forceExactCash: true,
+              difficulty: session.difficulty || 'normal'
+            });
+            cli.paymentNotes = shortBuilt.notes;
+            cli.paidTotalGr = shortBuilt.paidGr;
+            cli.isExactCashPayment = true;
+            cli.hasFakeNote = false;
+            cli.hasSuspectAlert = false;
+            cli.suspectAlertReason = '';
+          }
+        } else if (cli.paidTotalGr < chargedGr) {
+          const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+          const rebuilt = kli.buildCashPayment(chargedGr, cli.tier, true, session.day, {
+            forceFakeNote: Boolean(cli.forceFakeNote),
+            forceMinBanknoteGr: cli.forceMinBanknoteGr || 0,
+            fakeBonus: dayEvt.fakeBonus || 0,
+            difficulty: session.difficulty || 'normal'
+          });
+          cli.paymentNotes = rebuilt.notes; cli.paidTotalGr = rebuilt.paidGr;
+          cli.isExactCashPayment = Boolean(rebuilt.isExactPayment);
+          cli.hasFakeNote = rebuilt.hasFake;
+          cli.hasSuspectAlert = Boolean(rebuilt.hasSuspectAlert); cli.suspectAlertReason = rebuilt.suspectReason || '';
+        }
+
         cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
         cli.state = 'paying'; state.drawerOpen = true; state.posCollapsed = false; state.changeTray = [];
-        cli.currentSpeech = cli.wantsCreditShortageGr > 0
-          ? `${ev.remark} Daję ${dane.formatPln(cli.paidTotalGr)}, ale możesz zapisać ${dane.formatPln(cli.wantsCreditShortageGr)} na krechę do zeszytu? Oddam następnym razem!`
+        cli.currentSpeech = (cli.wantsCreditShortageGr > 0 && cli.creditDecision === null)
+          ? `${ev.remark} Mam przy sobie ${dane.formatPln(cli.paidTotalGr)} — zapiszesz ${dane.formatPln(cli.wantsCreditShortageGr)} na krechę do zeszytu? Oddam przy następnej wizycie!`
           : `${ev.remark} Proszę, daję ${dane.formatPln(cli.paidTotalGr)}.`;
         cli.talkTimer = 1.6;
         audio.playCashBell();
@@ -2969,6 +3119,12 @@
     function confirmGiveChange() {
       const cli = state.activeClient;
       if (!cli || cli.state === 'leaving') return;
+      if (cli.visitType === 'shopping' && cli.state === 'paying' && cli.wantsCreditShortageGr > 0 && cli.creditDecision === null) {
+        audio.playError();
+        ctx.toast('Najpierw zdecyduj, czy zapisujesz brakującą kwotę na krechę!', 'warn');
+        return;
+      }
+
       const givenGr = state.changeTray.reduce((s, v) => s + v, 0);
 
       // --- WYPŁATA ZDRAPKI ---
@@ -2981,9 +3137,10 @@
         }
         const overpay = givenGr - prize;
         const commissionGr = 250;
-        session.moneyGr = Math.max(0, session.moneyGr + commissionGr - overpay);
+        session.moneyGr = Math.round(session.moneyGr + commissionGr - overpay);
         session.dayStats.parcelFeesGr += commissionGr;
         session.dayStats.scratchPayoutsGr += prize;
+        session.dayStats.scratchPayoutsCount = (session.dayStats.scratchPayoutsCount || 0) + 1;
         session.dayStats.served += 1; session.totalStats.served += 1;
         if ((cli.mistakes || 0) === 0) {
           session.streak = (session.streak || 0) + 1;
@@ -3016,10 +3173,11 @@
         }
 
         if (cli.hasFakeNote) {
-          session.moneyGr = Math.max(0, session.moneyGr - target);
+          session.moneyGr = Math.round(session.moneyGr - target);
           session.dayStats.fakesMissed += 1;
           applyReputation(-4);
           audio.playError();
+          if (ctx.fx) ctx.fx.shake(shell);
           ctx.toast(`UWAGA: Rozmieniłeś FAŁSZYWY banknot! Strata -${dane.formatPln(target)}.`, 'error');
         } else {
           const tipGr = 100;
@@ -3046,7 +3204,7 @@
       // --- DOŁADOWANIE TELEFONU PREPAID (WYDANIE RESZTY) ---
       if (cli.visitType === 'topup' && cli.state === 'paying') {
         const expected = Math.max(0, cli.paidTotalGr - cli.chargedGr);
-        const ev = dane.evaluateChange(expected, givenGr, cli.strictChange);
+        const ev = dane.evaluateChange(expected, givenGr, cli.strictChange, session.difficulty || 'normal');
         if (!ev.ok) {
           recordMistake(cli, ev.repDelta || -3, Boolean(ev.breaksStreak));
           cli.currentSpeech = ev.remark; cli.talkTimer = 1.8; audio.playError(); ctx.toast(ev.remark, 'warn'); syncClientBubble(); return;
@@ -3059,6 +3217,7 @@
           session.dayStats.fakesMissed += 1;
           applyReputation(-4);
           audio.playError();
+          if (ctx.fx) ctx.fx.shake(shell);
           ctx.toast(`UWAGA: Przyjąłeś FAŁSZYWY banknot przy doładowaniu (-${dane.formatPln(fakeLoss)})!`, 'error');
         } else {
           applyReputation(2);
@@ -3069,7 +3228,7 @@
           }
           ctx.toast(`Doładowanie ${cli.topupOperator} (${dane.formatPln(cli.topupAmountGr)}) gotowe! Prowizja +${dane.formatPln(cli.topupFeeGr)}`, 'ok');
         }
-        session.moneyGr = Math.max(0, session.moneyGr + deltaGr);
+        session.moneyGr = Math.round(session.moneyGr + deltaGr);
         session.dayStats.parcelFeesGr += cli.topupFeeGr;
         session.dayStats.topupsSold = (session.dayStats.topupsSold || 0) + 1;
         session.dayStats.served += 1;
@@ -3084,7 +3243,7 @@
 
       if (cli.state !== 'paying' || cli.paymentMethod !== 'cash') return;
       const expected = Math.max(0, cli.paidTotalGr - cli.chargedGr);
-      const ev = dane.evaluateChange(expected, givenGr, cli.strictChange);
+      const ev = dane.evaluateChange(expected, givenGr, cli.strictChange, session.difficulty || 'normal');
       if (!ev.ok) {
         recordMistake(cli, ev.repDelta || -3, Boolean(ev.breaksStreak));
         cli.currentSpeech = ev.remark; cli.talkTimer = 1.8; audio.playError(); ctx.toast(ev.remark, 'warn'); syncClientBubble(); return;
@@ -3103,12 +3262,33 @@
 
       if (session.dayStats.minorsServed > 0) {
         let fines = 0;
-        for (let i = 0; i < session.dayStats.minorsServed; i++) if (Math.random() < 0.45) fines += 15000;
+        for (let i = 0; i < session.dayStats.minorsServed; i++) {
+          if (Math.random() < dane.getProgressiveMinorFineChance(i + 1)) fines += 15000;
+        }
         if (fines > 0) {
           session.dayStats.finesGr += fines;
-          session.moneyGr = Math.max(0, session.moneyGr - fines);
+          session.moneyGr = Math.round(session.moneyGr - fines);
           ctx.toast(`KONTROLA 18+: Mandat ${dane.formatPln(fines)} za sprzedaż nieletnim!`, 'error');
         }
+      }
+
+      // Nalicz Punkty Rangi (PR) w silniku konsoli za rzetelnie przepracowany dzień
+      if (window.GameEngine && window.GameEngine.Storage && typeof window.GameEngine.Storage.addMatchPR === 'function' && (session.dayStats.served || 0) >= 2) {
+        const diffBonus = session.difficulty === 'hard' ? 1.35 : (session.difficulty === 'easy' ? 0.85 : 1.0);
+        const dayPR = Math.min(90, Math.round(((session.dayStats.served || 0) * 5 + (session.dayStats.perfectServed || 0) * 3 + (session.dailyChallenge && session.dailyChallenge.completed ? 15 : 0)) * diffBonus));
+        const daySessionKey = `${ctx.getSessionId() || 'kiosk'}_d${session.day}`;
+        const scoreNow = Math.max(0, Math.round(session.moneyGr / 100)) + session.totalStats.served * 15;
+        try {
+          const prRes = window.GameEngine.Storage.addMatchPR(GAME_ID, dayPR, {
+            timeSec: Math.round(session.dayDurationSec),
+            score: scoreNow,
+            sessionId: daySessionKey,
+            notify: true
+          });
+          if (prRes && prRes.addedPR > 0) {
+            ctx.toast(`Zamknięcie Dnia ${session.day}: +${prRes.addedPR} PR do rangi konsoli!`, 'ok');
+          }
+        } catch (_e) {}
       }
 
       syncProgressWithConsole();
@@ -3118,7 +3298,7 @@
     }
 
     function updateConsoleScore() {
-      const score = Math.round(session.moneyGr / 100) + session.totalStats.served * 15 + session.totalStats.fakesCaught * 25;
+      const score = Math.max(0, Math.round(session.moneyGr / 100)) + session.totalStats.served * 15 + session.totalStats.fakesCaught * 25;
       ctx.setScore(score);
       ctx.setMoves(session.totalStats.served);
     }
@@ -3160,8 +3340,9 @@
 
       if (h.kind === 'product') {
         const prod = prodMod.getProductById(h.prodId);
+        const effPriceGr = prod ? dane.getEffectiveProductPriceGr(session, prod) : 0;
         const thumb = prod ? prodMod.getProductThumbnail(prod.id, 36, 36) : '';
-        const statusTxt = h.scanned ? `Zeskanowano ✓ · ${prod ? dane.formatPln(prod.priceGr) : ''}` : 'Niezeskanowany — zeskanuj zanim położysz';
+        const statusTxt = h.scanned ? `Zeskanowano ✓ · ${dane.formatPln(effPriceGr)}` : 'Niezeskanowany — zeskanuj zanim położysz';
         heldBarEl.innerHTML = `
           <div class="ksk-held-thumb">${thumb ? `<img src="${thumb}" alt="" />` : ''}</div>
           <div class="ksk-held-info">
@@ -3206,6 +3387,7 @@
       const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
       const lighting = gfx.computeInteriorLighting(session, state, elapsedTime);
 
+      const moneyWrap = hudTopEl.querySelector('.ksk-money-box');
       const moneyEl = hudTopEl.querySelector('[data-hud="money"]');
       const repLblEl = hudTopEl.querySelector('[data-hud="rep-lbl"]');
       const repFillEl = hudTopEl.querySelector('[data-hud="rep-fill"]');
@@ -3222,6 +3404,7 @@
       const underBtn = hudTopEl.querySelector('[data-cam-zone="under"]');
 
       if (moneyEl) moneyEl.textContent = dane.formatPln(session.moneyGr);
+      if (moneyWrap) moneyWrap.classList.toggle('is-debt', session.moneyGr < 0);
       if (repLblEl) { repLblEl.textContent = `${Math.round(session.reputation)} · ${repTier.label}`; repLblEl.style.color = repTier.color; }
       if (repFillEl) { repFillEl.style.width = `${Math.round(session.reputation)}%`; repFillEl.style.background = repTier.color; }
       if (streakEl) { const s = session.streak || 0; streakEl.style.display = s > 0 ? 'inline-flex' : 'none'; streakEl.textContent = `Combo ×${s}`; }
@@ -3307,6 +3490,16 @@
       clientBubbleEl.style.top = `${Math.round(topPx)}px`;
     }
 
+    function updatePatienceBarOnly() {
+      if (!clientBubbleEl || !state.activeClient || state.bubbleMinimized) return;
+      const fill = clientBubbleEl.querySelector('[data-patience-fill]');
+      if (!fill) return;
+      const cli = state.activeClient;
+      const ratio = 1 - dane.clamp((cli.waitTimeSec || 0) / Math.max(25, cli.patienceMaxSec || 60), 0, 1);
+      fill.style.width = `${Math.round(ratio * 100)}%`;
+      fill.style.background = ratio > 0.5 ? '#4ade80' : (ratio > 0.25 ? '#facc15' : '#ef4444');
+    }
+
     function syncClientBubble() {
       if (!clientBubbleEl) return;
       const cli = state.activeClient;
@@ -3326,6 +3519,11 @@
         positionClientBubble();
         return;
       }
+
+      const diffSpec = dane.getDifficultySpec(session);
+      const showPatience = Boolean(diffSpec.patienceEnabled && cli.state !== 'leaving');
+      const patRatio = 1 - dane.clamp((cli.waitTimeSec || 0) / Math.max(25, cli.patienceMaxSec || 60), 0, 1);
+      const patColor = patRatio > 0.5 ? '#4ade80' : (patRatio > 0.25 ? '#facc15' : '#ef4444');
 
       const hasMoreDialog = Array.isArray(cli.dialogSteps) && cli.dialogIndex < cli.dialogSteps.length - 1 && cli.state !== 'leaving';
       const stepCounter = Array.isArray(cli.dialogSteps) && cli.dialogSteps.length > 1 ? `${Math.min(cli.dialogSteps.length, cli.dialogIndex + 1)}/${cli.dialogSteps.length}` : '';
@@ -3379,6 +3577,7 @@
             <button type="button" class="ksk-win-ctrl" data-cli-act="min-bubble">—</button>
           </div>
         </div>
+        ${showPatience ? `<div class="ksk-patience-bar" title="Cierpliwość klienta (tryb Kryzys PRL)"><div class="ksk-patience-fill" data-patience-fill style="width:${Math.round(patRatio * 100)}%;background:${patColor};"></div></div>` : ''}
         <div class="ksk-speech-box ${hasMoreDialog ? 'is-clickable' : ''}" ${hasMoreDialog ? 'data-cli-act="next-dialog"' : ''}>
           <div>„${esc(cli.currentSpeech)}”</div>
           ${hasMoreDialog ? `<div class="ksk-dialog-foot"><span>Dalej (${esc(stepCounter)}) ▸</span><button type="button" class="ksk-btn ksk-btn-xs" data-cli-act="skip-dialog" style="padding:1px 6px;font-size:0.62rem;">Pomiń</button></div>` : ''}
@@ -3502,7 +3701,7 @@
         ) { setViewMode('main'); return; }
 
         const dels = session.deliveries || [];
-        const delCap = typeof dane.getDeliveryCap === 'function' ? dane.getDeliveryCap(session) : 6;
+        const delCap = dane.getDeliveryCap(session);
         for (let i = 0; i < dels.length && i < delCap; i++) {
           if (hitRect(pt.x, pt.y, gfx.getUnderDeliveryBoxRect(i, delCap))) {
             const amt = (shiftKey || dane.hasUpgrade(session, 'eq_fast_restock')) ? dels[i].count : 1;
@@ -3544,7 +3743,6 @@
         return;
       }
 
-      // --- OBSŁUGA AKTYWNEGO PRZEDMIOTU W RĘCE (TRYB DOTYKOWY) ---
       if (state.heldItem) {
         if (state.heldItem.kind === 'parcel_send') {
           const slotCap = dane.getParcelSlotCap(session);
@@ -3575,7 +3773,6 @@
         }
       }
 
-      // --- NA GŁÓWNEJ PANORAMIE 5 STREF ---
       if (hitRect(pt.x, pt.y, gfx.LAYOUT.underToggleLeftBtn)) { setViewMode('under', 'under_left'); return; }
       if (hitRect(pt.x, pt.y, gfx.LAYOUT.underToggleBtn)) { setViewMode('under', 'under_center'); return; }
       if (hitRect(pt.x, pt.y, gfx.LAYOUT.underToggleRightBtn)) { setViewMode('under', 'under_right'); return; }
@@ -3620,7 +3817,6 @@
         }
       }
 
-      // Chwycenie niebieskiej paczki do nadania z tacki
       if (hitRect(pt.x, pt.y, gfx.LAYOUT.trayRect)) {
         const cli = state.activeClient;
         if (cli && cli.visitType === 'parcel_send' && cli.orderRevealed && cli.state !== 'leaving') {
@@ -3679,7 +3875,6 @@
         audio.playKey(); state.registerFocused = true; state.posCollapsed = false; syncPosDock(); return;
       }
 
-      // Magazyn Paczek (slotIndex 0..slotCap-1 — obsługa zarówno odbioru jak i nadania!)
       const slotCap = dane.getParcelSlotCap(session);
       for (let s = 0; s < slotCap; s++) {
         if (hitRect(pt.x, pt.y, gfx.getParcelSlotRect(s))) {
@@ -3872,7 +4067,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO I EVENTÓW UI v3.3
+    // 4F. BUDOWA POWŁOKI, MENU GŁÓWNEGO (Z TRUDNOŚCIĄ) I EVENTÓW UI v3.4
     // -----------------------------------------------------------------------
     function buildShellDom() {
       shell.innerHTML = '';
@@ -3907,7 +4102,7 @@
       hudTopEl.style.display = 'none';
       hudTopEl.innerHTML = `
         <div class="ksk-island">
-          <span class="ksk-money-box">${gfx.renderIconSvg('cash', 14)}<span data-hud="money">185,00 zł</span></span>
+          <span class="ksk-money-box">${gfx.renderIconSvg('cash', 14)}<span data-hud="money">195,00 zł</span></span>
           <div class="ksk-rep-box">
             <div class="ksk-rep-top"><span>RENOMA</span><span data-hud="rep-lbl" style="color:#22c55e;">52 · Solidny</span></div>
             <div class="ksk-rep-track"><div class="ksk-rep-fill" data-hud="rep-fill" style="width:52%;background:#22c55e;"></div></div>
@@ -3935,10 +4130,10 @@
         <div class="ksk-island">
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="radio" title="Radio PRL [N/M]">${gfx.renderIconSvg('radio', 13)}</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="lights" title="Lampy [L]">${gfx.renderIconSvg('bulb', 13)}</button>
-          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia, Marża i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="decor" title="Wystrój Kiosku [V]">${gfx.renderIconSvg('decor', 12)} Wystrój</button>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Ulepszenia [U]">${gfx.renderIconSvg('upgrade', 12)} Ulepszenia</button>
-          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia [Esc]">${gfx.renderIconSvg('gear', 13)}</button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia">${gfx.renderIconSvg('gear', 13)}</button>
         </div>
       `;
       shell.appendChild(hudTopEl);
@@ -3984,19 +4179,33 @@
 
       const auto = dane.getAutosaveSummary();
       const rec = dane.loadRecords();
+      const curDiff = dane.getDifficultySpec(state.selectedDifficulty);
+      const autoDiff = auto ? dane.getDifficultySpec(auto.difficulty || 'normal') : null;
+
+      const diffCardsHtml = dane.DIFFICULTIES.map((d) => `
+        <button type="button" class="ksk-diff-card ${curDiff.id === d.id ? 'is-selected' : ''}" data-menu-diff="${esc(d.id)}" style="--diff-col:${d.color};">
+          <strong>${esc(d.short)}</strong>
+          <span>${esc(d.label)}</span>
+        </button>
+      `).join('');
 
       menuScrimEl.innerHTML = `
         <div class="ksk-menu-left">
           <div>
-            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D MASTERPIECE+ · v3.3</span>
+            <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR 2D MASTERPIECE+ · v3.4 FINAL</span>
             <h1 class="ksk-title">Kiosk Mecepy</h1>
-            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę”, Hit Dnia na szybie oraz 6-stacyjne Radio PRL A/B!</p>
+            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, dynamiczny rynek i marża sklepu, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę” oraz 6-stacyjne Radio PRL A/B.</p>
+            <div class="ksk-diff-wrap">
+              <span class="ksk-diff-label">Poziom trudności nowej gry:</span>
+              <div class="ksk-diff-grid">${diffCardsHtml}</div>
+              <div class="ksk-diff-desc" style="--diff-col:${curDiff.color};">${esc(curDiff.desc)}</div>
+            </div>
           </div>
           <nav class="ksk-menu-nav">
-            ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
-            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>67 towarów HD · Nadawanie paczek · Doładowania · PC + Telefon</span></button>
+            ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę (${esc(autoDiff.short)})</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
+            <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk (${esc(curDiff.label)})</strong><span>Start z 195,00 zł · Rynek dzienny · Kredyt hurtowni do -300 zł</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
-            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika MASTERPIECE+</span></button>
+            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika i shadery HD</span></button>
           </nav>
         </div>
         <aside class="ksk-menu-card">
@@ -4010,14 +4219,15 @@
             <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
           </div>
           <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.45;">
-            <strong style="color:#4ade80;">Nowości v3.3:</strong> Nadawanie paczek, Doładowania Prepaid, Rozmienianie banknotów, Zeszyt „Na krechę”, Hit Dnia na szybie, Mini-Wyzwania Dnia, Zacięty paragon i odświeżone tekstury MASTERPIECE+!
+            <strong style="color:#4ade80;">Wersja 3.4 FINAL:</strong> 3 poziomy trudności, marża sklepu (-10%/0%/+15%), wahania cen hurtu i detalu, rachunki za prąd/podatek/debet, shadery pory dnia i pełna integracja z silnikiem MECEPY GRY!
           </div>
         </aside>
       `;
     }
 
     function startPlaySession(loadedSession) {
-      session = loadedSession || dane.createSession();
+      session = loadedSession || dane.createSession(state.selectedDifficulty || 'normal');
+      state.selectedDifficulty = session.difficulty || 'normal';
       screen = 'play';
       closeModal(true);
       menuScrimEl.style.display = 'none';
@@ -4026,6 +4236,7 @@
       state.cameraX = CENTER_CAM_X; state.targetCamX = CENTER_CAM_X;
       state.underCameraX = CENTER_CAM_X; state.targetUnderCamX = CENTER_CAM_X;
       state.viewMode = 'main'; state.underBlend = 0; state.bubbleMinimized = false;
+      elecGrAcc = 0;
 
       const initLight = gfx.computeInteriorLighting(session, state, elapsedTime);
       state.lampPower = initLight.lightsOn ? 1 : 0; state.prevLightsOn = initLight.lightsOn;
@@ -4039,18 +4250,26 @@
       audio.unlock();
 
       if (session.phase === 'report') { openModal('report'); return; }
+      const diffSpec = dane.getDifficultySpec(session);
       const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
-      if (dayEvt.id !== 'normal') ctx.toast(`Dzień ${session.day} — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
-      else ctx.toast(`Otwarto Kiosk Mecepy v3.3 — Dzień ${session.day}!`, 'ok');
+      if (dayEvt.id !== 'normal') ctx.toast(`Dzień ${session.day} (${diffSpec.short}) — ${dayEvt.name}: ${dayEvt.desc}`, 'info');
+      else ctx.toast(`Otwarto Kiosk Mecepy v3.4 — Dzień ${session.day} (${diffSpec.label})!`, 'ok');
     }
 
     function bindUiEvents() {
       menuScrimEl.addEventListener('click', (e) => {
+        const diffBtn = e.target.closest('[data-menu-diff]');
+        if (diffBtn) {
+          state.selectedDifficulty = diffBtn.dataset.menuDiff || 'normal';
+          audio.playClick();
+          renderMainMenu();
+          return;
+        }
         const btn = e.target.closest('[data-menu-act]');
         if (!btn) return;
         audio.playClick();
         const act = btn.dataset.menuAct;
-        if (act === 'new') startPlaySession(dane.createSession());
+        if (act === 'new') startPlaySession(dane.createSession(state.selectedDifficulty));
         else if (act === 'continue') { const r = dane.loadAutosave(); if (r.ok) startPlaySession(r.session); else ctx.toast(r.reason, 'warn'); }
         else if (act === 'import') fileInput.click();
         else if (act === 'settings') openModal('settings');
@@ -4202,11 +4421,19 @@
           const cli = state.activeClient;
           if (cli.creditDecision === null) {
             cli.creditDecision = 'refused';
+            const fullPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day, {
+              difficulty: session.difficulty || 'normal'
+            });
+            cli.paymentNotes = fullPay.notes;
+            cli.paidTotalGr = fullPay.paidGr;
+            cli.isExactCashPayment = Boolean(fullPay.isExactPayment);
+            cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
+            state.changeTray = [];
             applyReputation(-1);
             audio.playClick();
-            cli.currentSpeech = 'No dobrze, rozumiem — interes to interes. To zapłacę normalnie całość.';
+            cli.currentSpeech = `No dobrze, rozumiem — interes to interes. Wygrzebałem z kieszeni ${dane.formatPln(cli.paidTotalGr)}.`;
             cli.talkTimer = 1.7;
-            ctx.toast('Odmówiono zapisu na krechę (-1 Renomy).', 'info');
+            ctx.toast('Odmówiono zapisu na krechę (-1 Renomy). Klient dopłaca całość.', 'info');
             syncClientBubble(); syncPosDock(); syncHudTop();
           }
         }
@@ -4232,6 +4459,19 @@
         const decorTab = e.target.closest('[data-decor-tab]');
         if (decorTab) { state.decorTab = decorTab.dataset.decorTab; audio.playClick(); renderModal(); return; }
 
+        const marginBtn = e.target.closest('[data-set-margin]');
+        if (marginBtn) {
+          const r = dane.setMarginMode(session, marginBtn.dataset.setMargin);
+          if (r.ok) {
+            recalcScannerTotal();
+            audio.playClick();
+            ctx.toast(`Marża sklepu: ${r.margin.label} — ceny na półkach zaktualizowane.`, 'info');
+            syncPosDock();
+            renderModal();
+          }
+          return;
+        }
+
         const hitBtn = e.target.closest('[data-set-hit]');
         if (hitBtn) {
           const pid = hitBtn.dataset.setHit;
@@ -4248,7 +4488,7 @@
         const orderBtn = e.target.closest('[data-order-prod]');
         if (orderBtn) {
           const r = dane.orderWholesalePack(session, orderBtn.dataset.orderProd);
-          if (r.ok) { audio.playCashBell(); ctx.toast(`Zamówiono: ${r.product.packSize}× ${r.product.name}`, 'ok'); syncHudTop(); renderModal(); }
+          if (r.ok) { audio.playCashBell(); ctx.toast(`Zamówiono: ${r.product.packSize}× ${r.product.name} (${dane.formatPln(r.costGr)})`, 'ok'); syncHudTop(); renderModal(); }
           else { audio.playError(); ctx.toast(r.reason, 'warn'); }
           return;
         }
@@ -4306,7 +4546,7 @@
           }
         } else if (act === 'id-sell-risk' && state.activeClient) {
           const cli = state.activeClient; closeModal(true);
-          if (!cli.isAdult) { cli.minorBribeActive = true; recalcScannerTotal(); cli.currentSpeech = 'Dzięki szefie! Dorzucam +35%!'; cli.talkTimer = 1.8; audio.playKey(); syncClientBubble(); syncPosDock(); }
+          if (!cli.isAdult) { cli.minorBribeActive = true; recalcScannerTotal(); cli.currentSpeech = 'Dzięki szefie! Dorzucam +60% za dyskrecję!'; cli.talkTimer = 1.8; audio.playKey(); syncClientBubble(); syncPosDock(); }
         } else if (act === 'id-accept') { closeModal(true); audio.playClick(); }
         else if (act === 'reject-fake' && state.activeClient) {
           const cli = state.activeClient; closeModal(true);
@@ -4321,8 +4561,9 @@
               makeClientLeave('nervous', 'Oj, pomyliłem kieszenie! To ja już nie zawracam głowy...');
               syncHudTop(); syncProgressWithConsole();
             } else {
-              const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day);
-              cli.paymentNotes = cleanPay.notes; cli.paidTotalGr = cleanPay.paidGr; cli.hasFakeNote = false; cli.hasSuspectAlert = false; cli.suspectAlertReason = '';
+              const cleanPay = kli.buildCashPayment(cli.chargedGr, cli.tier, false, session.day, { difficulty: session.difficulty || 'normal' });
+              cli.paymentNotes = cleanPay.notes; cli.paidTotalGr = cleanPay.paidGr; cli.isExactCashPayment = Boolean(cleanPay.isExactPayment);
+              cli.hasFakeNote = false; cli.hasSuspectAlert = false; cli.suspectAlertReason = '';
               cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
               cli.currentSpeech = `Przepraszam, daję prawdziwe ${dane.formatPln(cli.paidTotalGr)}.`; cli.talkTimer = 2.0;
               ctx.toast(`Złapałeś fałszywkę! (+${repBonus} Renomy)`, 'ok');
@@ -4346,15 +4587,16 @@
         else if (act === 'open-upg') openModal('upgrades');
         else if (act === 'open-decor') openModal('decor');
         else if (act === 'next-day') {
-          const { rentGr, dayEvent, courierPickedUpSent } = dane.startNextDay(session);
+          const { totalBillsGr, dayEvent, courierPickedUpSent } = dane.startNextDay(session);
           closeModal(true);
+          elecGrAcc = 0;
           state.queue = []; state.activeClient = null; state.spawnTimer = 3.5;
           const nextLight = gfx.computeInteriorLighting(session, state, elapsedTime);
           state.lampPower = nextLight.lightsOn ? 1 : 0; state.prevLightsOn = nextLight.lightsOn;
           resetPosState(); syncHudTop(); syncClientBubble(); syncPosDock(); syncHeldBar(); audio.playDoorBell();
           const evtObj = kli.getDayEventById(dayEvent || 'normal');
           const courierTxt = courierPickedUpSent > 0 ? ` Kurier zabrał ${courierPickedUpSent} nadanych paczek!` : '';
-          ctx.toast(evtObj.id !== 'normal' ? `Dzień ${session.day} (${evtObj.name})! Czynsz: -${dane.formatPln(rentGr)}.${courierTxt}` : `Dzień ${session.day} rozpoczęty!${courierTxt}`, 'ok');
+          ctx.toast(evtObj.id !== 'normal' ? `Dzień ${session.day} (${evtObj.name})! Rachunki: -${dane.formatPln(totalBillsGr)}.${courierTxt}` : `Dzień ${session.day} rozpoczęty! Rachunki: -${dane.formatPln(totalBillsGr)}.${courierTxt}`, 'ok');
         } else if (act === 'toggle-radio') { toggleRadioMute(); renderModal(); }
         else if (act === 'prev-station') { cycleRadioStation(-1); renderModal(); }
         else if (act === 'next-station') { cycleRadioStation(1); renderModal(); }
@@ -4379,10 +4621,11 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4G. KLAWIATURA v3.3
+    // 4G. KLAWIATURA v3.4 (ZSYNCHRONIZOWANA Z PAUZĄ I ESCAPE W app.js)
     // -----------------------------------------------------------------------
     ctx.on(document, 'keydown', (e) => {
       if (destroyed) return;
+      if (window.GameEngine && window.GameEngine.Stage && window.GameEngine.Stage.isPaused()) return;
       const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -4398,7 +4641,6 @@
           state.dragging = null; state.edgePanDir = 0; syncPosDock(); return;
         }
         if (state.viewMode === 'under') { setViewMode('main'); return; }
-        if (screen === 'play' && session.phase === 'open') openModal('settings');
         return;
       }
 
@@ -4473,7 +4715,7 @@
     ctx.on(document, 'keyup', (e) => { keysDown.delete(String(e.key || '').toLowerCase()); });
 
     // -----------------------------------------------------------------------
-    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.3
+    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.4 FINAL (PRĄD, CIERPLIWOŚĆ, SHADERY)
     // -----------------------------------------------------------------------
     function tickFrame(dt) {
       if (destroyed || !canvasApi) return;
@@ -4566,6 +4808,17 @@
         const simDt = softModalSlow ? dt * 0.25 : dt;
         session.dayTimeSec = Math.min(session.dayDurationSec, session.dayTimeSec + simDt);
 
+        // Naliczanie rachunku za prąd przy zapalonych świetlówkach (skalowane trudnością)
+        if (lightInfo.lightsOn && state.lampPower > 0.25) {
+          const diffSpec = dane.getDifficultySpec(session);
+          elecGrAcc += simDt * 1.45 * (diffSpec.elecMult || 1.0);
+          if (elecGrAcc >= 1) {
+            const wholeGr = Math.floor(elecGrAcc);
+            elecGrAcc -= wholeGr;
+            session.dayStats.electricityGr = (session.dayStats.electricityGr || 0) + wholeGr;
+          }
+        }
+
         if (session.dayTimeSec < session.dayDurationSec && state.queue.length < 3) {
           const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
           const vehPos = (elapsedTime * 54) % 1500;
@@ -4586,15 +4839,15 @@
           else if (!session.shutterJammed && state.queue.length > 0) spawnNextActiveClient();
         } else {
           const cli = state.activeClient;
-          kli.tickClientAnim(cli, dt);
+          kli.tickClientAnim(cli, simDt, session);
 
           if (state.terminalStatus === 'processing') {
             state.terminalProcessTimer -= dt;
             if (state.terminalProcessTimer <= 0) {
               if (cli.cardFailsOnce) {
                 cli.cardFailsOnce = false; state.terminalStatus = 'declined'; cli.handState = 'idle'; audio.playCard(false);
-                const cashPay = kli.buildCashPayment(cli.chargedGr, cli.tier, true, session.day);
-                cli.paymentNotes = cashPay.notes; cli.paidTotalGr = cashPay.paidGr;
+                const cashPay = kli.buildCashPayment(cli.chargedGr, cli.tier, true, session.day, { difficulty: session.difficulty || 'normal' });
+                cli.paymentNotes = cashPay.notes; cli.paidTotalGr = cashPay.paidGr; cli.isExactCashPayment = Boolean(cashPay.isExactPayment);
                 cli.hasFakeNote = cashPay.hasFake; cli.hasSuspectAlert = Boolean(cashPay.hasSuspectAlert); cli.suspectAlertReason = cashPay.suspectReason || '';
                 cli.expectedChangeGr = Math.max(0, cli.paidTotalGr - cli.chargedGr);
                 cli.state = 'paying'; state.drawerOpen = true; state.posCollapsed = false; state.changeTray = [];
@@ -4621,7 +4874,12 @@
       }
 
       uiSyncAcc += dt;
-      if (uiSyncAcc >= 0.25) { uiSyncAcc = 0; syncHudTop(); }
+      if (uiSyncAcc >= 0.25) {
+        uiSyncAcc = 0;
+        audio.syncGains();
+        syncHudTop();
+        updatePatienceBarOnly();
+      }
 
       gfx.renderScene(canvasApi.ctx, canvasApi.width, canvasApi.height, session, state, settings, elapsedTime);
     }
@@ -4686,7 +4944,7 @@
       ctx.setHintAvailable(false);
       ctx.setSubbar(null);
 
-      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v3.3 MASTERPIECE+...</div>';
+      ctx.board.innerHTML = '<div class="mg-empty">Ładowanie Kiosku Mecepy v3.4 FINAL...</div>';
 
       let cancelled = false;
       ctx.addCleanup(() => { cancelled = true; });
