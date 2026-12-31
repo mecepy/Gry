@@ -1,13 +1,13 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Silnik Klientów HD v3.4
-   Plik: gra-kiosk-klienci.js (v3.4 — Etap 2/4: Wyliczona Gotówka, Rynek, Trudność)
-   Zakres v3.4:
-     - Losowe płatności wyliczoną kwotą (isExactPayment) zależne od trudności
-     - Dynamiczne ceny detaliczne (getEffectiveProductPriceGr) + koszt hurtowy koszyka
-     - Popyt reagujący na dzienne wahania cen, marżę sklepu, pogodę, porę dnia i Hit Dnia
-     - Skalowanie fałszywek, rygoru reszty i cierpliwości pod 3 poziomy trudności
-     - Pełny renderer 2D HD + 8 bywalców + 6 gości specjalnych + wszystkie usługi v3.3
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.4)
+   Plik: gra-kiosk-klienci.js (v3.4 FINAL — Etap 2/4)
+   Poprawki v3.4 FINAL:
+     - Stali bywalcy nie dostają losowych wizyt usługowych psujących dialog
+     - Zabezpieczenie inspector_18 (zawsze zamawia towar 18+, nawet przy brakach)
+     - Podniesiony limit nominałów dla wyliczonej gotówki (<= 16) + forceExactCash
+     - Poprawna kwota na tacce przy prośbie „Na krechę” (brakująca suma, 0 zł reszty)
+     - 100% detali HD: 8 bywalców, 6 VIP-ów, 8 charakterów, 13 ubrań, 17 fryzur
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.4 FINAL)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskKlienci
    ========================================================================== */
@@ -496,7 +496,6 @@
     };
   }
 
-  // --- POPYT ZALEŻNY OD POGODY, PORY DNIA, WAHANIA CEN I HITU DNIA (v3.4) ---
   function getProductDemandWeight(prod, session, tierNum = 1) {
     if (!prod) return 1;
     let w = 1.0;
@@ -507,7 +506,6 @@
       w *= 3.2;
     }
 
-    // Reakcja klientów na codzienne wahania cen w sklepie
     if (D() && typeof D().getProductMarketInfo === 'function') {
       const mkt = D().getProductMarketInfo(session, prod);
       if (mkt.retailTrend < 0) w *= 1.35;
@@ -552,7 +550,7 @@
     return list[list.length - 1];
   }
 
-  function pickUnlockedExactRequests(session, preferredIds, fallbackCount = 2) {
+  function pickUnlockedExactRequests(session, preferredIds, fallbackCount = 2, requireAge18 = false) {
     const dane = D();
     const allProds = getAllProductsSafe();
     const out = [];
@@ -563,15 +561,17 @@
       const id = preferredIds[i];
       if (used.has(id)) continue;
       const p = getProductByIdSafe(id);
-      if (p && dane.isProductUnlocked(session, id) && (session.stock[id] || 0) > 0) {
+      if (p && (!requireAge18 || p.age18) && dane.isProductUnlocked(session, id) && (session.stock[id] || 0) > 0) {
         out.push(makeExactRequest(p, seq++));
         used.add(id);
+        if (requireAge18 && out.length >= fallbackCount) break;
       }
     }
 
     if (out.length === 0) {
-      const pool = allProds.filter((p) => dane.isProductUnlocked(session, p.id) && (session.stock[p.id] || 0) > 0);
-      const src = pool.length > 0 ? pool : allProds.filter((p) => dane.isProductUnlocked(session, p.id));
+      const unlockedPool = allProds.filter((p) => dane.isProductUnlocked(session, p.id) && (!requireAge18 || p.age18));
+      const inStockPool = unlockedPool.filter((p) => (session.stock[p.id] || 0) > 0);
+      const src = inStockPool.length > 0 ? inStockPool : unlockedPool;
       for (let k = 0; k < Math.min(fallbackCount, src.length); k++) {
         const chosen = src[k];
         if (!used.has(chosen.id)) { out.push(makeExactRequest(chosen, seq++)); used.add(chosen.id); }
@@ -640,7 +640,7 @@
         neckwear: 'none', glasses: 'none', headwear: 'baseball_cap', hatColor: '#1d4ed8', wrinkles: 0
       },
       introLines: ['Eee... dzień dobry, spieszę się strasznie na spotkanie ze znajomymi...'],
-      requestFactory: (session) => pickUnlockedExactRequests(session, ['malpka_lemon', 'cig_blue', 'vape_mint', 'energy_classic'], 1),
+      requestFactory: (session) => pickUnlockedExactRequests(session, ['malpka_lemon', 'cig_blue', 'cig_red', 'malpka_pure', 'vape_mint', 'energy_classic'], 1, true),
       onRefused18(session, helpers) {
         session.moneyGr += 3000; session.dayStats.tipsGr += 3000;
         if (helpers && helpers.applyRep) helpers.applyRep(5);
@@ -851,7 +851,7 @@
   }
 
   // =========================================================================
-  // 5. PŁATNOŚCI v3.4 (LOSOWA WYLICZONA KWOTA + FAŁSZYWKI WG TRUDNOŚCI)
+  // 5. PŁATNOŚCI v3.4 FINAL (WYLICZONA KWOTA <= 16 + forceExactCash + FAŁSZYWKI)
   // =========================================================================
   const SUSPECT_ALERT_REASONS = Object.freeze([
     'Banknot przykuł Twoją uwagę — sprawdź pod lupą, czy jest oryginalny!',
@@ -870,11 +870,12 @@
     const bankValues = [1000, 2000, 5000, 10000, 20000, 50000];
     const minBankGr = Number(opts.forceMinBanknoteGr) || 0;
     const forceFake = Boolean(opts.forceFakeNote);
+    const forceExact = Boolean(opts.forceExactCash);
     const fakeBonus = Number(opts.fakeBonus) || 0;
     const safeTotal = Math.max(50, Math.round(Number(totalGr) || 500));
 
     let isExactPayment = false;
-    const canTryExact = Boolean(
+    const canTryExact = forceExact || Boolean(
       opts.allowExactCash !== false &&
       !opts.exactSingleBanknoteGr &&
       minBankGr <= 0 &&
@@ -892,7 +893,8 @@
       });
     } else if (canTryExact) {
       const exactDenoms = dane.getAutoChangeDenoms(safeTotal);
-      if (exactDenoms.length > 0 && exactDenoms.length <= 10) {
+      const maxExactItems = forceExact ? 30 : 16;
+      if (exactDenoms.length > 0 && exactDenoms.length <= maxExactItems) {
         for (let i = 0; i < exactDenoms.length; i++) {
           const val = exactDenoms[i];
           const bSpec = dane.BANKNOTE_MAP.get(val);
@@ -1184,7 +1186,8 @@
     const canScratchWin = dane.hasUpgrade(session, 'lic_press_scratch') && session.day >= 2;
     let visitType = (customSpec && customSpec.visitType) || 'shopping';
 
-    if (!customSpec && visitType === 'shopping' && !opts.forceShopping) {
+    // Poprawka v3.4 FINAL: stali bywalcy nie dostają losowych usług psujących ich spersonalizowany dialog!
+    if (!customSpec && !regularSpec && visitType === 'shopping' && !opts.forceShopping) {
       const serviceRoll = Math.random();
       if (waitingPickupParcels.length > 0 && serviceRoll < 0.13) visitType = 'parcel';
       else if (freeParcelSlots.length > 0 && serviceRoll >= 0.13 && serviceRoll < 0.25) visitType = 'parcel_send';
@@ -1569,19 +1572,40 @@
 
     const targetPayGr = client.minorBribeActive ? Math.round(actualGr * 1.60) : actualGr;
     if (client.paymentMethod === 'cash') {
-      const pay = buildCashPayment(targetPayGr, client.tier, true, (session && session.day) || 1, {
-        forceFakeNote: Boolean(client.forceFakeNote),
-        forceMinBanknoteGr: client.forceMinBanknoteGr || 0,
-        fakeBonus: dayEvt.fakeBonus || 0,
-        paydayBoost: dayEvt.id === 'payday',
-        difficulty: (session && session.difficulty) || 'normal'
-      });
-      client.paymentNotes = pay.notes;
-      client.paidTotalGr = pay.paidGr;
-      client.isExactCashPayment = Boolean(pay.isExactPayment);
-      client.hasFakeNote = pay.hasFake;
-      client.hasSuspectAlert = Boolean(pay.hasSuspectAlert);
-      client.suspectAlertReason = pay.suspectReason || '';
+      if (client.wantsCreditShortageGr > 0 && client.creditDecision === null) {
+        if (targetPayGr <= client.wantsCreditShortageGr + 100) {
+          client.wantsCreditShortageGr = 0;
+        }
+      }
+
+      if (client.wantsCreditShortageGr > 0 && client.creditDecision === null) {
+        // Klient proszący o krechę kładzie dokładnie tyle, ile ma (rachunek minus brakujący dług)
+        const shortPaidGr = Math.max(50, targetPayGr - client.wantsCreditShortageGr);
+        const pay = buildCashPayment(shortPaidGr, client.tier, false, (session && session.day) || 1, {
+          forceExactCash: true,
+          difficulty: (session && session.difficulty) || 'normal'
+        });
+        client.paymentNotes = pay.notes;
+        client.paidTotalGr = pay.paidGr;
+        client.isExactCashPayment = true;
+        client.hasFakeNote = false;
+        client.hasSuspectAlert = false;
+        client.suspectAlertReason = '';
+      } else {
+        const pay = buildCashPayment(targetPayGr, client.tier, true, (session && session.day) || 1, {
+          forceFakeNote: Boolean(client.forceFakeNote),
+          forceMinBanknoteGr: client.forceMinBanknoteGr || 0,
+          fakeBonus: dayEvt.fakeBonus || 0,
+          paydayBoost: dayEvt.id === 'payday',
+          difficulty: (session && session.difficulty) || 'normal'
+        });
+        client.paymentNotes = pay.notes;
+        client.paidTotalGr = pay.paidGr;
+        client.isExactCashPayment = Boolean(pay.isExactPayment);
+        client.hasFakeNote = pay.hasFake;
+        client.hasSuspectAlert = Boolean(pay.hasSuspectAlert);
+        client.suspectAlertReason = pay.suspectReason || '';
+      }
     }
     return actualGr;
   }
@@ -2201,7 +2225,6 @@
     } else if (client.state === 'leaving') {
       client.leaveProgress = Math.min(1, (client.leaveProgress || 0) + dt * 2.6);
     } else if (session && D() && D().getDifficultySpec(session).patienceEnabled) {
-      // Na poziomie „Kryzys PRL” długie czekanie łagodnie obniża mnożnik napiwku (min. 0.25×)
       client.waitTimeSec = (client.waitTimeSec || 0) + dt;
       const ratio = client.waitTimeSec / Math.max(25, client.patienceMaxSec || 60);
       client.patienceTipMult = ratio <= 0.5 ? 1.0 : clamp(1.0 - (ratio - 0.5) * 0.9, 0.25, 1.0);
