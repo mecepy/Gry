@@ -1,21 +1,16 @@
 /* ==========================================================================
    MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Moduł Grafiki MASTERPIECE+
-   Plik: gra-kiosk-grafika.js (v3.4 FINAL + Shadery Atmosferyczne — Część 1/2)
-   Poprawki i nowości v3.4 FINAL:
-     - Skalowanie 1/3 (DOMMatrix) dla wszystkich 8 tekstur PBR-2D (prawdziwe 3× HD)
-     - Usunięte kolizje: notebookRect i dec_fishbowl na lewym blacie,
-       dec_coffee_plant nad zasobnikiem ekspresu, wycentrowany underToggleRightBtn
-     - Silnik zmiennych shaderów (pora dnia, pogoda, event dnia + mikroziarno)
-     - 28 ikon SVG UI, stalorytnicza waluta Banku Mecepy, ulica z paralaksą i 12 ozdób
-   Wymaga: window.KioskDane (v3.4+), window.KioskKlienci (v3.4+),
-           window.KioskProdukty (v3.4+)
+   Plik: gra-kiosk-grafika.js (v3.6 — Część 1/2: Ekspozytor przy Kasie +
+   Stojak Podstawowy, Panorama 4380×660, 8 Tekstur PBR-2D, Waluta, 12 Ozdób)
+   Wymaga: window.KioskDane (v3.6), window.KioskKlienci (v3.6),
+           window.KioskProdukty (v3.6)
    Zero emoji · 100% Canvas 2D + SVG
    Eksport globalny: window.KioskGrafika
    ========================================================================== */
 (function () {
   'use strict';
 
-  const WORLD_W = 3700;
+  const WORLD_W = 4380;
   const WORLD_H = 660;
   const SHIFT_X = 660;
 
@@ -54,7 +49,7 @@
   }
 
   // =========================================================================
-  // 1. GEOMETRIA PANORAMY 3700×660 + 3 DOŁÓW POD LADĄ (JEDNO ŹRÓDŁO PRAWDY)
+  // 1. GEOMETRIA PANORAMY 4380×660 + 3 DOŁÓW POD LADĄ (JEDNO ŹRÓDŁO PRAWDY)
   // =========================================================================
   const UV_LAMP_RECT = Object.freeze({ x: 742 + SHIFT_X, y: 544, w: 56, h: 92 });
   const PARCELS_WALL_RECT = Object.freeze({ x: 34, y: 74, w: 610, h: 372 });
@@ -148,6 +143,28 @@
       return { x: 3122 + c * 170, y: 104 + r * 118, w: 148, h: 92 };
     }
 
+    if (prod.zone === 'counter_rack') {
+      if (dane && typeof dane.getDynamicCounterRackSlots === 'function') {
+        const list = allProductsOverride || (P() ? P().getAllProducts() : dane.PRODUCTS);
+        const dynC = dane.getDynamicCounterRackSlots(list);
+        const hitC = dynC.slotsMap.get(prod.id);
+        if (hitC) return hitC;
+      }
+      return { x: 726 + (prod.shelfCol || 0) * 72, y: 456, w: 68, h: 64 };
+    }
+
+    if (prod.zone === 'basics_rack') {
+      if (dane && typeof dane.getDynamicBasicsShelfSlots === 'function') {
+        const list = allProductsOverride || (P() ? P().getAllProducts() : dane.PRODUCTS);
+        const dynB = dane.getDynamicBasicsShelfSlots(list);
+        const hitB = dynB.slotsMap.get(prod.id);
+        if (hitB) return hitB;
+      }
+      const r = prod.shelfRow || 0;
+      const c = prod.shelfCol || 0;
+      return { x: 3720 + c * 152, y: 104 + r * 118, w: 136, h: 92 };
+    }
+
     if (dane && typeof dane.isUnderZone === 'function' && dane.isUnderZone(prod.zone)) {
       const list = allProductsOverride || (P() ? P().getAllProducts() : dane.PRODUCTS);
       const dynU = dane.getDynamicUnderShelfSlots(prod.zone, list);
@@ -183,7 +200,7 @@
   }
 
   // =========================================================================
-  // 2. WEKTOROWE IKONY SVG DO INTERFEJSU KIOSKU (28 IKON, ZERO EMOJI)
+  // 2. WEKTOROWE IKONY SVG DO INTERFEJSU KIOSKU (ZERO EMOJI)
   // =========================================================================
   const SVG_PATHS = Object.freeze({
     cash:      '<rect x="2" y="5.5" width="20" height="13" rx="2.2" fill="#16a34a" fill-opacity="0.22" stroke="#4ade80" stroke-width="1.7"/><rect x="4.5" y="8" width="15" height="8" rx="1" stroke="#86efac" stroke-opacity="0.45" stroke-width="1"/><circle cx="12" cy="12" r="2.7" fill="#4ade80" fill-opacity="0.28" stroke="#bbf7d0" stroke-width="1.5"/><circle cx="6" cy="12" r="0.9" fill="#86efac"/><circle cx="18" cy="12" r="0.9" fill="#86efac"/>',
@@ -466,7 +483,6 @@
     }, 3);
   }
 
-  // Lekka nakładka analogowego mikrozierna do shaderów ekranowych (60 FPS)
   function getShaderGrainPattern(ctx) {
     return getCachedPattern(ctx, 'shaderGrain', 96, 96, (g, w, h) => {
       for (let i = 0; i < 420; i++) {
@@ -894,7 +910,6 @@
       : (weather === 'cloudy' ? Math.max(0, 1 - Math.abs(dayRatio - 0.72) / 0.12) * 0.35 : 0);
     const nightFactor = clamp((dayRatio - 0.78) / 0.22, 0, 1);
 
-    // Profil zmiennego shadera dla eventu dnia
     let eventRgb = null;
     let eventAlpha = 0;
     let eventVigRgb = '4, 7, 14';
@@ -1338,7 +1353,7 @@
     ctx.fillRect(0, LAYOUT.ceilingH - 4.2, WORLD_W, 1.2);
 
     const lampPow = lighting ? lighting.lampPower : 1;
-    const lamps = [340, 1030, 1860, 2670, 3380];
+    const lamps = [340, 1030, 1860, 2670, 3380, 4016];
 
     for (let i = 0; i < lamps.length; i++) {
       const lx = lamps[i];
@@ -2008,7 +2023,6 @@
       drawDecorationGraphic(ctx, 'dec_cactus', time, session.date);
       ctx.restore();
     }
-    // Przeniesione na lewy blat lady — brak kolizji z Chusteczkami i Zeszytem Hurtowni
     if (has('dec_fishbowl')) {
       ctx.save(); ctx.translate(1208, 480); ctx.scale(1.02, 1.02);
       drawDecorationGraphic(ctx, 'dec_fishbowl', time, session.date);
@@ -2024,7 +2038,6 @@
       drawDecorationGraphic(ctx, 'dec_lava_lamp', time, session.date);
       ctx.restore();
     }
-    // Półka podniesiona na y: 164 — czysty odstęp nad zasobnikiem ziaren ekspresu
     if (has('dec_coffee_plant')) {
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.42)'; roundedRect(ctx, 2878, 167, 84, 8, 2); ctx.fill();
@@ -2054,7 +2067,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 7C. ARCHITEKTURA 5 SKRZYDEŁ GÓRNYCH, LADY ORAZ 3 DOŁÓW POD LADĄ (v3.4 FINAL)
+  // 7C. ARCHITEKTURA 6 SKRZYDEŁ GÓRNYCH, LADY ORAZ 3 DOŁÓW POD LADĄ (v3.6)
   // =========================================================================
   function drawCabinetDoors(ctx, x, y, w, h, panels = 3, isMetal = false) {
     ctx.save();
@@ -2069,7 +2082,6 @@
     }
     ctx.fillStyle = bg; roundedRect(ctx, x, y, w, h, 6); ctx.fill();
 
-    // Delikatna faktura materiału na korpusie szafki
     ctx.save();
     roundedRect(ctx, x + 1, y + 1, w - 2, h - 2, 5); ctx.clip();
     ctx.fillStyle = isMetal ? getBrushedMetalPattern(ctx) : getWoodPattern(ctx);
@@ -2100,7 +2112,6 @@
       ctx.strokeStyle = isMetal ? 'rgba(148, 163, 184, 0.30)' : 'rgba(217, 155, 82, 0.24)';
       ctx.lineWidth = 1.1; ctx.stroke();
 
-      // Fazowana płycina wewnętrzna 3D
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.54)'; ctx.lineWidth = 1.2;
       roundedRect(ctx, dx + 6, dy + 6, doorW - 12, dh - 12, 2.5); ctx.stroke();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)'; ctx.lineWidth = 0.85;
@@ -2108,7 +2119,6 @@
       ctx.moveTo(dx + 7, dy + dh - 7); ctx.lineTo(dx + 7, dy + 7); ctx.lineTo(dx + doorW - 7, dy + 7);
       ctx.stroke();
 
-      // Kratka wentylacyjna u góry drzwiczek
       const ventW = Math.min(48, doorW - 36);
       for (let v = 0; v < 3; v++) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
@@ -2117,7 +2127,6 @@
         ctx.fillRect(dx + 14, dy + 13.1 + v * 4.5, ventW, 0.7);
       }
 
-      // Zawiasy ze śrubkami po stronie przeciwnej do uchwytu
       const isLeftHandle = (i % 2 === 1);
       const hingeX = isLeftHandle ? (dx + doorW - 2.6) : (dx - 0.6);
       ctx.fillStyle = isMetal ? '#64748b' : '#b45309';
@@ -2129,7 +2138,6 @@
       ctx.fillRect(hingeX + 0.9, dy + dh - 22.5, 1.1, 1.1);
       ctx.fillRect(hingeX + 0.9, dy + dh - 15.5, 1.1, 1.1);
 
-      // Stalowy uchwyt 3D z cieniem i połyskiem
       const hx = isLeftHandle ? (dx + 9) : (dx + doorW - 12.5);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
       roundedRect(ctx, hx + 1.4, dy + dh * 0.5 - 11, 3.5, 24, 1.5); ctx.fill();
@@ -2138,7 +2146,6 @@
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(hx + 0.7, dy + dh * 0.5 - 10, 1.1, 20);
 
-      // Zamek kluczykowy na środkowych drzwiczkach
       if (i === Math.floor(panels / 2)) {
         const lx = isLeftHandle ? (dx + 19.5) : (dx + doorW - 22.5);
         const ly = dy + dh * 0.5;
@@ -2176,7 +2183,6 @@
       roundedRect(ctx, x, y, w, h, 4); ctx.fill();
     }
 
-    // Faza górnej i dolnej krawędzi kartonu
     ctx.fillStyle = 'rgba(255, 245, 220, 0.18)';
     ctx.fillRect(x + 2, y + 1, w - 4, 5.5);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
@@ -2186,13 +2192,11 @@
     ctx.lineWidth = isHighlighted ? 2.8 : 1.5;
     roundedRect(ctx, x, y, w, h, 4); ctx.stroke();
 
-    // Taśma pakowa z połyskiem
     ctx.fillStyle = isSend ? 'rgba(56, 189, 248, 0.56)' : 'rgba(234, 179, 8, 0.52)';
     ctx.fillRect(x + w * 0.5 - 9, y + 1, 18, h - 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
     ctx.fillRect(x + w * 0.5 - 6, y + 1, 3.8, h - 2);
 
-    // Piktogramy magazynowe w narożnikach kartonu
     ctx.fillStyle = isSend ? 'rgba(224, 242, 254, 0.62)' : 'rgba(69, 26, 3, 0.52)';
     ctx.font = '900 7px monospace'; ctx.textAlign = 'right';
     ctx.fillText('↑↑', x + w - 5, y + h - 4.5);
@@ -2250,7 +2254,6 @@
     ctx.fillStyle = getParcelBackPattern(ctx);
     roundedRect(ctx, pr.x, pr.y, pr.w, pr.h, 7); ctx.fill();
 
-    // Pionowe stalowe kątowniki montażowe regału z otworami
     ctx.fillStyle = '#334155';
     ctx.fillRect(pr.x + 2, pr.y + 40, 8, pr.h - 46);
     ctx.fillRect(pr.x + pr.w - 10, pr.y + 40, 8, pr.h - 46);
@@ -2264,7 +2267,6 @@
     ctx.lineWidth = (isParcelVerified || isParcelSendReady) ? 2.8 : 2.2;
     roundedRect(ctx, pr.x, pr.y, pr.w, pr.h, 7); ctx.stroke();
 
-    // Górna belka LED statusu regału
     const headG = ctx.createLinearGradient(pr.x, pr.y + 6, pr.x, pr.y + 36);
     if (isParcelSendReady) { headG.addColorStop(0, '#0284c7'); headG.addColorStop(1, '#1e3a8a'); }
     else if (isParcelVerified) { headG.addColorStop(0, '#0284c7'); headG.addColorStop(1, '#0c4a6e'); }
@@ -2273,7 +2275,6 @@
     ctx.fillStyle = headG;
     roundedRect(ctx, pr.x + 6, pr.y + 6, pr.w - 12, 30, 4); ctx.fill();
 
-    // Dwie diody LED po bokach nagłówka
     const ledCol = isParcelSendReady || isParcelVerified ? '#38bdf8' : (isParcelPickup ? '#fde047' : '#4ade80');
     ctx.save();
     ctx.fillStyle = ledCol; ctx.shadowColor = ledCol; ctx.shadowBlur = 7;
@@ -2351,7 +2352,6 @@
       });
     }
 
-    // Dolna stalowa szafka pod Magazynem Paczek (teraz w pełni widoczna!)
     drawCabinetDoors(ctx, 42, 538, 594, 108, 3, true);
     ctx.fillStyle = 'rgba(9, 13, 22, 0.86)'; roundedRect(ctx, 126, 562, 426, 56, 5); ctx.fill();
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)'; ctx.lineWidth = 1.3; ctx.stroke();
@@ -2371,12 +2371,10 @@
     ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2.2; ctx.stroke();
     ctx.fillStyle = getPegboardPattern(ctx); roundedRect(ctx, 94 + ox, 82, 608, 352, 4); ctx.fill();
 
-    // Wewnętrzny cień ramki na tablicy perforowanej
     const innerShade = ctx.createLinearGradient(0, 82, 0, 108);
     innerShade.addColorStop(0, 'rgba(0, 0, 0, 0.42)'); innerShade.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = innerShade; ctx.fillRect(94 + ox, 82, 608, 26);
 
-    // Szyld Prasy z mosiężnymi narożnikami
     const signG = ctx.createLinearGradient(0, 76, 0, 104);
     signG.addColorStop(0, '#1a753d'); signG.addColorStop(1, '#0e3a20');
     ctx.fillStyle = signG; roundedRect(ctx, 212 + ox, 76, 372, 28, 4); ctx.fill();
@@ -2401,7 +2399,6 @@
       ctx.fillText('LICENCJA „ZDRAPKI 18+ I PRASA” — ODBLOKUJ W ULEPSZENIACH', 356 + ox, 290);
     }
 
-    // Lewa szafka pod ladą + przycisk zejścia pod ladę (teraz w pełni widoczne!)
     drawCabinetDoors(ctx, 720, 538, 648, 108, 3, false);
     ctx.fillStyle = 'rgba(12, 10, 8, 0.84)'; roundedRect(ctx, 844, 558, 400, 26, 4); ctx.fill();
     ctx.strokeStyle = 'rgba(230, 184, 92, 0.34)'; ctx.lineWidth = 1; ctx.stroke();
@@ -2421,13 +2418,11 @@
     const ox = SHIFT_X;
     ctx.save();
 
-    // Górna szafka tytoniowo-vape'owa 18+ z podświetleniem LED i szybkowym połyskiem
     ctx.fillStyle = 'rgba(0, 0, 0, 0.50)'; roundedRect(ctx, 807 + ox, 57, 782, 110, 4); ctx.fill();
     const cabG = ctx.createLinearGradient(0, 54, 0, 164);
     cabG.addColorStop(0, '#2e2017'); cabG.addColorStop(0.5, '#1d140e'); cabG.addColorStop(1, '#100a07');
     ctx.fillStyle = cabG; roundedRect(ctx, 804 + ox, 54, 782, 110, 4); ctx.fill();
 
-    // Ciepła listwa LED + punkty świetlne pod górnym gzymsem
     const ledShelfG = ctx.createLinearGradient(0, 56, 0, 96);
     ledShelfG.addColorStop(0, 'rgba(254, 249, 195, 0.28)'); ledShelfG.addColorStop(1, 'rgba(254, 249, 195, 0)');
     ctx.fillStyle = ledShelfG; ctx.fillRect(808 + ox, 56, 774, 40);
@@ -2441,7 +2436,6 @@
     ctx.fillRect(808 + ox, 108, 774, 1.2);
     ctx.fillRect(808 + ox, 159, 514, 1.2);
 
-    // Zegar elektroniczny LED z datownikiem, śrubkami i odbiciem akrylowej szybki
     const cl = LAYOUT.clockRect;
     ctx.fillStyle = 'rgba(0,0,0,0.48)'; roundedRect(ctx, cl.x + 2, cl.y + 3, cl.w, cl.h, 5); ctx.fill();
     ctx.fillStyle = '#070b12'; roundedRect(ctx, cl.x, cl.y, cl.w, cl.h, 5); ctx.fill();
@@ -2469,7 +2463,6 @@
     drawLightSwitchPRL(ctx, session, state, lighting, time);
     drawHiFiSpeakers(ctx, session, state, time);
 
-    // Kultowe Radio PRL Unitra (teleskopowa antena z przegubami, tkana maskownica, „magiczne oko”)
     const rr = LAYOUT.radioRect;
     const isRadHover = state && state.hoverZone === 'radio';
     const radioOn = Boolean(state && state.radioOn);
@@ -2490,11 +2483,9 @@
     ctx.strokeStyle = isRadHover ? '#fde047' : '#241106'; ctx.lineWidth = isRadHover ? 2.2 : 1.8;
     roundedRect(ctx, rr.x, rr.y, rr.w, rr.h, 6); ctx.stroke();
 
-    // Prawa szczotkowana płyta czołowa z aluminium
     ctx.fillStyle = getBrushedMetalPattern(ctx);
     ctx.globalAlpha = 0.22; roundedRect(ctx, rr.x + 73, rr.y + 6, 50, 56, 3); ctx.fill(); ctx.globalAlpha = 1;
 
-    // Maskownica głośnika z tkaną siatką akustyczną i złotą ramką
     ctx.fillStyle = '#181410'; roundedRect(ctx, rr.x + 8, rr.y + 8, 62, 52, 3); ctx.fill();
     ctx.strokeStyle = 'rgba(234, 179, 8, 0.48)'; ctx.lineWidth = 1.1; ctx.stroke();
     ctx.strokeStyle = 'rgba(130, 104, 76, 0.36)'; ctx.lineWidth = 0.9;
@@ -2508,7 +2499,6 @@
     ctx.fillStyle = '#1c0f05'; ctx.font = '900 5.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('UNITRA', rr.x + 39, rr.y + 55);
 
-    // Skala FM + zielone „magiczne oko”
     ctx.fillStyle = radioOn ? '#fef3c7' : '#2b3440';
     if (radioOn) { ctx.shadowColor = '#fde047'; ctx.shadowBlur = 7; }
     roundedRect(ctx, rr.x + 76, rr.y + 9, 44, 18, 2.5); ctx.fill();
@@ -2529,7 +2519,6 @@
       ctx.shadowBlur = 0;
     }
 
-    // Dwa chromowane pokrętła
     [rr.x + 88, rr.x + 110].forEach((kx) => {
       ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(kx + 0.8, rr.y + 49, 7.6, 0, Math.PI * 2); ctx.fill();
       const kg = ctx.createRadialGradient(kx - 2, rr.y + 46, 1, kx, rr.y + 48, 7.5);
@@ -2539,7 +2528,6 @@
       ctx.fillStyle = '#0f172a'; ctx.fillRect(kx - 0.8, rr.y + 42, 1.6, 5);
     });
 
-    // Szmatka z mikrofibry na haczyku
     const cr = LAYOUT.clothRect;
     const sway = Math.sin(time * 1.8) * 1.6;
     const dirtAlert = (session.windowDirt || 0) > 0.35;
@@ -2608,7 +2596,6 @@
     const fr = LAYOUT.fridgeRect;
     ctx.save();
 
-    // Lodówka (termometr +4°C, kratka nawiewu, zawiasy, uchwyt i nóżki)
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)'; roundedRect(ctx, fr.x + 5, fr.y + 6, fr.w, fr.h, 8); ctx.fill();
     ctx.fillStyle = getBrushedMetalPattern(ctx); roundedRect(ctx, fr.x, fr.y, fr.w, fr.h, 8); ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'; ctx.fillRect(fr.x + 6, fr.y + 1.5, fr.w - 12, 2.2);
@@ -2621,7 +2608,6 @@
     ctx.fillStyle = '#ffffff'; ctx.font = '800 13px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('ZIMNE NAPOJE · MAŁPKI 18+', fr.x + fr.w * 0.5 - 24, fr.y + 32);
 
-    // Cyfrowy termometr LED lodówki (+4°C) z delikatnym blaskiem
     ctx.fillStyle = '#071422'; roundedRect(ctx, fr.x + fr.w - 64, fr.y + 16, 46, 22, 3); ctx.fill();
     ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1; ctx.stroke();
     ctx.save();
@@ -2635,7 +2621,6 @@
     inG.addColorStop(0, '#0c2d48'); inG.addColorStop(0.5, '#071b2e'); inG.addColorStop(1, '#0c2d48');
     ctx.fillStyle = inG; roundedRect(ctx, inX, inY, inW, inH, 4); ctx.fill();
 
-    // Kratka chłodzenia i listwy zimnego LED po bokach komory
     ctx.fillStyle = 'rgba(148, 163, 184, 0.26)';
     for (let vx = inX + 46; vx < inX + inW - 46; vx += 14) ctx.fillRect(vx, inY + 5, 8, 4);
 
@@ -2649,7 +2634,6 @@
       ctx.fillStyle = '#ffffff'; ctx.fillRect(inX + 4, sy, inW - 8, 1.5);
     });
 
-    // Chromowany uchwyt z połyskiem + zawiasy
     ctx.fillStyle = '#475569';
     roundedRect(ctx, fr.x + 2, fr.y + 184, 10, 10, 2); ctx.fill();
     roundedRect(ctx, fr.x + 2, fr.y + 298, 10, 10, 2); ctx.fill();
@@ -2661,10 +2645,8 @@
     roundedRect(ctx, fr.x + fr.w - 4, fr.y + 84, 5, 18, 1.5); ctx.fill();
     roundedRect(ctx, fr.x + fr.w - 4, fr.y + fr.h - 46, 5, 18, 1.5); ctx.fill();
 
-    // Ekspres MECEPY CAFFÈ (podgrzewacz z filiżankami, zasobnik ziaren, manometr, para!)
     const cr = LAYOUT.coffeeRect;
     if (dane.hasUpgrade(session, 'eq_coffee')) {
-      // Dwie białe ceramiczne filiżanki do espresso grzejące się na dachu ekspresu
       [cr.x + 24, cr.x + cr.w - 44].forEach((cx) => {
         ctx.fillStyle = '#e2e8f0'; roundedRect(ctx, cx, cr.y - 16, 20, 16, 3); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.fillRect(cx + 3, cr.y - 15, 5, 14);
@@ -2673,7 +2655,6 @@
         ctx.beginPath(); ctx.arc(cx + 20, cr.y - 8, 4.2, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
       });
 
-      // Chromowana barierka podgrzewacza filiżanek
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(cr.x + 16, cr.y); ctx.lineTo(cr.x + 16, cr.y - 12); ctx.lineTo(cr.x + cr.w - 16, cr.y - 12); ctx.lineTo(cr.x + cr.w - 16, cr.y);
@@ -2711,7 +2692,6 @@
         ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(cr.x + 21 + i * 28, cr.y + 37, 16, 2.2);
       });
 
-      // Manometr ciśnienia (zielona i czerwona strefa barów)
       const mgX = cr.x + cr.w - 28, mgY = cr.y + 34;
       ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(mgX, mgY, 10.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mgX, mgY, 7.5, Math.PI * 1.15, Math.PI * 1.72); ctx.stroke();
@@ -2733,7 +2713,6 @@
       ctx.beginPath(); ctx.moveTo(cr.x + cr.w - 24, cr.y + 98); ctx.lineTo(cr.x + cr.w - 18, cr.y + 158); ctx.stroke();
       ctx.fillStyle = '#0f172a'; roundedRect(ctx, cr.x + cr.w - 24, cr.y + 122, 7, 14, 2); ctx.fill();
 
-      // Animowana smużka pary z dyszy spieniacza
       const stA = 0.14 + 0.14 * Math.sin(time * 3.1);
       ctx.strokeStyle = `rgba(248, 250, 252, ${stA.toFixed(2)})`; ctx.lineWidth = 2.0;
       ctx.beginPath();
@@ -2752,7 +2731,6 @@
       ctx.fillText('MIEJSCE NA EKSPRES', cr.x + cr.w * 0.5, cr.y + 156);
     }
 
-    // Prawa szafka pod ladą + wycentrowany przycisk zejścia (teraz w pełni widoczne!)
     drawCabinetDoors(ctx, 2340, 548, 686, 98, 3, false);
     ctx.fillStyle = 'rgba(12, 10, 8, 0.84)'; roundedRect(ctx, 2483, 561, 400, 24, 4); ctx.fill();
     ctx.strokeStyle = 'rgba(230, 184, 92, 0.34)'; ctx.lineWidth = 1; ctx.stroke();
@@ -2781,7 +2759,6 @@
     roundedRect(ctx, pr.x + 3, pr.y + 3, pr.w - 6, pr.h - 6, 4); ctx.clip();
     ctx.fillStyle = getWoodPattern(ctx); ctx.globalAlpha = 0.48; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
     ctx.globalAlpha = 1;
-    // Ciepłe światło od górnej krawędzi regału
     const topGlow = ctx.createLinearGradient(0, pr.y + 18, 0, pr.y + 66);
     topGlow.addColorStop(0, 'rgba(254, 240, 138, 0.14)'); topGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
     ctx.fillStyle = topGlow; ctx.fillRect(pr.x + 6, pr.y + 18, pr.w - 12, 48);
@@ -2799,7 +2776,6 @@
       ctx.fillStyle = 'rgba(0,0,0,0.48)'; ctx.fillRect(pr.x + 10, sy + 4, pr.w - 20, 7);
       ctx.fillStyle = getBrushedMetalPattern(ctx); ctx.fillRect(pr.x + 10, sy - 2, pr.w - 20, 8);
       ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(pr.x + 10, sy - 2, pr.w - 20, 1.4);
-      // Boczne wsporniki półki
       ctx.fillStyle = '#475569';
       ctx.fillRect(pr.x + 10, sy + 5, 6, 8);
       ctx.fillRect(pr.x + pr.w - 16, sy + 5, 6, 8);
@@ -2813,23 +2789,117 @@
     ctx.restore();
   }
 
-  // Baza lady i ciemna ściana pod ladą — rysowana PRZED skrzydłami, by nie zakrywać szafek i lodówki!
+  // NOWE SKRZYDŁO (v3.6): Stojak Podstawowy (12 slotów: 6 podstawowych + 6 wolnych pod kolejne licencje)
+  function drawBasicsRackWing(ctx) {
+    const dane = D();
+    if (!dane || typeof dane.getDynamicBasicsShelfSlots !== 'function') return;
+    const allProds = P() ? P().getAllProducts() : dane.PRODUCTS;
+    const dyn = dane.getDynamicBasicsShelfSlots(allProds);
+    const pr = dyn.panelRect;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)'; roundedRect(ctx, pr.x + 5, pr.y + 6, pr.w, pr.h, 6); ctx.fill();
+    ctx.fillStyle = '#24170e'; roundedRect(ctx, pr.x, pr.y, pr.w, pr.h, 6); ctx.fill();
+
+    ctx.save();
+    roundedRect(ctx, pr.x + 3, pr.y + 3, pr.w - 6, pr.h - 6, 4); ctx.clip();
+    ctx.fillStyle = getWoodPattern(ctx); ctx.globalAlpha = 0.44; ctx.fillRect(pr.x, pr.y, pr.w, pr.h);
+    ctx.globalAlpha = 1;
+    const topGlow = ctx.createLinearGradient(0, pr.y + 18, 0, pr.y + 68);
+    topGlow.addColorStop(0, 'rgba(134, 239, 172, 0.14)'); topGlow.addColorStop(1, 'rgba(134, 239, 172, 0)');
+    ctx.fillStyle = topGlow; ctx.fillRect(pr.x + 6, pr.y + 18, pr.w - 12, 50);
+    ctx.restore();
+
+    ctx.strokeStyle = '#744b28'; ctx.lineWidth = 2.4; roundedRect(ctx, pr.x, pr.y, pr.w, pr.h, 6); ctx.stroke();
+
+    ctx.fillStyle = '#14532d'; roundedRect(ctx, pr.x + 42, pr.y - 4, pr.w - 84, 26, 4); ctx.fill();
+    ctx.strokeStyle = '#86efac'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#dcfce7'; ctx.font = '800 10.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('STOJAK PODSTAWOWY · ARTYKUŁY CODZIENNE & NOWE LICENCJE', pr.x + pr.w * 0.5, pr.y + 13);
+
+    for (let r = 0; r < dyn.totalRows; r++) {
+      const sy = dyn.originY + r * (dyn.slotH + dyn.gapY) + dyn.slotH;
+      if (sy > pr.y + pr.h - 4) break;
+      ctx.fillStyle = 'rgba(0,0,0,0.48)'; ctx.fillRect(pr.x + 10, sy + 4, pr.w - 20, 7);
+      ctx.fillStyle = getBrushedMetalPattern(ctx); ctx.fillRect(pr.x + 10, sy - 2, pr.w - 20, 8);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(pr.x + 10, sy - 2, pr.w - 20, 1.4);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(pr.x + 10, sy + 5, 6, 8);
+      ctx.fillRect(pr.x + pr.w - 16, sy + 5, 6, 8);
+    }
+
+    if (Array.isArray(dyn.emptySlots)) {
+      for (let i = 0; i < dyn.emptySlots.length; i++) {
+        const es = dyn.emptySlots[i];
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+        roundedRect(ctx, es.x + 3, es.y + 6, es.w - 6, es.h - 10, 5); ctx.fill();
+        ctx.strokeStyle = 'rgba(134, 239, 172, 0.24)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.1; ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.62)'; ctx.font = '800 7.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('WOLNE MIEJSCE', es.x + es.w * 0.5, es.y + es.h * 0.48);
+        ctx.fillStyle = 'rgba(134, 239, 172, 0.48)'; ctx.font = '600 6.8px Inter, sans-serif';
+        ctx.fillText('KOLEJNA LICENCJA', es.x + es.w * 0.5, es.y + es.h * 0.64);
+      }
+    }
+
+    drawCabinetDoors(ctx, 3708, 538, 616, 108, 3, false);
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.80)'; roundedRect(ctx, 3836, 584, 360, 24, 4); ctx.fill();
+    ctx.strokeStyle = 'rgba(134, 239, 172, 0.36)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(187, 247, 208, 0.88)'; ctx.font = '800 9px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('MAGAZYN PODSTAWOWY · REZERWA NA NOWE LICENCJE', 4016, 600);
+    ctx.restore();
+  }
+
+  // NOWY MEBEL NA LADZIE (v3.6): Ekspozytor przy Kasie (6 slotów, bez kolizji z akwarium i zeszytem)
+  function drawCounterRackFixture(ctx, session) {
+    const dane = D();
+    if (!dane || typeof dane.getDynamicCounterRackSlots !== 'function') return;
+    const allProds = P() ? P().getAllProducts() : dane.PRODUCTS;
+    const dyn = dane.getDynamicCounterRackSlots(allProds);
+    const pr = dyn.panelRect;
+    const unlocked = dane.hasUpgrade(session, 'lic_basic_desk');
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    roundedRect(ctx, pr.x + 3, pr.y + 4, pr.w, pr.h, 6); ctx.fill();
+
+    const trayG = ctx.createLinearGradient(pr.x, pr.y, pr.x, pr.y + pr.h);
+    trayG.addColorStop(0, '#3a2516'); trayG.addColorStop(1, '#1e130b');
+    ctx.fillStyle = trayG;
+    roundedRect(ctx, pr.x, pr.y, pr.w, pr.h, 6); ctx.fill();
+    ctx.strokeStyle = unlocked ? '#e6b85c' : 'rgba(230, 184, 92, 0.42)';
+    ctx.lineWidth = unlocked ? 1.8 : 1.3; ctx.stroke();
+
+    ctx.fillStyle = unlocked ? '#183d2e' : '#1e293b';
+    roundedRect(ctx, pr.x + pr.w * 0.5 - 118, pr.y - 5, 236, 15, 3); ctx.fill();
+    ctx.strokeStyle = unlocked ? '#fde047' : 'rgba(148, 163, 184, 0.42)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = unlocked ? '#fef08a' : '#cbd5e1';
+    ctx.font = '800 7.6px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(unlocked ? 'EKSPOZYTOR PRZY KASIE · DROBIAZGI' : 'EKSPOZYTOR PRZY KASIE (LICENCJA 45 zł)', pr.x + pr.w * 0.5, pr.y + 5.4);
+
+    for (let c = 1; c < dyn.colsPerRow; c++) {
+      const dx = dyn.originX + c * (dyn.slotW + dyn.gapX) - dyn.gapX * 0.5;
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.24)';
+      ctx.fillRect(dx - 1, pr.y + 11, 2, pr.h - 15);
+    }
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.14)';
+    ctx.fillRect(pr.x + 5, pr.y + pr.h - 5, pr.w - 10, 3);
+    ctx.restore();
+  }
+
   function drawCounterBaseAndBlat(ctx) {
     const cy = LAYOUT.counterY;
     ctx.save();
-    // Ciemna podstawa pod ladą z lekkim gradientem głębi
     const underBg = ctx.createLinearGradient(0, cy + 78, 0, WORLD_H);
     underBg.addColorStop(0, '#120e0b');
     underBg.addColorStop(0.35, '#191410');
     underBg.addColorStop(1, '#0d0a08');
     ctx.fillStyle = underBg; ctx.fillRect(0, cy + 78, WORLD_W, WORLD_H - (cy + 78));
 
-    // Cień kontaktowy pod okapem blatu
     const overhangAO = ctx.createLinearGradient(0, cy + 84, 0, cy + 104);
     overhangAO.addColorStop(0, 'rgba(0, 0, 0, 0.65)'); overhangAO.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = overhangAO; ctx.fillRect(0, cy + 84, WORLD_W, 20);
 
-    // Laminat blatu + odbicie światła z góry + stalowa listwa przednia
     ctx.fillStyle = getCounterLaminatePattern(ctx); ctx.fillRect(0, cy, WORLD_W, 82);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)'; ctx.fillRect(0, cy, WORLD_W, 5);
     const sheenG = ctx.createLinearGradient(0, cy + 6, 0, cy + 32);
@@ -2842,11 +2912,9 @@
     ctx.restore();
   }
 
-  // Elementy leżące NA blacie i w centralnej wnęce pod ladą — rysowane PO skrzydłach
   function drawCounterFixtures(ctx, session, state) {
     ctx.save();
 
-    // Wyprofilowana stalowa tacka podawcza z rantem i delikatnymi przetłoczeniami
     const tr = LAYOUT.trayRect;
     ctx.fillStyle = 'rgba(0,0,0,0.46)'; roundedRect(ctx, tr.x + 2, tr.y + 3, tr.w, tr.h, 10); ctx.fill();
     ctx.fillStyle = '#475569'; roundedRect(ctx, tr.x, tr.y, tr.w, tr.h, 10); ctx.fill();
@@ -2865,11 +2933,9 @@
       }
     }
 
-    // Zeszyt Hurtowni na lewym blacie (zero kolizji z Chusteczkami!)
     const nb = LAYOUT.notebookRect;
     const isNbHover = state && state.hoverZone === 'notebook';
     ctx.fillStyle = 'rgba(0,0,0,0.48)'; roundedRect(ctx, nb.x + 3, nb.y + 4, nb.w, nb.h, 4); ctx.fill();
-    // Stos kartek widoczny u dołu zeszytu
     ctx.fillStyle = '#cbd5e1'; roundedRect(ctx, nb.x + 2, nb.y + 2, nb.w, nb.h, 4); ctx.fill();
     const nbG = ctx.createLinearGradient(nb.x, nb.y, nb.x, nb.y + nb.h);
     nbG.addColorStop(0, '#2563eb'); nbG.addColorStop(1, '#1e3a8a');
@@ -2884,7 +2950,6 @@
     ctx.fillStyle = '#cbd5e1';
     ctx.beginPath(); ctx.moveTo(nb.x + nb.w - 5, nb.y + nb.h - 11); ctx.lineTo(nb.x + nb.w - 12, nb.y + nb.h - 11); ctx.lineTo(nb.x + nb.w - 12, nb.y + nb.h - 4); ctx.closePath(); ctx.fill();
 
-    // Kratka + czerwony margines szkolny
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)'; ctx.lineWidth = 0.6;
     for (let gy = nb.y + 10; gy < nb.y + nb.h - 5; gy += 6) { ctx.beginPath(); ctx.moveTo(nb.x + 6, gy); ctx.lineTo(nb.x + nb.w - 6, gy); ctx.stroke(); }
     for (let gx = nb.x + 12; gx < nb.x + nb.w - 6; gx += 8) { ctx.beginPath(); ctx.moveTo(gx, nb.y + 6); ctx.lineTo(gx, nb.y + nb.h - 5); ctx.stroke(); }
@@ -2900,7 +2965,6 @@
     ctx.fillStyle = '#475569'; ctx.font = '700 6.8px Inter, sans-serif';
     ctx.fillText('ZAMÓW / HIT', nb.x + nb.w * 0.5, nb.y + 34);
 
-    // Długopis z klipsem obok zeszytu
     ctx.save();
     ctx.translate(nb.x + nb.w - 6, nb.y + 20); ctx.rotate(0.45);
     ctx.fillStyle = 'rgba(0,0,0,0.34)'; roundedRect(ctx, -1, -13, 4.2, 28, 1.5); ctx.fill();
@@ -2909,7 +2973,6 @@
     ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(-2, 11); ctx.lineTo(1.8, 11); ctx.lineTo(0, 16); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    // Centralna wnęka pod ladą z podglądem kartonów dostaw
     const dr = LAYOUT.deliveriesRect;
     const drBg = ctx.createLinearGradient(dr.x, dr.y, dr.x, dr.y + dr.h);
     drBg.addColorStop(0, 'rgba(9, 14, 22, 0.84)'); drBg.addColorStop(1, 'rgba(18, 26, 38, 0.72)');
@@ -2961,7 +3024,6 @@
     roundedRect(ctx, br.x + 4, br.y + 4, br.w - 8, br.h - 8, 8); ctx.clip();
     ctx.fillStyle = getWoodPattern(ctx); ctx.globalAlpha = 0.24; ctx.fillRect(br.x, br.y, br.w, br.h);
     ctx.globalAlpha = 1;
-    // Stożek ciepłego światła od listwy LED w podladziu
     const coneG = ctx.createLinearGradient(0, br.y + 12, 0, br.y + 220);
     coneG.addColorStop(0, 'rgba(254, 240, 138, 0.16)'); coneG.addColorStop(1, 'rgba(254, 240, 138, 0)');
     ctx.fillStyle = coneG; ctx.fillRect(br.x + 30, br.y + 12, br.w - 60, 208);
@@ -2969,7 +3031,6 @@
 
     ctx.strokeStyle = '#744b28'; ctx.lineWidth = 3; roundedRect(ctx, br.x, br.y, br.w, br.h, 10); ctx.stroke();
 
-    // Aluminiowa oprawa listwy LED u góry wnęki
     ctx.fillStyle = '#334155'; roundedRect(ctx, br.x + br.w * 0.21, br.y + 6, br.w * 0.58, 9, 3); ctx.fill();
     ctx.save();
     ctx.fillStyle = '#fef08a'; ctx.shadowColor = '#fde047'; ctx.shadowBlur = 11;
@@ -2984,7 +3045,6 @@
     for (let r = 0; r < dynSpec.totalRows; r++) {
       const sy = dynSpec.originY + r * (dynSpec.slotH + dynSpec.gapY) + dynSpec.slotH + 4;
       ctx.fillStyle = 'rgba(0,0,0,0.48)'; ctx.fillRect(br.x + 24, sy + 8, br.w - 48, 7);
-      // Stalowe wsporniki pod półką
       ctx.fillStyle = '#475569';
       ctx.fillRect(br.x + 36, sy + 8, 8, 16);
       ctx.fillRect(br.x + br.w - 44, sy + 8, 8, 16);
@@ -3024,7 +3084,6 @@
           ctx.fillText(prod ? prod.shortName.slice(0, cap > 6 ? 12 : 19) : box.prodId, r.x + 24, r.y + 36);
           ctx.fillStyle = '#475569'; ctx.font = `700 ${cap > 6 ? 9 : 10}px Inter, sans-serif`;
           ctx.fillText(`${box.count} szt.`, r.x + 24, r.y + 54);
-          // Mini-kod kreskowy na etykiecie kartonu
           ctx.fillStyle = '#1e293b';
           for (let bx = r.x + 24; bx < r.x + r.w - 14; bx += 4) {
             ctx.fillRect(bx, r.y + r.h - 22, (bx % 8 === 0) ? 2.1 : 1.0, 7);
@@ -3065,7 +3124,7 @@
   function drawKioskArchitecture(ctx, session, state, lighting, time) {
     ctx.fillStyle = getWoodPattern(ctx); ctx.fillRect(0, LAYOUT.ceilingH, WORLD_W, LAYOUT.counterY - LAYOUT.ceilingH);
 
-    const pillars = [668, 738 + SHIFT_X, 1638 + SHIFT_X, 2392 + SHIFT_X];
+    const pillars = [668, 738 + SHIFT_X, 1638 + SHIFT_X, 2392 + SHIFT_X, 3658];
     const pilH = LAYOUT.counterY - LAYOUT.ceilingH;
     for (let i = 0; i < pillars.length; i++) {
       const px = pillars[i];
@@ -3084,19 +3143,20 @@
     drawStreetAndSky(ctx, session, state, time, (state && state.cameraX) || (1200 + SHIFT_X));
     drawWindowGlassAndFrame(ctx, session, state, time);
 
-    // POPRAWIONA KOLEJNOŚĆ WARSTW: najpierw blat i tło pod ladą, potem skrzydła/szafki/lodówka, potem rekwizyty na blacie!
     drawCounterBaseAndBlat(ctx);
     drawParcelsWall(ctx, session, state, time);
     drawLeftWing(ctx, session, state);
     drawCenterEquipment(ctx, session, state, lighting, time);
     drawRightWing(ctx, session, state, time);
     drawRightExtWing(ctx);
+    drawBasicsRackWing(ctx);
     drawCounterFixtures(ctx, session, state);
+    drawCounterRackFixture(ctx, session);
     drawDecorationsInKiosk(ctx, session, time);
   }
 
   // =========================================================================
-  // 8. MOSTEK PRODUKTÓW, PÓŁKI (CENY RYNKOWE v3.4), KASA, SKANER I SHADERY
+  // 8. MOSTEK PRODUKTÓW, PÓŁKI (CENY RYNKOWE), KASA, SKANER I SHADERY
   // =========================================================================
   function getAllProductsList() {
     const prodMod = P();
@@ -3262,7 +3322,6 @@
     roundedRect(ctx, u.x + 9, u.y + 11, u.w - 18, 6.5, 2.8); ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Dioda zasilania UV
     ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(u.x + 10, u.y + 80, 2.1, 0, Math.PI * 2); ctx.fill();
 
     ctx.fillStyle = '#e9d5ff'; ctx.font = '900 8.2px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
@@ -3282,7 +3341,6 @@
 
     ctx.save();
 
-    // Szczelina drukarki termicznej z metalową ząbkowaną listwą odrywającą
     ctx.fillStyle = '#090d16'; roundedRect(ctx, r.x + 15, r.y - 2, 54, 6, 2); ctx.fill();
     ctx.fillStyle = '#94a3b8'; ctx.fillRect(r.x + 17, r.y - 2, 50, 1.4);
 
@@ -3332,7 +3390,6 @@
         const sx = r.x + 14 + slot * 55;
         ctx.fillStyle = '#1e293b'; ctx.fillRect(sx, r.y + r.h - 1, 48, 14);
         ctx.fillStyle = slot % 2 === 0 ? '#16a34a' : '#ca8a04'; ctx.fillRect(sx + 3, r.y + r.h + 2, 42, 7);
-        // Metalowy docisk banknotów w szufladzie
         ctx.fillStyle = '#cbd5e1'; ctx.fillRect(sx + 18, r.y + r.h + 1, 12, 2.2);
       }
     }
@@ -3344,7 +3401,6 @@
     ctx.strokeStyle = (hasPendingRemove || isReceiptJammed) ? '#ef4444' : ((isFocused || isHovered) ? '#fde047' : '#090d16');
     ctx.lineWidth = (isFocused || isHovered || hasPendingRemove || isReceiptJammed) ? 2.5 : 2.0; ctx.stroke();
 
-    // Dioda zasilania kasy POS-99
     ctx.fillStyle = isReceiptJammed ? '#ef4444' : '#4ade80';
     ctx.shadowColor = isReceiptJammed ? '#ef4444' : '#22c55e'; ctx.shadowBlur = 5;
     ctx.beginPath(); ctx.arc(r.x + 8, r.y + 10, 2.2, 0, Math.PI * 2); ctx.fill();
@@ -3354,7 +3410,6 @@
     ctx.fillStyle = isRedLcd ? '#7f1d1d' : '#052915';
     roundedRect(ctx, r.x + 14, r.y + 11, r.w - 52, 29, 3.5); ctx.fill();
     ctx.strokeStyle = isRedLcd ? '#f87171' : '#166534'; ctx.lineWidth = 1.2; ctx.stroke();
-    // Subtelne linie skanowania LCD
     ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
     for (let ly = r.y + 14; ly < r.y + 38; ly += 4) ctx.fillRect(r.x + 15, ly, r.w - 54, 1);
 
@@ -3643,12 +3698,10 @@
       const paperNotes = active.paymentNotes.filter((n) => !n.isCoin);
       const coins = active.paymentNotes.filter((n) => n.isCoin);
 
-      // Banknoty układane schludnym wachlarzem w prawej połowie tacki
       for (let i = 0; i < Math.min(4, paperNotes.length); i++) {
         drawMecepyBanknote(ctx, paperNotes[i], tr.x + tr.w - 134 - i * 10, tr.y + 8 + i * 3, 118, 58);
       }
 
-      // Kompaktowy układ monet w stosach (maks. 4 kolumny × 2 rzędy — zero kolizji z towarem!)
       const cols = 4;
       for (let i = 0; i < coins.length; i++) {
         const slot = i % 8;
@@ -3739,7 +3792,6 @@
 
     ctx.save();
 
-    // 1) Promienie światła wpadające przez okienko (kąt zmienia się wraz z godziną!)
     if (lighting.sunBeamAlpha > 0.01 && q !== 'low') {
       const sunSkew = (lighting.dayRatio - 0.38) * 320;
       const beamRgb = lighting.dawnTint > lighting.goldenTint ? '254, 205, 211' : '254, 215, 130';
@@ -3756,7 +3808,6 @@
       ctx.restore();
     }
 
-    // 2) Przyciemnienie wnętrza + AKTYWNE nakładki barwne pory dnia i pogody (poza szybą okienka)
     const hasInteriorGrade = lighting.effectiveDarkness > 0.015 || lighting.coolTint > 0.01 || lighting.dawnTint > 0.01 || lighting.goldenTint > 0.01 || lighting.nightTint > 0.01;
     if (hasInteriorGrade) {
       ctx.save();
@@ -3790,7 +3841,6 @@
       ctx.restore();
     }
 
-    // 3) Addytywne źródła światła i refleksy (bloom świetlówek, LED-ów, lodówki, neonów)
     if (q !== 'low') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -3805,7 +3855,7 @@
 
       if (lighting.lampPower > 0.04) {
         const lA = lighting.lampPower * (0.10 + lighting.naturalDarkness * 0.22);
-        [340, 1030, 1860, 2670, 3380].forEach((lx) => addGlow(lx, 250, 340, '254, 249, 225', lA));
+        [340, 1030, 1860, 2670, 3380, 4016].forEach((lx) => addGlow(lx, 250, 340, '254, 249, 225', lA));
       }
 
       addGlow(LAYOUT.registerRect.x + 110, LAYOUT.registerRect.y + 26, 85, session.receiptJammed ? '239, 68, 68' : '74, 222, 128', 0.14 * darkVis);
@@ -3827,12 +3877,10 @@
     ctx.restore();
   }
 
-  // Ekranowa nakładka shaderowa reagująca na godzinę, pogodę, event dnia i jakość
   function drawAtmosphericShaderPass(ctx, viewW, viewH, lighting, quality, time) {
     if (!lighting || quality === 'low') return;
     ctx.save();
 
-    // A) Dynamiczny gradient atmosferyczny (świt / złota godzina / deszcz / noc)
     if (lighting.goldenTint > 0.015) {
       ctx.globalCompositeOperation = 'screen';
       const gGrad = ctx.createLinearGradient(0, 0, viewW, viewH);
@@ -3866,7 +3914,6 @@
       ctx.fillStyle = nGrad; ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // B) Akcent barwny dla wydarzenia dnia (Mecz / Wypłata / Fałszerze / Kontrola)
     if (lighting.eventRgb && lighting.eventAlpha > 0) {
       const pulse = 0.85 + 0.15 * Math.sin(time * 1.4);
       ctx.globalCompositeOperation = 'screen';
@@ -3877,7 +3924,6 @@
       ctx.fillStyle = eGrad; ctx.fillRect(0, 0, viewW, viewH);
     }
 
-    // C) Delikatna faktura analogowego mikrozierna (w jakości ultra) spajająca tekstury
     if (quality === 'ultra') {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 0.36;
@@ -3896,10 +3942,8 @@
   function drawAtmosphereAndOverlays(ctx, viewW, viewH, session, state, settings, lighting, tfActive, time) {
     const q = (settings && settings.graphicsQuality) || 'ultra';
 
-    // Nakładka zmiennych shaderów (godzina / pogoda / event / ziarno)
     drawAtmosphericShaderPass(ctx, viewW, viewH, lighting, q, time);
 
-    // Pyłki kurzu łapiące światło (cieplejsze i mocniejsze przy złotej godzinie)
     if (q === 'ultra') {
       const dustBoost = lighting ? (1 + lighting.sunBeamAlpha * 1.6) : 1;
       const dustRgb = (lighting && lighting.coolTint > 0.10) ? '224, 242, 254' : '254, 249, 195';
@@ -3914,7 +3958,6 @@
       ctx.restore();
     }
 
-    // Dynamiczna winieta reagująca na ciemność i event dnia
     if (q !== 'low') {
       const vigA = 0.30 + (lighting ? lighting.effectiveDarkness * 0.24 : 0);
       const vigRgb = (lighting && lighting.eventVigRgb) || '4, 7, 14';
