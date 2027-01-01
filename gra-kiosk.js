@@ -1,12 +1,13 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.5 ADAPTIVE
-   Plik: gra-kiosk.js (v3.5 ADAPTIVE — Część 1/2: Loader Modułów v3.4,
-   Inteligentny Dyrektor Trudności i Marży AI, 6-Stacyjne Radio PRL A/B + 21 SFX
-   zsynchronizowane z GameSound, Style Desktop + Mobile, Modale bez ręcznych
-   przełączników trudności/marży oraz Konsola Płatnicza 3×4)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Główny Kontroler v3.7 ADAPTIVE+
+   Plik: gra-kiosk.js (v3.7 ADAPTIVE+ — Część 1/2: Loader Modułów v3.7,
+   Inteligentny Dyrektor Trudności i Marży AI v3.7, 8-Stacyjne Radio PRL A/B +
+   23 SFX zsynchronizowane z GameSound, Style Desktop + Mobile, Modale v3.7
+   [w tym Zeszyt Kioskarza, Hurtownia z filtrami Braki/Promocje + Ekspozytor +
+   Stojak Podst.] oraz Konsola Płatnicza 3×4)
    Zgodność: engine.js v2.0, app.js, sound.js, art-svg.js,
-             gra-kiosk-dane.js v3.4, gra-kiosk-klienci.js v3.4,
-             gra-kiosk-produkty.js v3.4, gra-kiosk-grafika.js v3.4
+             gra-kiosk-dane.js v3.6, gra-kiosk-klienci.js v3.7,
+             gra-kiosk-produkty.js v3.6, gra-kiosk-grafika.js v3.6
    Rejestracja: GameEngine.register('kiosk', ...)
    Zero emoji · 100% Canvas 2D + SVG + Web Audio API
    ========================================================================== */
@@ -14,8 +15,8 @@
   'use strict';
 
   const GAME_ID = 'kiosk';
-  const STYLE_ID = 'ksk-v3-5-styles';
-  const CACHE_VER = '3.4';
+  const STYLE_ID = 'ksk-v3-7-styles';
+  const CACHE_VER = '3.7';
 
   const MODULE_FILES = Object.freeze([
     { file: 'gra-kiosk-dane.js',     globalName: 'KioskDane' },
@@ -98,10 +99,18 @@
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
+  function getNextLoyaltyMilestone(visits) {
+    const v = Math.max(0, Number(visits) || 0);
+    if (v < 3) return 3;
+    if (v < 5) return 5;
+    if (v < 10) return 10;
+    return Math.floor(v / 5) * 5 + 5;
+  }
+
   // =========================================================================
-  // 0. INTELIGENTNY DYREKTOR ROZGRYWKI (ADAPTACYJNA TRUDNOŚĆ I MARŻA RYNKOWA)
-  //    Zoptymalizowany pod średni poziom (normal), dynamicznie dopasowuje
-  //    tempo i marżę do sytuacji gracza, pory dnia, eventów i losowości.
+  // 0. INTELIGENTNY DYREKTOR ROZGRYWKI v3.7 (ADAPTACYJNA TRUDNOŚĆ I MARŻA AI)
+  //    Zoptymalizowany pod średni poziom (normal), reaguje na finanse, renomę,
+  //    stan zapasów, serię combo, porę dnia, 10 Eventów Dnia i losowość.
   // =========================================================================
   function resolveDifficultyIds(dane) {
     const list = Array.isArray(dane && dane.DIFFICULTIES) ? dane.DIFFICULTIES : [];
@@ -133,15 +142,16 @@
       timerSec: 75,
       consecutiveHard: 0,
       consecutiveEasy: 0,
+      shiftsToday: 0,
       lastTempoLabel: 'Standardowe tempo ruchu',
       lastMarketReason: 'Rynek osiedlowy w równowadze'
     };
 
     function rollNextInterval() {
-      return 65 + Math.random() * 32; // Co ~65–97 s między klientami
+      return 64 + Math.random() * 32; // Co ~64–96 s między klientami
     }
 
-    function evaluate(session, dayEvt, trigger) {
+    function evaluate(session, dayEvt, trigger, lowStockRatio = 0) {
       const day = Math.max(1, Number(session.day) || 1);
       const moneyGr = Number(session.moneyGr) || 0;
       const rep = Number(session.reputation) || 50;
@@ -152,54 +162,51 @@
       const prevMarginSpec = typeof dane.getMarginSpec === 'function' ? dane.getMarginSpec(session) : null;
       const prevMarginId = prevMarginSpec ? prevMarginSpec.id : marginIds.normal;
 
-      // --- 1. Indeks presji (0.0 = idealny środek / średni poziom trudności) ---
+      // --- 1. Indeks presji (0.0 = średni poziom trudności jako naturalna baza) ---
       let pressure = 0;
 
-      // Sytuacja finansowa: wsparcie przy problemach, wyzwanie przy dużej nadwyżce
       if (moneyGr < 0) pressure -= 0.72;
       else if (moneyGr < 7000) pressure -= 0.38;
       else if (moneyGr > 70000 && day >= 5) pressure += 0.42;
       else if (moneyGr > 36000 && day >= 3) pressure += 0.24;
 
-      // Renoma i passa gracza
       if (rep < 35) pressure -= 0.48;
       else if (rep < 46) pressure -= 0.20;
       else if (rep >= 75) pressure += 0.24;
 
-      if (streak >= 8) pressure += 0.42;
-      else if (streak >= 4) pressure += 0.24;
-      else if (streak === 0 && (session.dayStats && (session.dayStats.dismissedNoStock || 0) >= 2)) pressure -= 0.24;
+      if (streak >= 8) pressure += 0.40;
+      else if (streak >= 4) pressure += 0.22;
+      else if (streak === 0 && (session.dayStats && (session.dayStats.dismissedNoStock || 0) >= 2)) pressure -= 0.26;
 
-      // Naturalny rytm pory dnia (szczyt poranny i popołudniowy vs spokojne okna)
+      // Gdy półki pustoszeją (>40% niskich stanów), dyrektor nie wrzuca sztucznego szczytu
+      if (lowStockRatio >= 0.45) pressure -= 0.42;
+      else if (lowStockRatio >= 0.30) pressure -= 0.20;
+
       const isMorningRush = dayRatio >= 0.08 && dayRatio <= 0.28;
       const isAfternoonRush = dayRatio >= 0.56 && dayRatio <= 0.80;
       const isQuietWindow = (dayRatio >= 0.32 && dayRatio <= 0.48) || dayRatio > 0.85;
-      if (isAfternoonRush) pressure += 0.26;
-      else if (isMorningRush) pressure += 0.20;
+      if (isAfternoonRush) pressure += 0.25;
+      else if (isMorningRush) pressure += 0.19;
       else if (isQuietWindow) pressure -= 0.22;
 
-      // Event Dnia
       if (dayEvt && typeof dayEvt.spawnMult === 'number') {
-        if (dayEvt.spawnMult <= 0.82) pressure += 0.18;
+        if (dayEvt.spawnMult <= 0.80) pressure += 0.20;
         else if (dayEvt.spawnMult >= 1.15) pressure -= 0.18;
       }
 
-      // Anty-monotonia i ochrona przed przemęczeniem
-      if (mem.consecutiveHard >= 2) pressure -= 0.62;
+      if (mem.consecutiveHard >= 2) pressure -= 0.65;
       else if (mem.consecutiveHard === 1) pressure -= 0.18;
       if (mem.consecutiveEasy >= 2) pressure += 0.42;
 
-      // Kontrolowana losowość (wycentrowana na 0, aby środek był najczęstszy)
-      const noise = (Math.random() - 0.5) * 0.92;
+      const noise = (Math.random() - 0.5) * 0.90;
       const score = pressure + noise;
 
       let nextDiff = diffIds.normal;
       if (day === 1) {
-        // Dzień 1: łagodne wejście, głównie normal z lekką szansą na oddech
         nextDiff = score <= -0.38 ? diffIds.easy : diffIds.normal;
       } else {
         if (score <= -0.52) nextDiff = diffIds.easy;
-        else if (score >= 0.58) nextDiff = diffIds.hard;
+        else if (score >= 0.58 && lowStockRatio < 0.45) nextDiff = diffIds.hard;
         else nextDiff = diffIds.normal;
       }
 
@@ -214,16 +221,22 @@
         mem.consecutiveEasy = 0;
       }
 
-      // --- 2. Inteligentna koniunktura marży rynkowej (z bazą na 0% / normal) ---
+      // --- 2. Koniunktura cenowa / marża rynkowa (z bazą na 0% / normal) ---
       let marketScore = 0;
-      if (rep < 40) marketScore -= 0.46; // Promocja ściąga klientów i ratuje renomę
+      if (rep < 40) marketScore -= 0.46;
       else if (rep >= 68) marketScore += 0.24;
 
       if (isMorningRush || isAfternoonRush) marketScore += 0.24;
       else if (isQuietWindow) marketScore -= 0.20;
 
-      if (moneyGr < 0 && rep >= 50) marketScore += 0.26; // Dobry kiosk w chwilowym debecie dostaje wyższy popyt
-      if (nextDiff === diffIds.hard) marketScore += 0.20;
+      if (dayEvt && (dayEvt.id === 'payday' || dayEvt.id === 'match_day' || dayEvt.id === 'heatwave' || dayEvt.id === 'retro_festival')) {
+        marketScore += 0.22;
+      } else if (dayEvt && (dayEvt.id === 'school_rush' || dayEvt.id === 'counterfeit_wave')) {
+        marketScore -= 0.14;
+      }
+
+      if (moneyGr < 0 && rep >= 50) marketScore += 0.26;
+      if (nextDiff === diffIds.hard) marketScore += 0.18;
       if (nextDiff === diffIds.easy) marketScore -= 0.16;
 
       marketScore += (Math.random() - 0.5) * 0.88;
@@ -245,6 +258,8 @@
       }
 
       mem.timerSec = rollNextInterval();
+      if (trigger === 'mid_day') mem.shiftsToday += 1;
+      else mem.shiftsToday = 0;
 
       const diffChanged = nextDiff !== prevDiff;
       const marginChanged = nextMarginId !== prevMarginId;
@@ -253,9 +268,9 @@
       else if (nextDiff === diffIds.easy) mem.lastTempoLabel = 'Spokojniejsza pora przy okienku';
       else mem.lastTempoLabel = 'Standardowe tempo ruchu';
 
-      if (nextMarginId === marginIds.high) mem.lastMarketReason = 'Wzmożony popyt na osiedlu — wyższe ceny detaliczne';
-      else if (nextMarginId === marginIds.low) mem.lastMarketReason = 'Osiedlowa obniżka — niższe ceny, szybszy wzrost renomy';
-      else mem.lastMarketReason = 'Rynek osiedlowy w równowadze';
+      if (nextMarginId === marginIds.high) mem.lastMarketReason = 'Wzmożony popyt na osiedlu — wyższe ceny detaliczne (+15%)';
+      else if (nextMarginId === marginIds.low) mem.lastMarketReason = 'Osiedlowa obniżka (-10%) — większy ruch i łatwiejsza renoma';
+      else mem.lastMarketReason = 'Rynek osiedlowy w równowadze (0%)';
 
       let toastText = null;
       let toastKind = 'info';
@@ -295,29 +310,32 @@
       resetForNewSession(session, dayEvt) {
         mem.consecutiveHard = 0;
         mem.consecutiveEasy = 0;
-        return evaluate(session, dayEvt, 'day_start');
+        mem.shiftsToday = 0;
+        return evaluate(session, dayEvt, 'day_start', 0);
       },
-      onDayStart(session, dayEvt) {
-        return evaluate(session, dayEvt, 'day_start');
+      onDayStart(session, dayEvt, lowStockRatio = 0) {
+        mem.shiftsToday = 0;
+        return evaluate(session, dayEvt, 'day_start', lowStockRatio);
       },
-      tick(dt, session, dayEvt, canSwitchNow) {
+      tick(dt, session, dayEvt, canSwitchNow, lowStockRatio = 0) {
         mem.timerSec -= dt;
         if (mem.timerSec <= 0 && canSwitchNow) {
-          return evaluate(session, dayEvt, 'mid_day');
+          return evaluate(session, dayEvt, 'mid_day', lowStockRatio);
         }
         return null;
       },
       getStatus() {
         return {
           tempoLabel: mem.lastTempoLabel,
-          marketReason: mem.lastMarketReason
+          marketReason: mem.lastMarketReason,
+          shiftsToday: mem.shiftsToday
         };
       }
     };
   }
 
   // =========================================================================
-  // 1. STUDYJNY SILNIK MUZYCZNY RADIA PRL (6 STACJI FM · SEKCJE A/B)
+  // 1. STUDYJNY SILNIK MUZYCZNY RADIA PRL (8 STACJI FM · SEKCJE A/B)
   //    Zsynchronizowany z GameSound (sound.js): respektuje ciszę i głośność konsoli
   // =========================================================================
   const RADIO_STATIONS = Object.freeze([
@@ -463,6 +481,55 @@
         72,-1,-1,-1,-1,-1,-1,-1, 69,-1,-1,-1,-1,-1,-1,-1,
         74,-1,-1,-1,-1,-1,72,-1, -1,-1,-1,-1,71,-1,-1,-1,
         67,-1,-1,-1,-1,-1,-1,-1, -1,-1,-1,-1,-1,-1,-1,-1
+      ]
+    },
+    // --- 2 NOWE STACJE RADIA PRL (v3.7) ---
+    {
+      name: 'Śląski Synthwave 98.8 FM',
+      desc: 'Neonowy outrun lat 80. · Pulsujący bas',
+      bpm: 102, swing: 0.0, lpFreq: 2850, delayTime: 0.29, delayFeedback: 0.34, padVol: 0.056,
+      leadStyle: 'warm', chordInst: 'organ', drumStyle: 'synth',
+      chordsA: [[45,52,57,60,64], [41,48,53,57,60], [48,55,60,64,67], [43,50,55,59,62]],
+      chordsB: [[50,57,62,65,69], [45,52,57,60,64], [41,48,53,57,60], [40,47,52,56,59]],
+      bassA: [33, 29, 36, 31],
+      bassB: [38, 33, 29, 28],
+      bassPattern: [0,-1,0,-1,12,-1,0,-1, 0,-1,0,-1,7,-1,5,-1],
+      chordSteps: [0, 8],
+      melodyA: [
+        76,-1,72,-1,69,-1,-1,-1, 72,-1,74,-1,76,-1,-1,-1,
+        77,-1,76,-1,72,-1,-1,-1, 69,-1,-1,-1,-1,-1,-1,-1,
+        79,-1,76,-1,72,-1,-1,-1, 74,-1,76,-1,79,-1,-1,-1,
+        74,-1,-1,-1,71,-1,67,-1, -1,-1,-1,-1,-1,-1,-1,-1
+      ],
+      melodyB: [
+        81,-1,77,-1,74,-1,-1,-1, 76,-1,77,-1,74,-1,-1,-1,
+        76,-1,72,-1,69,-1,-1,-1, 72,-1,-1,-1,-1,-1,-1,-1,
+        77,-1,76,-1,74,-1,72,-1, 69,-1,72,-1,74,-1,-1,-1,
+        76,-1,-1,-1,71,-1,68,-1, -1,-1,-1,-1,-1,-1,-1,-1
+      ]
+    },
+    {
+      name: 'Kioskowe Reggae & Dub 103.3 FM',
+      desc: 'Słoneczny skank · Głęboki bas z echem',
+      bpm: 76, swing: 0.028, lpFreq: 2050, delayTime: 0.39, delayFeedback: 0.42, padVol: 0.030,
+      leadStyle: 'pluck', chordInst: 'pluck', drumStyle: 'dub',
+      chordsA: [[48,55,60,64,67], [48,55,60,64,67], [45,52,57,60,64], [43,50,55,59,62]],
+      chordsB: [[41,48,53,57,60], [43,50,55,59,62], [48,55,60,64,67], [43,50,55,59,62]],
+      bassA: [36, 36, 33, 31],
+      bassB: [29, 31, 36, 31],
+      bassPattern: [0,-1,-1,0,-1,-1,7,-1, -1,-1,5,-1,3,-1,0,-1],
+      chordSteps: [2, 6, 10, 14],
+      melodyA: [
+        -1,-1,76,-1,72,-1,-1,-1, 74,-1,72,-1,67,-1,-1,-1,
+        -1,-1,72,-1,76,-1,79,-1, -1,-1,76,-1,-1,-1,-1,-1,
+        -1,-1,72,-1,69,-1,-1,-1, 72,-1,74,-1,72,-1,-1,-1,
+        -1,-1,71,-1,67,-1,-1,-1, -1,-1,-1,-1,-1,-1,-1,-1
+      ],
+      melodyB: [
+        -1,-1,77,-1,74,-1,-1,-1, 72,-1,69,-1,-1,-1,-1,-1,
+        -1,-1,74,-1,76,-1,74,-1, 71,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,76,-1,72,-1,74,-1, 76,-1,79,-1,-1,-1,-1,-1,
+        -1,-1,74,-1,71,-1,67,-1, -1,-1,-1,-1,-1,-1,-1,-1
       ]
     }
   ]);
@@ -720,7 +787,8 @@
       if (st.chordSteps.indexOf(beatStep) >= 0) {
         if (st.chordInst === 'organ') playOrganChord(chord, ts, stepDur * 5.4, beatStep === 0 ? 0.062 : 0.046);
         else if (st.chordInst === 'pluck') {
-          for (let i = 0; i < chord.length; i++) playPluckNote(chord[i], ts + i * 0.016, stepDur * 3.8, beatStep === 0 ? 0.065 : 0.048);
+          const pluckDur = st.drumStyle === 'dub' ? stepDur * 2.2 : stepDur * 3.8;
+          for (let i = 0; i < chord.length; i++) playPluckNote(chord[i], ts + i * 0.014, pluckDur, beatStep === 0 ? 0.065 : 0.050);
         } else {
           const vel = beatStep === 0 ? 0.070 : 0.050;
           for (let i = 0; i < chord.length; i++) playEPNote(chord[i], ts + i * 0.015, stepDur * 5.2, vel, (i - 2) * 2.2);
@@ -728,7 +796,7 @@
       }
 
       const bShift = st.bassPattern[beatStep];
-      if (bShift >= 0) playWarmBass(rootMidi + bShift, ts, stepDur * 3.2, 0.22);
+      if (bShift >= 0) playWarmBass(rootMidi + bShift, ts, stepDur * (st.drumStyle === 'synth' ? 1.8 : 3.2), st.drumStyle === 'dub' ? 0.25 : 0.22);
 
       const melMidi = melodyArr[pos64];
       if (melMidi > 0) {
@@ -754,6 +822,14 @@
         if (beatStep === 0 || beatStep === 9) playLoFiKick(ts, 0.22);
         if (beatStep === 4 || beatStep === 12) playSoftRim(ts, 0.040);
         if (beatStep % 4 === 2) playBrushHat(ts, 0.028, true);
+      } else if (st.drumStyle === 'synth') {
+        if (beatStep % 4 === 0) playLoFiKick(ts, 0.22);
+        if (beatStep === 4 || beatStep === 12) playSoftRim(ts, 0.062);
+        if (beatStep % 2 === 1) playBrushHat(ts, 0.028, beatStep === 15);
+      } else if (st.drumStyle === 'dub') {
+        if (beatStep === 0 || beatStep === 8) playLoFiKick(ts, 0.23);
+        if (beatStep === 8) playSoftRim(ts, 0.056);
+        if (beatStep % 2 === 0) playBrushHat(ts, beatStep === 2 || beatStep === 10 ? 0.032 : 0.015, beatStep === 14);
       }
     }
 
@@ -830,6 +906,14 @@
       },
       playUv() { tone(520, 0.16, 'sine', 0.14, 0, 860); },
       playStreak() { tone(587.33, 0.11, 'triangle', 0.18, 0); tone(880.0, 0.16, 'triangle', 0.20, 0.09); },
+      playShiftPulse(up = true) {
+        tone(up ? 440 : 520, 0.09, 'sine', 0.13, 0, up ? 660 : 390);
+      },
+      playLoyaltyFanfare() {
+        tone(659.25, 0.10, 'triangle', 0.18, 0);
+        tone(783.99, 0.12, 'triangle', 0.18, 0.09);
+        tone(1046.5, 0.22, 'sine', 0.20, 0.19);
+      },
       playCard(ok = true) {
         if (ok) { tone(1320, 0.09, 'sine', 0.22, 0); tone(1760, 0.14, 'sine', 0.24, 0.11); }
         else { tone(320, 0.15, 'triangle', 0.22, 0); tone(240, 0.20, 'triangle', 0.22, 0.17); }
@@ -852,14 +936,14 @@
   }
 
   // =========================================================================
-  // 2. STYLE CSS KIOSKU v3.5 ADAPTIVE (DESKTOP + MOBILE)
+  // 2. STYLE CSS KIOSKU v3.7 ADAPTIVE+ (DESKTOP + MOBILE + ZESZYT KIOSKARZA)
   // =========================================================================
   function injectStyles() {
     if (document.getElementById(STYLE_ID)) return;
     [
       'ksk-v1-0-styles', 'ksk-v1-1-styles', 'ksk-v2-0-styles', 'ksk-v2-2-styles',
       'ksk-v2-2-1-styles', 'ksk-v2-3-styles', 'ksk-v2-3-1-styles', 'ksk-v3-0-styles',
-      'ksk-v3-3-styles', 'ksk-v3-4-styles'
+      'ksk-v3-3-styles', 'ksk-v3-4-styles', 'ksk-v3-5-styles', 'ksk-v3-6-styles'
     ].forEach((id) => {
       const old = document.getElementById(id);
       if (old) old.remove();
@@ -920,7 +1004,7 @@
         display: flex; align-items: stretch; justify-content: space-between;
         padding: 26px 32px; gap: 22px; overflow-y: auto; -webkit-overflow-scrolling: touch;
       }
-      .ksk-menu-left { width: 410px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+      .ksk-menu-left { width: 416px; max-width: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
       .ksk-brand-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ksk-gold); }
       .ksk-brand-tag::before { content: ''; width: 22px; height: 1.5px; background: var(--ksk-gold); }
       .ksk-title {
@@ -945,7 +1029,7 @@
       .ksk-menu-btn span { font-size: 0.72rem; color: #94a3b8; }
 
       .ksk-menu-card {
-        align-self: flex-end; width: 338px; max-width: 100%; padding: 15px 17px; border-radius: 6px;
+        align-self: flex-end; width: 344px; max-width: 100%; padding: 15px 17px; border-radius: 6px;
         background: var(--ksk-panel); border: 1.5px solid var(--ksk-border);
         box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72); backdrop-filter: blur(10px);
         display: flex; flex-direction: column; gap: 10px;
@@ -995,7 +1079,7 @@
       .ksk-streak-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.42); font-family: 'Space Grotesk', monospace; font-size: 0.65rem; font-weight: 800; color: #fde047; }
       .ksk-challenge-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: rgba(14, 165, 233, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); font-size: 0.64rem; font-weight: 800; color: #bae6fd; cursor: pointer; }
       .ksk-challenge-pill.is-done { background: rgba(22, 163, 74, 0.24); border-color: #4ade80; color: #bbf7d0; }
-      .ksk-event-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; font-size: 0.61rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor; background: rgba(9, 13, 22, 0.78); }
+      .ksk-event-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; font-size: 0.61rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor; background: rgba(9, 13, 22, 0.78); cursor: pointer; }
       .ksk-cam-nav { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
       .ksk-cam-nav::-webkit-scrollbar { display: none; }
       .ksk-day-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 4px; background: rgba(230, 184, 92, 0.14); border: 1px solid rgba(230, 184, 92, 0.36); font-family: 'Space Grotesk', monospace; font-size: 0.70rem; font-weight: 800; color: #fef08a; }
@@ -1166,11 +1250,11 @@
       .ksk-coin-disc { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--c-rim); background: radial-gradient(circle, var(--c-in) 54%, var(--c-out) 58%); display: flex; align-items: center; justify-content: center; font-size: 0.50rem; color: #090d16; font-weight: 900; }
       .ksk-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
 
-      /* --- MODALE I PASEK KONIUNKTURY RYNKU --- */
+      /* --- MODALE, KONIUNKTURA I ZESZYT KIOSKARZA --- */
       .ksk-modal-bg { position: absolute; inset: 0; z-index: 40; background: rgba(4, 8, 12, 0.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 12px; }
       .ksk-modal-bg.is-floating { background: transparent; backdrop-filter: none; pointer-events: none; }
       .ksk-modal-bg.is-floating .ksk-modal-card { pointer-events: auto; position: absolute; }
-      .ksk-modal-card { width: 100%; max-width: 740px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
+      .ksk-modal-card { width: 100%; max-width: 752px; max-height: 94%; background: linear-gradient(180deg, #131f1c 0%, #091012 100%); border: 1.5px solid rgba(230, 184, 92, 0.56); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88); }
       .ksk-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid rgba(230, 184, 92, 0.24); background: linear-gradient(90deg, rgba(22, 56, 43, 0.72), rgba(12, 22, 20, 0.45)); }
       .ksk-modal-head h3 { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-family: 'Space Grotesk', sans-serif; font-size: 0.90rem; text-transform: uppercase; letter-spacing: 0.05em; color: #fef08a; }
       .ksk-modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -1188,6 +1272,20 @@
       }
       .ksk-mkt-badge.is-promo { background: rgba(22, 163, 74, 0.26); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.5); }
       .ksk-mkt-badge.is-hike { background: rgba(185, 28, 28, 0.28); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.5); }
+
+      .ksk-ledger-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .ksk-reg-card {
+        padding: 8px 10px; border-radius: 6px;
+        background: rgba(15, 28, 25, 0.86); border: 1px solid rgba(148, 163, 184, 0.22);
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .ksk-reg-card.is-known { border-color: rgba(74, 222, 128, 0.48); background: rgba(20, 52, 40, 0.52); }
+      .ksk-reg-card.is-debt { border-color: rgba(250, 204, 21, 0.72); }
+      .ksk-reg-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .ksk-reg-top strong { font-size: 0.78rem; color: #fef3c7; }
+      .ksk-reg-meta { font-size: 0.67rem; color: #94a3b8; line-height: 1.35; }
+      .ksk-reg-bar { height: 4px; border-radius: 2px; background: rgba(15, 23, 42, 0.85); overflow: hidden; margin-top: 2px; }
+      .ksk-reg-bar > div { height: 100%; background: linear-gradient(90deg, #4ade80, #fde047); }
 
       .ksk-modal-pill {
         position: absolute; right: 10px; bottom: 10px; z-index: 41; display: none; align-items: center; gap: 7px;
@@ -1253,7 +1351,7 @@
         .ksk-keypad-shell { grid-template-columns: minmax(0, 1fr) 122px; }
         .ksk-notes-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .ksk-coins-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-        .ksk-shop-grid { grid-template-columns: 1fr; }
+        .ksk-shop-grid, .ksk-ledger-grid { grid-template-columns: 1fr; }
         .ksk-modal-bg { padding: 6px; }
         .ksk-modal-card { max-height: 96%; }
         .ksk-id-main { flex-direction: column; align-items: flex-start; }
@@ -1263,7 +1361,7 @@
   }
 
   // =========================================================================
-  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.5 ADAPTIVE)
+  // 3. GENERATORY MODALI I KONSOLI PŁATNICZEJ 3×4 (v3.7 ADAPTIVE+)
   // =========================================================================
   function buildModalHeaderControls(canMinimize = true, canClose = true, closeTitle = 'Zamknij [Esc]') {
     return `
@@ -1375,8 +1473,17 @@
 
   function buildWholesaleModalHtml(session, activeTab, directorStatus, dane, prodMod, gfx) {
     const isReportPhase = session.phase === 'report';
+    const allProds = prodMod.getAllProducts().filter((p) => dane.isProductUnlocked(session, p.id));
+
+    const lowList = allProds.filter((p) => (Math.max(0, Number(session.stock[p.id]) || 0)) <= 2);
+    const promoList = allProds.filter((p) => dane.getProductMarketInfo(session, p).wholesaleTrend < 0);
+
     const cats = [
       { id: 'all',          label: 'Wszystkie' },
+      { id: 'low',          label: `Braki (${lowList.length})` },
+      { id: 'promo',        label: `Promocje (${promoList.length})` },
+      { id: 'counter_rack', label: 'Ekspozytor' },
+      { id: 'basics_rack',  label: 'Stojak Podst.' },
       { id: 'center',       label: 'Lada i Tytoń' },
       { id: 'right',        label: 'Lodówka i Kawa' },
       { id: 'left',         label: 'Prasa i Zdrapki' },
@@ -1385,8 +1492,12 @@
       { id: 'under_center', label: 'Dół: Środek' },
       { id: 'under_right',  label: 'Dół: Kram/Szama' }
     ];
-    const allProds = prodMod.getAllProducts().filter((p) => dane.isProductUnlocked(session, p.id));
-    const filtered = activeTab === 'all' ? allProds : allProds.filter((p) => p.zone === activeTab);
+
+    let filtered = allProds;
+    if (activeTab === 'low') filtered = lowList;
+    else if (activeTab === 'promo') filtered = promoList;
+    else if (activeTab !== 'all') filtered = allProds.filter((p) => p.zone === activeTab);
+
     const discPct = dane.getWholesaleDiscountPct(session);
     const delCap = dane.getDeliveryCap(session);
     const hasFastRestock = dane.hasUpgrade(session, 'eq_fast_restock');
@@ -1394,8 +1505,14 @@
     const curMargin = dane.getMarginSpec(session);
     const debtLim = dane.DEBT_WHOLESALE_LIMIT_GR;
 
+    const emptyMsg = activeTab === 'low'
+      ? 'Świetnie — żadna z odblokowanych półek nie ma niskiego stanu (≤2 szt.)!'
+      : (activeTab === 'promo'
+          ? 'Brak aktywnych promocji hurtowych wśród odblokowanych towarów dzisiaj.'
+          : 'Brak odblokowanych towarów w tej strefie — sprawdź Licencje w Ulepszeniach!');
+
     const cards = filtered.length === 0
-      ? '<div style="grid-column:1/-1;font-size:0.78rem;color:#94a3b8;text-align:center;padding:18px;">Brak odblokowanych towarów w tej strefie — sprawdź Licencje w Ulepszeniach!</div>'
+      ? `<div style="grid-column:1/-1;font-size:0.78rem;color:#94a3b8;text-align:center;padding:18px;">${esc(emptyMsg)}</div>`
       : filtered.map((p) => {
           const stock = Math.max(0, Number(session.stock[p.id]) || 0);
           const mkt = dane.getProductMarketInfo(session, p);
@@ -1457,6 +1574,142 @@
           <span style="font-size:0.71rem;color:#cbd5e1;">${delInfo}</span>
           <div style="display:flex;gap:6px;">
             ${hasFastRestock && session.deliveries.length > 0 ? '<button type="button" class="ksk-btn ksk-btn-green" data-mod-act="unpack-all">Rozłóż wszystkie kartony</button>' : ''}
+            <button type="button" class="ksk-btn ${isReportPhase ? 'ksk-btn-gold' : ''}" data-mod-act="close">${isReportPhase ? 'Wróć do Raportu' : 'Zamknij'}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // NOWY MODAL v3.7: Zeszyt Kioskarza (Bywalcy, Długi „Na krechę”, Event Dnia i Rynek)
+  function buildLedgerModalHtml(session, activeTab, directorStatus, dane, kli, prodMod, gfx) {
+    const isReportPhase = session.phase === 'report';
+    const regulars = (kli && Array.isArray(kli.RECURRING_REGULARS)) ? kli.RECURRING_REGULARS : [];
+    const visitsMap = (session && session._regularVisits) || {};
+    const creditMap = (session && session.creditTabs) || {};
+    const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
+    const curMargin = dane.getMarginSpec(session);
+
+    const knownCount = regulars.filter((r) => (Number(visitsMap[r.id]) || 0) > 0).length;
+    const totalCreditGr = Object.values(creditMap).reduce((s, v) => s + (Number(v) || 0), 0);
+
+    const tabs = [
+      { id: 'regulars', label: `Stali Bywalcy (${knownCount}/${regulars.length})` },
+      { id: 'market',   label: 'Rynek, Event i Koniunktura' }
+    ];
+
+    let bodyContent = '';
+    if (activeTab === 'market') {
+      const allProds = prodMod.getAllProducts().filter((p) => dane.isProductUnlocked(session, p.id));
+      const promos = allProds.filter((p) => dane.getProductMarketInfo(session, p).wholesaleTrend < 0);
+      const hikes = allProds.filter((p) => dane.getProductMarketInfo(session, p).wholesaleTrend > 0);
+      const ch = session.dailyChallenge;
+
+      bodyContent = `
+        <div class="ksk-row-opt" style="border-color:${dayEvt.color};">
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="color:${dayEvt.color};">Wydarzenie Dnia ${session.day}: ${esc(dayEvt.name)}</strong>
+            <span style="font-size:0.72rem;color:#cbd5e1;">${esc(dayEvt.desc)}</span>
+          </div>
+          <span class="ksk-event-pill" style="color:${dayEvt.color};">${esc(dayEvt.badge)}</span>
+        </div>
+
+        <div class="ksk-row-opt">
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="color:#fef08a;">Koniunktura i rytm osiedla (sterowane automatycznie)</strong>
+            <span style="font-size:0.72rem;color:#cbd5e1;">Ceny rynkowe: <b style="color:${curMargin.color};">${esc(curMargin.label)}</b> — ${esc((directorStatus && directorStatus.marketReason) || 'Rynek w równowadze')}</span>
+            <span style="font-size:0.71rem;color:#94a3b8;">Tempo przy okienku: <b style="color:#fef3c7;">${esc((directorStatus && directorStatus.tempoLabel) || 'Standardowe tempo ruchu')}</b></span>
+          </div>
+        </div>
+
+        ${ch ? `
+          <div class="ksk-row-opt" style="border-color:${ch.completed ? '#4ade80' : 'rgba(56,189,248,0.45)'};">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <strong style="color:${ch.completed ? '#4ade80' : '#7dd3fc'};">Wyzwanie Dnia: ${esc(ch.title)}</strong>
+              <span style="font-size:0.71rem;color:#cbd5e1;">Nagroda: <b>+${esc(dane.formatPln(ch.rewardGr))}</b> oraz <b>+${ch.rewardRep} Renomy</b></span>
+            </div>
+            <strong style="color:${ch.completed ? '#4ade80' : '#fef08a'};">${ch.completed ? 'UKOŃCZONE ✓' : `${ch.progress || 0}/${ch.target}`}</strong>
+          </div>
+        ` : ''}
+
+        <div class="ksk-ledger-grid">
+          <div class="ksk-reg-card is-known">
+            <div class="ksk-reg-top"><strong style="color:#4ade80;">Dzisiejsze promocje w Hurtowni (-25%)</strong></div>
+            <div class="ksk-reg-meta">
+              ${promos.length > 0
+                ? promos.map((p) => `• <b>${esc(p.name)}</b> — paczka za ${esc(dane.formatPln(dane.getWholesalePackCostGr(session, p)))}`).join('<br/>')
+                : 'Brak aktywnych obniżek hurtowych dla obecnych licencji.'}
+            </div>
+          </div>
+          <div class="ksk-reg-card">
+            <div class="ksk-reg-top"><strong style="color:#fca5a5;">Dzisiejsze podwyżki hurtowe (+20%/+25%)</strong></div>
+            <div class="ksk-reg-meta">
+              ${hikes.length > 0
+                ? hikes.map((p) => `• <b>${esc(p.name)}</b> — paczka za ${esc(dane.formatPln(dane.getWholesalePackCostGr(session, p)))}`).join('<br/>')
+                : 'Brak podwyżek w hurtowni dzisiaj.'}
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      const sortedRegs = regulars.slice().sort((a, b) => {
+        const da = Number(creditMap[a.id]) || 0;
+        const db = Number(creditMap[b.id]) || 0;
+        if (db !== da) return db - da;
+        return (Number(visitsMap[b.id]) || 0) - (Number(visitsMap[a.id]) || 0);
+      });
+
+      const cardsHtml = sortedRegs.map((r) => {
+        const visits = Math.max(0, Number(visitsMap[r.id]) || 0);
+        const debtGr = Math.max(0, Number(creditMap[r.id]) || 0);
+        const nextMile = getNextLoyaltyMilestone(visits);
+        const pct = Math.min(100, Math.round((visits / Math.max(1, nextMile)) * 100));
+        const favNames = (r.preferredItems || []).slice(0, 4).map((id) => {
+          const pr = prodMod.getProductById(id);
+          return pr ? pr.shortName : null;
+        }).filter(Boolean).join(', ');
+
+        return `
+          <div class="ksk-reg-card ${visits > 0 ? 'is-known' : ''} ${debtGr > 0 ? 'is-debt' : ''}">
+            <div class="ksk-reg-top">
+              <strong>${esc(r.name)} ${esc(r.surname)}</strong>
+              <span class="ksk-regular-tag">${esc(r.badge)}</span>
+            </div>
+            <div class="ksk-reg-meta">
+              Wizyty: <b style="color:${visits > 0 ? '#4ade80' : '#64748b'};">${visits}</b> · Następna premia lojalnościowa: <b>#${nextMile}</b>
+              ${debtGr > 0 ? `<br/><span style="color:#fde047;">Zeszyt „Na krechę”: <b>${esc(dane.formatPln(debtGr))}</b> (odda przy następnej wizycie)</span>` : ''}
+              ${visits > 0 && favNames ? `<br/>Lubi: <span style="color:#e2e8f0;">${esc(favNames)}</span>` : '<br/><span style="opacity:0.65;">Jeszcze Cię nie odwiedził(a) — wypatruj przy okienku!</span>'}
+            </div>
+            <div class="ksk-reg-bar"><div style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      bodyContent = `
+        <div class="ksk-market-strip">
+          <span>Poznani stali bywalcy: <strong style="color:#4ade80;">${knownCount}/${regulars.length}</strong> (premie przy 3., 5., 10. wizycie!)</span>
+          <span>Otwarty Zeszyt „Na krechę”: <strong style="color:${totalCreditGr > 0 ? '#fde047' : '#94a3b8'};">${esc(dane.formatPln(totalCreditGr))}</strong></span>
+        </div>
+        <div class="ksk-ledger-grid">${cardsHtml}</div>
+      `;
+    }
+
+    return `
+      <div class="ksk-modal-card">
+        <div class="ksk-modal-head" data-win-drag="modal">
+          <h3>${gfx.renderIconSvg('book', 16)} Zeszyt Kioskarza — Bywalcy, Krecha i Rynek</h3>
+          ${buildModalHeaderControls(!isReportPhase, true, isReportPhase ? 'Wróć do Raportu Dnia' : 'Zamknij [Esc]')}
+        </div>
+        <div class="ksk-modal-body">
+          <div class="ksk-tabs">
+            ${tabs.map((t) => `<button type="button" class="ksk-btn ksk-btn-xs ${activeTab === t.id ? 'is-active' : ''}" data-ledger-tab="${t.id}">${esc(t.label)}</button>`).join('')}
+          </div>
+          ${bodyContent}
+        </div>
+        <div class="ksk-modal-foot">
+          <span style="font-size:0.71rem;color:#94a3b8;">Skrót klawiszowy: <b>[K]</b> — szybki podgląd bywalców, długów i promocji dnia.</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="open-shop-promo">Promocje w Hurtowni</button>
             <button type="button" class="ksk-btn ${isReportPhase ? 'ksk-btn-gold' : ''}" data-mod-act="close">${isReportPhase ? 'Wróć do Raportu' : 'Zamknij'}</button>
           </div>
         </div>
@@ -1602,7 +1855,7 @@
             <div class="ksk-report-row"><span>Obsłużeni klienci (Bezbłędne / Brak towaru)</span><strong>${st.served} (<span style="color:#4ade80;">${st.perfectServed || 0}</span> / <span style="color:#f59e0b;">${st.dismissedNoStock || 0}</span>)</strong></div>
             <div class="ksk-report-row"><span>Paczki (Odbiory / Nadania) · Usługi (Doład. / Rozm. / Zdrap.)</span><strong>${st.parcelsPicked || 0} / ${st.parcelsSent || 0} · ${st.topupsSold || 0} / ${st.exchangesDone || 0} / ${st.scratchPayoutsCount || 0}</strong></div>
             <div class="ksk-report-row"><span>Utarg ze sprzedaży</span><strong style="color:#86efac;">+${esc(dane.formatPln(st.revenueGr))}</strong></div>
-            <div class="ksk-report-row"><span>Napiwki, wystrój i premie VIP</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
+            <div class="ksk-report-row"><span>Napiwki, wystrój i premie VIP / lojalności</span><strong style="color:#fde047;">+${esc(dane.formatPln(st.tipsGr))}</strong></div>
             <div class="ksk-report-row"><span>Prowizje (Paczki, Doładowania, Zdrapki)</span><strong style="color:#7dd3fc;">+${esc(dane.formatPln(st.parcelFeesGr))}</strong></div>
             ${ch ? `<div class="ksk-report-row"><span>Wyzwanie: ${esc(ch.title)}</span><strong style="color:${ch.completed ? '#4ade80' : '#94a3b8'};">${ch.completed ? `UKOŃCZONE (+${esc(dane.formatPln(ch.rewardGr))})` : 'NIEUKOŃCZONE'}</strong></div>` : ''}
             ${openCreditGr > 0 ? `<div class="ksk-report-row"><span>Zeszyt „Na krechę” (do oddania przez bywalców)</span><strong style="color:#fde047;">${esc(dane.formatPln(openCreditGr))}</strong></div>` : ''}
@@ -1626,6 +1879,7 @@
             <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="open-shop">Hurtownia</button>
             <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="open-upg">Ulepszenia</button>
             <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="open-decor">Wystrój</button>
+            <button type="button" class="ksk-btn ksk-btn-xs" data-mod-act="open-ledger">Zeszyt</button>
           </div>
           <button type="button" class="ksk-btn ksk-btn-gold" data-mod-act="next-day">Otwórz Dzień ${session.day + 1}</button>
         </div>
@@ -1925,7 +2179,7 @@
   }
   // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
    // =========================================================================
-  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.5 ADAPTIVE (DESKTOP + MOBILE)
+  // 4. GŁÓWNY KONTROLER ROZGRYWKI KIOSKU MECEPY v3.7 ADAPTIVE+ (DESKTOP + MOBILE)
   // =========================================================================
   const WINPOS_KEY = 'mecepy_kiosk_winpos_v1';
 
@@ -2044,7 +2298,8 @@
       modalCustomPos: null,
       shopTab: 'all',
       upgTab: 'towar',
-      decorTab: 'all'
+      decorTab: 'all',
+      ledgerTab: 'regulars'
     };
 
     const keysDown = new Set();
@@ -2198,6 +2453,7 @@
       if (type === 'shop') return 'Hurtownia';
       if (type === 'upgrades') return 'Ulepszenia';
       if (type === 'decor') return 'Wystrój';
+      if (type === 'ledger') return 'Zeszyt Kioskarza';
       if (type === 'settings') return 'Ustawienia';
       return 'Okno';
     }
@@ -2228,7 +2484,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4B. KAMERA, RADIO, ŚWIATŁO, WYZWANIE DNIA, HELD ITEM I KASA
+    // 4B. KAMERA, RADIO, ŚWIATŁO, WYZWANIE DNIA, HELD ITEM, AUTO-FOCUS I KASA
     // -----------------------------------------------------------------------
     function cycleRadioStation(dir = 1) {
       if (!settings.radioEnabled) {
@@ -2302,6 +2558,31 @@
       syncHudTop();
     }
 
+    function focusCameraOnRequest(reqId) {
+      const cli = state.activeClient;
+      if (!cli || !Array.isArray(cli.requests)) return;
+      const req = cli.requests.find((r) => r.id === reqId);
+      if (!req || req.status === 'cancelled') return;
+
+      let targetProd = null;
+      if (req.prodId) {
+        targetProd = prodMod.getProductById(req.prodId);
+      } else {
+        const allProds = prodMod.getAllProducts();
+        const unlocked = allProds.filter((p) => dane.isProductUnlocked(session, p.id));
+        const greenInStock = unlocked.find((p) => (session.stock[p.id] || 0) > 0 && dane.evaluateProductMatch(req, p).grade === 'green');
+        targetProd = greenInStock || unlocked.find((p) => dane.evaluateProductMatch(req, p).grade === 'green') || null;
+      }
+
+      if (!targetProd || !targetProd.zone) return;
+      audio.playClick();
+      goToZone(targetProd.zone);
+      const zSpec = dane.ZONES[targetProd.zone];
+      if (zSpec) {
+        ctx.toast(`Półka: ${zSpec.label} (${targetProd.shortName})`, 'info');
+      }
+    }
+
     function toggleInteriorLights() {
       const curLight = gfx.computeInteriorLighting(session, state, elapsedTime);
       const nextOn = !curLight.lightsOn;
@@ -2334,6 +2615,7 @@
         session.dayStats.challengeRewardGr = (session.dayStats.challengeRewardGr || 0) + ch.rewardGr;
         applyReputation(ch.rewardRep || 2);
         audio.playWin();
+        ctx.fx.confetti({ count: 24 });
         ctx.toast(`WYZWANIE DNIA UKOŃCZONE! „${ch.title}” — premia +${dane.formatPln(ch.rewardGr)} i +${ch.rewardRep} Renomy!`, 'ok');
         syncHudTop();
       }
@@ -2378,6 +2660,12 @@
       }
       state.scannerTotalGr = sumGr;
       return sumGr;
+    }
+
+    function notifyIfLastPieceTaken(prod, remainingStock) {
+      if (prod && remainingStock === 0) {
+        ctx.toast(`Ostatnia sztuka z półki: ${prod.shortName}! Uzupełnij w Hurtowni [O].`, 'info');
+      }
     }
 
     function cancelHeldItem(silent = false) {
@@ -2898,9 +3186,9 @@
               </div>
             ` : ''}
             <div class="ksk-row-opt" style="flex-direction:column;align-items:flex-start;gap:4px;font-size:0.71rem;color:#cbd5e1;">
-              <strong style="color:#fde047;">Sterowanie (PC + Telefon):</strong>
-              <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru lub paczki, by wziąć do ręki.</span>
-              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1/Q/W/E/R + S</b> · <b>Tab</b> (Kasa) · <b>B</b> (Hurtownia) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
+              <strong style="color:#fde047;">Sterowanie v3.7 (PC + Telefon):</strong>
+              <span><b>Telefon:</b> przesuwaj półki jednym palcem (swipe) · dotknij towaru lub paczki, by wziąć do ręki · kliknij pozycję w dymku, by namierzyć półkę.</span>
+              <span><b>PC:</b> <b>Rolka / A-D</b> · <b>1–6 / Q-W-E-R-T / X + S</b> · <b>Tab</b> (Kasa) · <b>K</b> (Zeszyt) · <b>B</b> (Hurtownia) · <b>O / P</b> (Braki / Promocje) · <b>U</b> (Ulepszenia) · <b>V</b> (Wystrój) · <b>L</b> (Lampy) · <b>N/M</b> (Radio)</span>
             </div>
           </div>
           <div class="ksk-modal-foot">
@@ -2928,6 +3216,7 @@
       if (state.modalType === 'id' && state.activeClient) html = buildIdCardModalHtml(session, state.activeClient, kli, dane);
       else if (state.modalType === 'magnifier' && state.modalData) html = buildMagnifierModalHtml(state.modalData, session, gfx, dane);
       else if (state.modalType === 'shop') html = buildWholesaleModalHtml(session, state.shopTab, director.getStatus(), dane, prodMod, gfx);
+      else if (state.modalType === 'ledger') html = buildLedgerModalHtml(session, state.ledgerTab, director.getStatus(), dane, kli, prodMod, gfx);
       else if (state.modalType === 'upgrades') html = buildUpgradesModalHtml(session, state.upgTab, dane, gfx);
       else if (state.modalType === 'decor') html = buildDecorationsModalHtml(session, state.decorTab, dane, gfx);
       else if (state.modalType === 'report') html = buildDayReportModalHtml(session, dane, kli);
@@ -3036,8 +3325,19 @@
       dane.clearParcelDecoyCodes(session.parcels || []);
       audio.playDoorBell();
 
-      if (nextCli.isSpecialVip) ctx.toast(`Gość specjalny przy okienku: ${nextCli.fullName} (${nextCli.specialBadge})!`, 'info');
-      else if (nextCli.regularId && nextCli.visitCount >= 2) ctx.toast(`Stały bywalec wraca: ${nextCli.fullName} (wizyta #${nextCli.visitCount})`, 'info');
+      if (nextCli.isSpecialVip) {
+        audio.playLoyaltyFanfare();
+        ctx.toast(`Gość specjalny przy okienku: ${nextCli.fullName} (${nextCli.specialBadge})!`, 'info');
+      } else if (nextCli.regularId && nextCli.visitCount >= 2) {
+        const isMilestone = nextCli.visitCount === 3 || nextCli.visitCount === 5 || (nextCli.visitCount >= 10 && nextCli.visitCount % 5 === 0);
+        if (isMilestone) audio.playLoyaltyFanfare();
+        ctx.toast(
+          isMilestone
+            ? `Jubileuszowa wizyta bywalca: ${nextCli.fullName} (#${nextCli.visitCount} — czeka premia lojalnościowa!)`
+            : `Stały bywalec wraca: ${nextCli.fullName} (wizyta #${nextCli.visitCount})`,
+          isMilestone ? 'ok' : 'info'
+        );
+      }
       if (nextCli.orderRevealed) onOrderRevealed(nextCli);
 
       syncClientBubble(); syncPosDock(); syncHeldBar(); syncHudTop();
@@ -3158,13 +3458,21 @@
       session.totalStats.served += 1;
       session.totalStats.revenueGr += Math.max(0, cli.chargedGr);
 
+      const isLoyaltyMilestone = Boolean(cli.regularId && isClean && (cli.visitCount === 3 || cli.visitCount === 5 || (cli.visitCount >= 10 && cli.visitCount % 5 === 0)));
       if (typeof cli.onServedHook === 'function') {
         try { cli.onServedHook(session, { applyRep: applyReputation, toast: ctx.toast }); } catch (_e) {}
       }
 
       state.trayItems = [];
       state.scannerTotalGr = 0;
-      audio.playCashBell();
+
+      if ((cli.isSpecialVip && isClean) || isLoyaltyMilestone) {
+        audio.playLoyaltyFanfare();
+        if (ctx.fx && typeof ctx.fx.confetti === 'function') ctx.fx.confetti({ count: 20 });
+      } else {
+        audio.playCashBell();
+      }
+
       const tipTxt = tipGr > 0 ? ` + ${dane.formatPln(tipGr)} napiwku` : '';
       ctx.toast(`Obsłużono: ${dane.formatPln(cli.chargedGr)}${tipTxt}`, 'ok');
 
@@ -3490,13 +3798,25 @@
       ctx.setMoves(session.totalStats.served);
     }
 
-    function countLowStockProducts() {
+    function getStockHealthStats() {
       const prods = prodMod.getAllProducts();
-      let low = 0;
+      let unlockedCount = 0;
+      let lowCount = 0;
       for (let i = 0; i < prods.length; i++) {
-        if (dane.isProductUnlocked(session, prods[i].id) && (Number(session.stock[prods[i].id]) || 0) <= 1) low++;
+        if (dane.isProductUnlocked(session, prods[i].id)) {
+          unlockedCount++;
+          if ((Number(session.stock[prods[i].id]) || 0) <= 1) lowCount++;
+        }
       }
-      return low;
+      return { unlockedCount, lowCount, lowRatio: unlockedCount > 0 ? (lowCount / unlockedCount) : 0 };
+    }
+
+    function countLowStockProducts() {
+      return getStockHealthStats().lowCount;
+    }
+
+    function getLowStockRatio() {
+      return getStockHealthStats().lowRatio;
     }
 
     // -----------------------------------------------------------------------
@@ -3588,6 +3908,7 @@
       const lightBtn = hudTopEl.querySelector('[data-hud-act="lights"]');
       const radioBtn = hudTopEl.querySelector('[data-hud-act="radio"]');
       const shopBtn = hudTopEl.querySelector('[data-hud-act="shop"]');
+      const ledgerBtn = hudTopEl.querySelector('[data-hud-act="ledger"]');
       const underBtn = hudTopEl.querySelector('[data-cam-zone="under"]');
 
       if (moneyEl) moneyEl.textContent = dane.formatPln(session.moneyGr);
@@ -3604,7 +3925,12 @@
         chalEl.innerHTML = `${gfx.renderIconSvg('trophy', 11)}<span>${ch.completed ? 'Cel ✓' : `Cel ${progTxt}`}</span>`;
         chalEl.title = `${ch.title} (Nagroda: +${dane.formatPln(ch.rewardGr)})`;
       }
-      if (evtEl) { evtEl.style.display = dayEvt.id !== 'normal' ? 'inline-flex' : 'none'; evtEl.style.color = dayEvt.color; evtEl.textContent = dayEvt.badge; }
+      if (evtEl) {
+        evtEl.style.display = dayEvt.id !== 'normal' ? 'inline-flex' : 'none';
+        evtEl.style.color = dayEvt.color;
+        evtEl.textContent = dayEvt.badge;
+        evtEl.title = `${dayEvt.name}: ${dayEvt.desc} (Kliknij, aby otworzyć Zeszyt Rynku)`;
+      }
       if (dayEl) dayEl.textContent = `D${session.day} · ${formatDayClock(session.dayTimeSec, session.dayDurationSec)}`;
       if (qEl) qEl.textContent = `Kol: ${state.queue.length + (state.activeClient ? 1 : 0)}`;
 
@@ -3626,6 +3952,12 @@
         if (shopLbl) shopLbl.textContent = lowCount > 0 ? `Hurtownia (${lowCount})` : 'Hurtownia';
         shopBtn.style.borderColor = lowCount > 0 ? '#f87171' : '';
       }
+      if (ledgerBtn) {
+        const openCreditCount = Object.values(session.creditTabs || {}).filter((v) => (Number(v) || 0) > 0).length;
+        const lbl = ledgerBtn.querySelector('span');
+        if (lbl) lbl.textContent = openCreditCount > 0 ? `Zeszyt (${openCreditCount})` : 'Zeszyt';
+        ledgerBtn.style.borderColor = openCreditCount > 0 ? '#fde047' : '';
+      }
       if (underBtn) {
         const boxCount = (session.deliveries || []).length;
         const underLbl = underBtn.querySelector('span');
@@ -3636,6 +3968,7 @@
       if (state.viewMode === 'under') activeZone = 'under';
       else if (state.targetCamX < 680) activeZone = 'parcels';
       else if (state.targetCamX < 1440) activeZone = 'left';
+      else if (state.targetCamX > 3680) activeZone = 'basics_rack';
       else if (state.targetCamX > 3040) activeZone = 'right_ext';
       else if (state.targetCamX > 2280) activeZone = 'right';
       hudTopEl.querySelectorAll('[data-cam-zone]').forEach((b) => b.classList.toggle('is-active', b.dataset.camZone === activeZone));
@@ -3729,14 +4062,16 @@
           const doneCount = activeReqs.filter((r) => r.fulfilled.length >= r.qty).length;
           const chips = (cli.requests || []).map((r) => {
             let cls = '', tagTxt = '';
+            const isOpen = r.status === 'pending' && r.fulfilled.length < r.qty;
             if (r.status === 'cancelled') { cls = 'is-cancelled'; tagTxt = 'REZYGNACJA'; }
             else if (r.status === 'green') { cls = 'is-green'; tagTxt = 'OK'; }
             else if (r.status === 'yellow') { cls = 'is-yellow'; tagTxt = 'PÓŁ NA PÓŁ'; }
             else if (r.isAddOn) { cls = 'is-addon'; tagTxt = '+ DOKŁADKA'; }
             else if (r.age18) tagTxt = '18+';
-            return `<div class="ksk-req-chip ${cls}"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>${esc(r.spokenLabel)}</span></span>${tagTxt ? `<span style="font-size:0.60rem;opacity:0.9;">${esc(tagTxt)}</span>` : ''}</div>`;
+            const navAttr = isOpen ? `data-focus-req="${esc(r.id)}" style="cursor:pointer;" title="Kliknij, aby nakierować kamerę na półkę z tym towarem"` : '';
+            return `<div class="ksk-req-chip ${cls}" ${navAttr}><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>${esc(r.spokenLabel)}</span></span>${tagTxt ? `<span style="font-size:0.60rem;opacity:0.9;">${esc(tagTxt)}</span>` : (isOpen ? '<span style="font-size:0.58rem;opacity:0.58;">▸</span>' : '')}</div>`;
           }).join('');
-          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-head"><span>Prośba klienta</span><span style="color:${doneCount >= activeReqs.length ? '#4ade80' : '#fef08a'};">${doneCount}/${activeReqs.length} szt.</span></div>${chips}</div>`;
+          reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-head"><span>Prośba klienta (klik = półka)</span><span style="color:${doneCount >= activeReqs.length ? '#4ade80' : '#fef08a'};">${doneCount}/${activeReqs.length} szt.</span></div>${chips}</div>`;
         } else if (cli.visitType === 'parcel') {
           reqSectionHtml = `<div class="ksk-req-list"><div class="ksk-req-chip ${cli.parcelVerified ? 'is-green' : 'is-addon'}"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="ksk-req-dot"></span><span>Odbiór · Kod: <b>${esc(cli.parcelCode)}</b></span></span><span style="font-size:0.60rem;">${cli.parcelVerified ? 'MAGAZYN [1]' : 'WPISZ KOD'}</span></div></div>`;
         } else if (cli.visitType === 'parcel_send') {
@@ -3909,17 +4244,17 @@
           if (!dane.isUnderZone(prod.zone) || !dane.isProductUnlocked(session, prod.id)) continue;
           if (hitRect(pt.x, pt.y, gfx.resolveProductSlotRect(prod, products))) {
             const stock = Math.max(0, Number(session.stock[prod.id]) || 0);
-            if (stock <= 0) { audio.playError(); ctx.toast(`Brak towaru: ${prod.name}. Zamów w Hurtowni!`, 'warn'); return; }
+            if (stock <= 0) { audio.playError(); ctx.toast(`Brak towaru: ${prod.name}. Zamów w Hurtowni [O]!`, 'warn'); return; }
+            session.stock[prod.id] = stock - 1;
+            notifyIfLastPieceTaken(prod, stock - 1);
             if (isTapHoldMode) {
               if (state.heldItem) cancelHeldItem(true);
-              session.stock[prod.id] = stock - 1;
               state.heldItem = { kind: 'product', prodId: prod.id, scanned: false };
               audio.playPickup();
               setViewMode('main', 'keep');
               state.targetCamX = CENTER_CAM_X;
               syncHeldBar(); syncPosDock();
             } else {
-              session.stock[prod.id] = stock - 1;
               audio.playPickup();
               state.dragging = { kind: 'product', prodId: prod.id, scanned: false, worldX: pt.x, worldY: pt.y, prevX: pt.x, vx: 0 };
               syncPosDock();
@@ -4099,16 +4434,16 @@
         if (dane.isUnderZone(prod.zone) || !dane.isProductUnlocked(session, prod.id)) continue;
         if (hitRect(pt.x, pt.y, gfx.resolveProductSlotRect(prod, products))) {
           const stock = Math.max(0, Number(session.stock[prod.id]) || 0);
-          if (stock <= 0) { audio.playError(); ctx.toast(`Brak towaru: ${prod.name}. Zamów w Hurtowni!`, 'warn'); return; }
+          if (stock <= 0) { audio.playError(); ctx.toast(`Brak towaru: ${prod.name}. Zamów w Hurtowni [O]!`, 'warn'); return; }
+          session.stock[prod.id] = stock - 1;
+          notifyIfLastPieceTaken(prod, stock - 1);
           if (isTapHoldMode) {
             if (state.heldItem) cancelHeldItem(true);
-            session.stock[prod.id] = stock - 1;
             state.heldItem = { kind: 'product', prodId: prod.id, scanned: false };
             audio.playPickup();
             state.targetCamX = CENTER_CAM_X;
             syncHeldBar(); syncPosDock();
           } else {
-            session.stock[prod.id] = stock - 1;
             audio.playPickup();
             state.dragging = { kind: 'product', prodId: prod.id, scanned: false, worldX: pt.x, worldY: pt.y, prevX: pt.x, vx: 0 };
             syncPosDock();
@@ -4305,21 +4640,23 @@
             <button type="button" class="ksk-btn ksk-btn-xs is-active" data-cam-zone="center">Okno</button>
             <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="right">Lodówka</button>
             <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="right_ext">Regał</button>
+            <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="basics_rack">Podst.</button>
             <button type="button" class="ksk-btn ksk-btn-xs" data-cam-zone="under">${gfx.renderIconSvg('arrowDown', 11)}<span>Dół</span></button>
           </div>
           <span class="ksk-day-pill">${gfx.renderIconSvg('clock', 12)}<span data-hud="day">D1 · 07:00</span></span>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold ksk-skip-quiet-btn" data-hud-act="skip-quiet" style="display:none;">${gfx.renderIconSvg('fastfwd', 12)}<span>Przewiń</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold ksk-skip-quiet-btn" data-hud-act="report" style="display:none;">Raport Dnia ▸</button>
-          <span class="ksk-event-pill" data-hud="event" style="display:none;">EVENT</span>
+          <span class="ksk-event-pill" data-hud="event" data-hud-act="event-info" style="display:none;">EVENT</span>
           <span style="font-size:0.66rem;color:#cbd5e1;font-weight:700;" data-hud="queue">Kol: 0</span>
         </div>
 
         <div class="ksk-island">
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="radio" title="Radio PRL [N/M]">${gfx.renderIconSvg('radio', 13)}</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="lights" title="Lampy [L]">${gfx.renderIconSvg('bulb', 13)}</button>
+          <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="ledger" title="Zeszyt Kioskarza — Bywalcy, Krecha i Rynek [K]">${gfx.renderIconSvg('book', 12)}<span>Zeszyt</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="shop" title="Hurtownia i Hit Dnia [B]">${gfx.renderIconSvg('truck', 12)}<span>Hurtownia</span></button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="decor" title="Wystrój Kiosku [V]">${gfx.renderIconSvg('decor', 12)} Wystrój</button>
-          <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Ulepszenia [U]">${gfx.renderIconSvg('upgrade', 12)} Ulepszenia</button>
+          <button type="button" class="ksk-btn ksk-btn-xs ksk-btn-gold" data-hud-act="upgrades" title="Ulepszenia i Licencje [U]">${gfx.renderIconSvg('upgrade', 12)} Ulepszenia</button>
           <button type="button" class="ksk-btn ksk-btn-xs" data-hud-act="settings" title="Ustawienia">${gfx.renderIconSvg('gear', 13)}</button>
         </div>
       `;
@@ -4372,13 +4709,13 @@
           <div>
             <span class="ksk-brand-tag">MECEPY GRY · SYMULATOR KIOSKU 2D</span>
             <h1 class="ksk-title">Kiosk Mecepy</h1>
-            <p class="ksk-subtitle">67 towarów HD, 26 ulepszeń, 12 żywych ozdób, żywy rynek osiedlowy, odbiór i nadawanie paczek, doładowania Prepaid, rozmienianie, Zeszyt „Na krechę” oraz 6-stacyjne Radio PRL A/B.</p>
+            <p class="ksk-subtitle">79 towarów HD, 28 ulepszeń (w tym Ekspozytor przy Kasie i Stojak Podstawowy), 12 żywych ozdób, 16 stałych bywalców, 16 gości specjalnych VIP, 10 eventów dnia, Zeszyt Kioskarza oraz 8-stacyjne Radio PRL A/B.</p>
           </div>
           <nav class="ksk-menu-nav">
             ${auto ? `<button type="button" class="ksk-menu-btn is-primary" data-menu-act="continue"><strong>Kontynuuj zmianę</strong><span>Dzień ${auto.day} · Kasa: ${esc(dane.formatPln(auto.moneyGr))} · Renoma: ${Math.round(auto.reputation)}/100</span></button>` : ''}
             <button type="button" class="ksk-menu-btn ${!auto ? 'is-primary' : ''}" data-menu-act="new"><strong>Otwórz nowy kiosk</strong><span>Start z 195,00 zł · Żywe tempo ruchu i dynamiczny rynek</span></button>
             <button type="button" class="ksk-menu-btn" data-menu-act="import"><strong>Wczytaj zapis .json</strong><span>Importuj wcześniej wyeksportowany stan kiosku</span></button>
-            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>6 stacji FM A/B, tryb dotykowy, grafika i shadery HD</span></button>
+            <button type="button" class="ksk-menu-btn" data-menu-act="settings"><strong>Ustawienia, Radio i Tryb Telefonu</strong><span>8 stacji FM A/B, tryb dotykowy, grafika i shadery HD</span></button>
           </nav>
         </div>
         <aside class="ksk-menu-card">
@@ -4392,7 +4729,7 @@
             <div class="ksk-stat-pill"><span>Złapane fałszywki</span><strong>${rec.totalFakesCaught}</strong></div>
           </div>
           <div style="font-size:0.71rem;color:#cbd5e1;line-height:1.45;">
-            <strong style="color:#4ade80;">Żywy osiedlowy rytm:</strong> tempo ruchu, cierpliwość klientów i koniunktura cenowa same reagują na porę dnia, Twoje wyniki i sytuację na osiedlu. Odpalasz i grasz!
+            <strong style="color:#4ade80;">Żywy osiedlowy rytm:</strong> tempo ruchu, cierpliwość klientów i koniunktura cenowa same dopasowują się do pory dnia, zapasów i Twoich wyników. Odpalasz i grasz!
           </div>
         </aside>
       `;
@@ -4460,7 +4797,9 @@
           return;
         }
         audio.playClick();
-        if (act === 'report') openModal('report');
+        if (act === 'event-info') { state.ledgerTab = 'market'; openModal('ledger'); }
+        else if (act === 'ledger') openModal('ledger');
+        else if (act === 'report') openModal('report');
         else if (act === 'shop') openModal('shop');
         else if (act === 'decor') openModal('decor');
         else if (act === 'upgrades') openModal('upgrades');
@@ -4519,6 +4858,8 @@
         if (e.target.closest('[data-cli-act="expand-bubble"]')) { state.bubbleMinimized = false; audio.playClick(); syncClientBubble(); return; }
         if (e.target.closest('[data-cli-act="min-bubble"]')) { state.bubbleMinimized = true; audio.playClick(); syncClientBubble(); return; }
         if (e.target.closest('[data-cli-act="reset-bubble"]')) { state.bubbleCustomPos = null; saveWinPositions(state.posCustomPos, null); audio.playClick(); syncClientBubble(); return; }
+        const focusChip = e.target.closest('[data-focus-req]');
+        if (focusChip) { focusCameraOnRequest(focusChip.dataset.focusReq); return; }
         const skipBtn = e.target.closest('[data-cli-act="skip-dialog"]');
         if (skipBtn) { e.stopPropagation(); handleDialogAdvance(true); return; }
         const btn = e.target.closest('[data-cli-act]');
@@ -4627,6 +4968,8 @@
         if (upgTab) { state.upgTab = upgTab.dataset.upgTab; audio.playClick(); renderModal(); return; }
         const decorTab = e.target.closest('[data-decor-tab]');
         if (decorTab) { state.decorTab = decorTab.dataset.decorTab; audio.playClick(); renderModal(); return; }
+        const ledgerTab = e.target.closest('[data-ledger-tab]');
+        if (ledgerTab) { state.ledgerTab = ledgerTab.dataset.ledgerTab; audio.playClick(); renderModal(); return; }
 
         const hitBtn = e.target.closest('[data-set-hit]');
         if (hitBtn) {
@@ -4740,12 +5083,14 @@
           while (session.deliveries.length > 0) { const res = dane.unpackDeliveryBox(session, session.deliveries[0].id, session.deliveries[0].count); if (res.ok) totalAdded += res.added; else break; }
           audio.playDrop(); ctx.toast(`Rozłożono wszystkie kartony (+${totalAdded} szt.)!`, 'ok'); syncHudTop(); renderModal();
         } else if (act === 'open-shop') openModal('shop');
+        else if (act === 'open-shop-promo') { state.shopTab = 'promo'; audio.playClick(); openModal('shop'); }
         else if (act === 'open-upg') openModal('upgrades');
         else if (act === 'open-decor') openModal('decor');
+        else if (act === 'open-ledger') openModal('ledger');
         else if (act === 'next-day') {
           const { totalBillsGr, dayEvent, courierPickedUpSent } = dane.startNextDay(session);
           const evtObj = kli.getDayEventById(dayEvent || 'normal');
-          director.onDayStart(session, evtObj);
+          director.onDayStart(session, evtObj, getLowStockRatio());
           closeModal(true);
           elecGrAcc = 0;
           state.queue = []; state.activeClient = null; state.spawnTimer = 3.5;
@@ -4778,7 +5123,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 4G. KLAWIATURA (ZSYNCHRONIZOWANA Z PAUZĄ I ESCAPE W app.js)
+    // 4G. KLAWIATURA v3.7 (ZSYNCHRONIZOWANA Z PAUZĄ I ESCAPE W app.js)
     // -----------------------------------------------------------------------
     ctx.on(document, 'keydown', (e) => {
       if (destroyed) return;
@@ -4833,6 +5178,7 @@
         else if (k === '3') goToZone('center');
         else if (k === '4') goToZone('right');
         else if (k === '5') goToZone('right_ext');
+        else if (k === '6') goToZone('basics_rack');
         return;
       }
 
@@ -4857,10 +5203,15 @@
       else if (low === 'w' || k === 'ArrowUp') { if (state.viewMode === 'under') setViewMode('main'); else goToZone('center'); }
       else if (low === 'e') goToZone('right');
       else if (low === 'r') goToZone('right_ext');
+      else if (low === 't') goToZone('basics_rack');
+      else if (low === 'x') goToZone('counter_rack');
       else if (low === 's' || k === 'ArrowDown') { e.preventDefault(); if (state.viewMode === 'under') setViewMode('main'); else setViewMode('under', mapMainCamToUnderZone(state.targetCamX)); }
       else if (low === 'l') toggleInteriorLights();
       else if (low === 'f' && canSkipQuietNow()) skipQuietWait();
+      else if (low === 'k') { audio.playClick(); openModal('ledger'); }
       else if (low === 'b') { audio.playClick(); openModal('shop'); }
+      else if (low === 'o') { state.shopTab = 'low'; audio.playClick(); openModal('shop'); }
+      else if (low === 'p') { state.shopTab = 'promo'; audio.playClick(); openModal('shop'); }
       else if (low === 'u') { audio.playClick(); openModal('upgrades'); }
       else if (low === 'v') { audio.playClick(); openModal('decor'); }
       else if (low === 'n') cycleRadioStation(1);
@@ -4872,7 +5223,7 @@
     ctx.on(document, 'keyup', (e) => { keysDown.delete(String(e.key || '').toLowerCase()); });
 
     // -----------------------------------------------------------------------
-    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.5 ADAPTIVE (DYREKTOR AI, PRĄD, CIERPLIWOŚĆ)
+    // 4H. GŁÓWNA PĘTLA SYMULACJI v3.7 ADAPTIVE+ (DYREKTOR AI, PRĄD, CIERPLIWOŚĆ)
     // -----------------------------------------------------------------------
     function tickFrame(dt) {
       if (destroyed || !canvasApi) return;
@@ -4898,7 +5249,7 @@
       else if (state.lampPower > targetLamp) state.lampPower = Math.max(targetLamp, state.lampPower - dt * lampSpeed);
 
       if (screen === 'menu') {
-        state.cameraX = CENTER_CAM_X + Math.sin(elapsedTime * 0.16) * 960;
+        state.cameraX = CENTER_CAM_X + Math.sin(elapsedTime * 0.14) * 1240;
         gfx.renderScene(canvasApi.ctx, canvasApi.width, canvasApi.height, session, state, settings, elapsedTime);
         return;
       }
@@ -4908,7 +5259,7 @@
       state.underBlend += (targetUnder - state.underBlend) * Math.min(1, dt * 12);
       if (Math.abs(targetUnder - state.underBlend) < 0.004) state.underBlend = targetUnder;
 
-      const camSpeed = 1060;
+      const camSpeed = 1080;
       let moveDelta = 0;
       if (keysDown.has('a') || keysDown.has('arrowleft')) moveDelta -= camSpeed * dt;
       if (keysDown.has('d') || keysDown.has('arrowright')) moveDelta += camSpeed * dt;
@@ -4958,7 +5309,10 @@
         checkPhysicalScannerSweep();
       }
 
-      const hardModalPause = modalBlocking && (state.modalType === 'settings' || state.modalType === 'shop' || state.modalType === 'upgrades' || state.modalType === 'decor' || state.modalType === 'report');
+      const hardModalPause = modalBlocking && (
+        state.modalType === 'settings' || state.modalType === 'shop' || state.modalType === 'upgrades' ||
+        state.modalType === 'decor' || state.modalType === 'ledger' || state.modalType === 'report'
+      );
       const softModalSlow = modalBlocking && (state.modalType === 'id' || state.modalType === 'magnifier');
 
       if (session.phase === 'open' && !hardModalPause) {
@@ -4967,15 +5321,18 @@
 
         const dayEvt = kli.getDayEventById(session.dayEvent || 'normal');
 
-        // Inteligentny Dyrektor Rozgrywki: moduluje trudność i marżę wyłącznie między klientami
+        // Inteligentny Dyrektor Rozgrywki v3.7: moduluje trudność i marżę wyłącznie między klientami
         const canShiftSafely = !state.activeClient && state.trayItems.length === 0 && !state.dragging && !state.heldItem;
-        const dirShift = director.tick(simDt, session, dayEvt, canShiftSafely);
+        const dirShift = director.tick(simDt, session, dayEvt, canShiftSafely, getLowStockRatio());
         if (dirShift) {
           if (dirShift.marginChanged) recalcScannerTotal();
+          if (dirShift.diffChanged || dirShift.marginChanged) {
+            audio.playShiftPulse(dirShift.difficulty === 'hard' || dirShift.marginId === 'high');
+          }
           if (dirShift.toastText) ctx.toast(dirShift.toastText, dirShift.toastKind || 'info');
           if (dirShift.diffChanged || dirShift.marginChanged) {
             syncHudTop();
-            if (state.modalType === 'shop' && !state.modalMinimized) renderModal();
+            if ((state.modalType === 'shop' || state.modalType === 'ledger') && !state.modalMinimized) renderModal();
           }
         }
 
@@ -5010,6 +5367,18 @@
         } else {
           const cli = state.activeClient;
           kli.tickClientAnim(cli, simDt, session);
+
+          // Żywa reakcja klienta w godzinie szczytu, gdy cierpliwość spadnie poniżej 30%
+          if (!cli._impatientWarned && cli.state !== 'leaving' && dane.getDifficultySpec(session).patienceEnabled) {
+            const patLeft = 1 - ((cli.waitTimeSec || 0) / Math.max(25, cli.patienceMaxSec || 60));
+            if (patLeft <= 0.30) {
+              cli._impatientWarned = true;
+              cli.currentSpeech = 'Halo, trochę szybciej proszę! Zaraz mi autobus ucieknie!';
+              cli.talkTimer = 1.8;
+              audio.playDialogTick();
+              syncClientBubble();
+            }
+          }
 
           if (state.terminalStatus === 'processing') {
             state.terminalProcessTimer -= dt;
