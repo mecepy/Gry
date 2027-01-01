@@ -4088,4 +4088,393 @@
     worldToScreen,
     renderScene
   });
+/* ==========================================================================
+   ROZSZERZENIE MODUŁOWE v3.7: KARTA PODGLĄDU PRODUKTÓW I URZĄDZEŃ (TOOLTIP HD)
+   Wklej na samym dole pliku gra-kiosk-grafika.js (nie wymaga zmian w gra-kiosk.js)
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const base = window.KioskGrafika;
+  if (!base || base.__hasHoverTooltipV37) return;
+
+  function D() { return window.KioskDane; }
+  function P() { return window.KioskProdukty || null; }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function rRect(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r || 0, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  const CATEGORY_LABELS_PL = Object.freeze({
+    drobne:      'Drobiazgi przy kasie',
+    slodycze:    'Słodycze',
+    bilety:      'Bilety komunikacji ZTM',
+    tyton:       'Wyroby tytoniowe (18+)',
+    vape:        'Strefa Vape (18+)',
+    alkohol:     'Alkohol 100 ml (18+)',
+    napoje:      'Napoje z lodówki',
+    kawa:        'Kawa i Herbata na wynos',
+    prasa:       'Prasa i krzyżówki',
+    zdrapki:     'Zdrapki loteryjne (18+)',
+    slone:       'Słone przekąski',
+    jedzenie:    'Jedzenie i wypieki',
+    pod_lada:    'Zaplecze pod ladą',
+    elektronika: 'Akcesoria GSM',
+    hobby:       'Retro i Hobby',
+    domowe:      'Artykuły domowe i pogodowe'
+  });
+
+  const TAG_LABELS_PL = Object.freeze({
+    slodkie: 'Słodkie', slone: 'Słone', zimne: 'Zimne', cieple: 'Ciepłe',
+    ostre: 'Ostre', czekolada: 'Czekolada', owoc: 'Owocowe', mieta: 'Miętowe',
+    mocne: 'Mocne', lekkie: 'Lekkie', tanie: 'Tanie', premium: 'Premium',
+    higiena: 'Higiena', apteczka: 'Apteczka', biurowe: 'Biurowe', poczta: 'Poczta',
+    retro: 'Retro', gsm: 'GSM', deszcz: 'Na deszcz', slonce: 'Na słońce',
+    konkretne: 'Syte', zdrowe: 'Zdrowe', gazowane: 'Gazowane', wypiek: 'Wypiek',
+    ogien: 'Do ognia', bilet: 'Przejazd', prasa: 'Do czytania', zdrapka: 'Loteria',
+    naprawa: 'Naprawa', auto: 'Do auta', kawa: 'Kawa', herbata: 'Herbata',
+    yerba: 'Yerba', energetyk: 'Energetyk', zero: 'Bez cukru', duze: 'Duże'
+  });
+
+  const ZONE_TOOLTIPS = Object.freeze({
+    radio:        { title: 'Radio PRL Unitra',     desc: 'LPM: zmień stację FM [N] · PPM: wycisz [M]', rectKey: 'radioRect' },
+    light_switch: { title: 'Włącznik świetlówek',  desc: 'Kliknij lub [L], aby włączyć / zgasić lampy', rectKey: 'lightSwitchRect' },
+    cloth:        { title: 'Szmatka z mikrofibry', desc: 'Kliknij, by przetrzeć szybę (+2 Renomy za błysk)', rectKey: 'clothRect' },
+    notebook:     { title: 'Zeszyt Hurtowni',      desc: 'Zamów dostawy towarów i ustaw HIT DNIA [B]', rectKey: 'notebookRect' },
+    register:     { title: 'Kasa Fiskalna POS-99', desc: 'Otwórz panel kasy [Tab] · odetkaj zacięty paragon', rectKey: 'registerRect' },
+    terminal:     { title: 'Terminal Płatniczy',   desc: 'Płatności kartą zbliżeniową, paczki i doładowania', rectKey: 'terminalRect' },
+    scanner:      { title: 'Skaner Kodów',         desc: 'Przeciągnij towar przez wiązkę przed tacką', rectKey: 'scannerRect' },
+    uv_lamp:      { title: 'Lampa UV Banku Mecepy', desc: 'Sprawdź banknoty pod ultrafioletem (+5 Renomy)', customRect: () => base.UV_LAMP_RECT }
+  });
+
+  // Automatyczne wykrywanie, czy kursor myszy znajduje się faktycznie nad płótnem gry
+  let pointerOverCanvas = false;
+  let pointerIsTouch = false;
+
+  document.addEventListener('pointermove', (e) => {
+    pointerIsTouch = e.pointerType === 'touch';
+    if (pointerIsTouch) { pointerOverCanvas = false; return; }
+    const t = e.target;
+    pointerOverCanvas = Boolean(t && t.tagName === 'CANVAS' && t.closest && t.closest('.ksk-canvas-wrap'));
+  }, true);
+
+  document.addEventListener('pointerleave', () => { pointerOverCanvas = false; }, true);
+  window.addEventListener('blur', () => { pointerOverCanvas = false; });
+
+  const anim = { key: null, alpha: 0, lastTime: 0 };
+
+  function wrapLines(ctx, text, maxW, maxLines = 2) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const lines = [];
+    let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = `${cur} ${words[i]}`;
+      if (ctx.measureText(test).width <= maxW) {
+        cur = test;
+      } else {
+        lines.push(cur);
+        cur = words[i];
+        if (lines.length >= maxLines - 1) {
+          const rest = [cur].concat(words.slice(i + 1)).join(' ');
+          let trimmed = rest;
+          while (trimmed.length > 3 && ctx.measureText(`${trimmed}…`).width > maxW) {
+            trimmed = trimmed.slice(0, -1);
+          }
+          lines.push(trimmed === rest ? rest : `${trimmed}…`);
+          return lines;
+        }
+      }
+    }
+    lines.push(cur);
+    return lines;
+  }
+
+  function drawZoneTooltip(ctx, viewW, viewH, zoneKey, activeCamX, alpha) {
+    const spec = ZONE_TOOLTIPS[zoneKey];
+    if (!spec) return;
+    const rect = typeof spec.customRect === 'function'
+      ? spec.customRect()
+      : (base.LAYOUT && base.LAYOUT[spec.rectKey]);
+    if (!rect) return;
+
+    const topPt = base.worldToScreen(rect.x + rect.w * 0.5, rect.y, viewW, viewH, activeCamX);
+    const botPt = base.worldToScreen(rect.x + rect.w * 0.5, rect.y + rect.h, viewW, viewH, activeCamX);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '800 11.5px "Space Grotesk", sans-serif';
+    const titleW = ctx.measureText(spec.title).width;
+    ctx.font = '600 9.8px Inter, sans-serif';
+    const descW = ctx.measureText(spec.desc).width;
+
+    const cardW = clamp(Math.ceil(Math.max(titleW, descW) + 24), 160, Math.min(280, viewW - 20));
+    const cardH = 44;
+    const preferAbove = (topPt.y - cardH - 12) >= 54;
+    const slideOff = (1 - alpha) * (preferAbove ? 5 : -5);
+    const cardX = clamp(Math.round(topPt.x - cardW * 0.5), 10, Math.max(10, viewW - cardW - 10));
+    const cardY = preferAbove
+      ? Math.max(52, Math.round(topPt.y - cardH - 10 + slideOff))
+      : Math.min(viewH - cardH - 10, Math.round(botPt.y + 10 + slideOff));
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    rRect(ctx, cardX + 2, cardY + 4, cardW, cardH, 7); ctx.fill();
+
+    const bgG = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+    bgG.addColorStop(0, 'rgba(15, 29, 25, 0.96)');
+    bgG.addColorStop(1, 'rgba(8, 14, 17, 0.97)');
+    ctx.fillStyle = bgG;
+    rRect(ctx, cardX, cardY, cardW, cardH, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(230, 184, 92, 0.68)'; ctx.lineWidth = 1.4; ctx.stroke();
+
+    ctx.fillStyle = '#fef08a'; ctx.font = '800 11.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(spec.title, cardX + 11, cardY + 18);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '600 9.6px Inter, sans-serif';
+    ctx.fillText(spec.desc, cardX + 11, cardY + 34);
+    ctx.restore();
+  }
+
+  function drawProductTooltip(ctx, viewW, viewH, session, settings, prodId, inUnderView, activeCamX, alpha, time) {
+    const dane = D();
+    const prodMod = P();
+    const products = (prodMod && typeof prodMod.getAllProducts === 'function')
+      ? prodMod.getAllProducts()
+      : (dane && dane.PRODUCTS) || [];
+    const prod = (prodMod && typeof prodMod.getProductById === 'function' && prodMod.getProductById(prodId))
+      || (dane && dane.PRODUCT_MAP && dane.PRODUCT_MAP.get(prodId));
+    if (!prod || !dane || !dane.isProductUnlocked(session, prod.id)) return;
+
+    const isUnderProd = typeof dane.isUnderZone === 'function' ? dane.isUnderZone(prod.zone) : (prod.zone === 'under');
+    if (isUnderProd !== inUnderView) return;
+
+    const slot = base.resolveProductSlotRect(prod, products);
+    const topPt = base.worldToScreen(slot.x + slot.w * 0.5, slot.y, viewW, viewH, activeCamX);
+    const botPt = base.worldToScreen(slot.x + slot.w * 0.5, slot.y + slot.h, viewW, viewH, activeCamX);
+
+    const stock = Math.max(0, Number(session.stock[prod.id]) || 0);
+    const isHit = Boolean(session.hitOfDayProdId && session.hitOfDayProdId === prod.id);
+    const mkt = typeof dane.getProductMarketInfo === 'function' ? dane.getProductMarketInfo(session, prod) : null;
+    const effPriceGr = mkt ? mkt.effectivePriceGr : prod.priceGr;
+    const trend = mkt ? mkt.retailTrend : 0;
+
+    const catLabel = CATEGORY_LABELS_PL[prod.cat] || 'Towar kioskowy';
+    const descRaw = Array.isArray(prod.aliases) && prod.aliases.length > 0
+      ? `Klienci proszą o: ${prod.aliases.join(' / ')}.`
+      : `Produkt z działu: ${catLabel.toLowerCase()}.`;
+
+    const niceTags = [];
+    if (Array.isArray(prod.tags)) {
+      for (let i = 0; i < prod.tags.length && niceTags.length < 4; i++) {
+        const lbl = TAG_LABELS_PL[prod.tags[i]];
+        if (lbl && niceTags.indexOf(lbl) < 0) niceTags.push(lbl);
+      }
+    }
+
+    const cardW = Math.min(286, Math.max(226, viewW - 24));
+    ctx.save();
+    ctx.font = '600 10.2px Inter, sans-serif';
+    const descLines = wrapLines(ctx, descRaw, cardW - 24, 2);
+
+    const hasTagsRow = niceTags.length > 0;
+    const cardH = 82 + descLines.length * 13.5 + (hasTagsRow ? 22 : 0);
+
+    const preferAbove = (topPt.y - cardH - 14) >= 56;
+    const slideOff = (1 - alpha) * (preferAbove ? 6 : -6);
+    const cardX = clamp(Math.round(topPt.x - cardW * 0.5), 10, Math.max(10, viewW - cardW - 10));
+    const cardY = preferAbove
+      ? Math.max(54, Math.round(topPt.y - cardH - 12 + slideOff))
+      : Math.min(viewH - cardH - 10, Math.round(botPt.y + 12 + slideOff));
+    const arrowX = clamp(topPt.x, cardX + 18, cardX + cardW - 18);
+
+    ctx.globalAlpha = alpha;
+
+    // Cień
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    rRect(ctx, cardX + 3, cardY + 5, cardW, cardH, 8); ctx.fill();
+
+    // Korpus karty w stylistyce Kiosku Mecepy
+    const bgG = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
+    bgG.addColorStop(0, 'rgba(15, 29, 25, 0.97)');
+    bgG.addColorStop(1, 'rgba(8, 14, 17, 0.98)');
+    ctx.fillStyle = bgG;
+    rRect(ctx, cardX, cardY, cardW, cardH, 8); ctx.fill();
+
+    // Strzałka wskazująca produkt
+    ctx.fillStyle = preferAbove ? 'rgba(8, 14, 17, 0.98)' : 'rgba(15, 29, 25, 0.97)';
+    ctx.beginPath();
+    if (preferAbove) {
+      ctx.moveTo(arrowX - 7, cardY + cardH - 0.5);
+      ctx.lineTo(arrowX + 7, cardY + cardH - 0.5);
+      ctx.lineTo(arrowX, cardY + cardH + 7);
+    } else {
+      ctx.moveTo(arrowX - 7, cardY + 0.5);
+      ctx.lineTo(arrowX + 7, cardY + 0.5);
+      ctx.lineTo(arrowX, cardY - 7);
+    }
+    ctx.closePath(); ctx.fill();
+
+    // Ramka i pasek koloru produktu
+    const borderCol = isHit ? '#fde047' : (stock <= 0 ? '#f87171' : 'rgba(230, 184, 92, 0.78)');
+    ctx.strokeStyle = borderCol; ctx.lineWidth = 1.6;
+    rRect(ctx, cardX, cardY, cardW, cardH, 8); ctx.stroke();
+
+    ctx.fillStyle = prod.col1 || '#e6b85c';
+    rRect(ctx, cardX + 2, cardY + 8, 3.5, cardH - 16, 2); ctx.fill();
+
+    // Miniaturka HD
+    const thX = cardX + 12, thY = cardY + 10, thS = 40;
+    ctx.fillStyle = 'rgba(6, 11, 14, 0.92)';
+    rRect(ctx, thX, thY, thS, thS, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(230, 184, 92, 0.36)'; ctx.lineWidth = 1; ctx.stroke();
+    base.drawProduct(ctx, prod, thX + 2, thY + 2, thS - 4, thS - 4, {
+      quality: (settings && settings.graphicsQuality) || 'ultra',
+      time
+    });
+
+    // Plakietki 18+ / HIT
+    let rightEdge = cardX + cardW - 10;
+    if (prod.age18) {
+      const bw = 28;
+      ctx.fillStyle = '#dc2626';
+      rRect(ctx, rightEdge - bw, cardY + 10, bw, 15, 3); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('18+', rightEdge - bw * 0.5, cardY + 20.5);
+      rightEdge -= (bw + 4);
+    }
+    if (isHit) {
+      const bw = 32;
+      ctx.fillStyle = '#eab308';
+      rRect(ctx, rightEdge - bw, cardY + 10, bw, 15, 3); ctx.fill();
+      ctx.fillStyle = '#090d16'; ctx.font = '900 8px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('★ HIT', rightEdge - bw * 0.5, cardY + 20.5);
+      rightEdge -= (bw + 4);
+    }
+
+    // Nazwa, kategoria i stan
+    const textX = thX + thS + 9;
+    const maxNameW = Math.max(80, rightEdge - textX - 2);
+    ctx.font = '800 12.5px "Space Grotesk", sans-serif';
+    let nameStr = prod.name || prod.shortName || 'Produkt';
+    while (nameStr.length > 4 && ctx.measureText(nameStr).width > maxNameW) {
+      nameStr = `${nameStr.slice(0, -2)}…`;
+    }
+    ctx.fillStyle = '#fef3c7'; ctx.textAlign = 'left';
+    ctx.fillText(nameStr, textX, cardY + 22.5);
+
+    ctx.font = '700 9.5px Inter, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(catLabel, textX, cardY + 36.5);
+
+    ctx.font = '800 9px "Space Grotesk", monospace';
+    ctx.fillStyle = stock <= 0 ? '#f87171' : (stock <= 2 ? '#facc15' : '#4ade80');
+    ctx.fillText(stock <= 0 ? 'Brak na półce (zamów w Hurtowni)' : `Na półce: ${stock} szt.`, textX, cardY + 49);
+
+    // Linia podziału
+    const divY = cardY + 56;
+    ctx.strokeStyle = 'rgba(230, 184, 92, 0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cardX + 12, divY); ctx.lineTo(cardX + cardW - 12, divY); ctx.stroke();
+
+    // Opis słowny (jak proszą klienci)
+    let curY = divY + 13.5;
+    ctx.font = '600 10.2px Inter, sans-serif';
+    ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'left';
+    for (let i = 0; i < descLines.length; i++) {
+      ctx.fillText(descLines[i], cardX + 12, curY);
+      curY += 13.5;
+    }
+
+    // Pigułki cech
+    if (hasTagsRow) {
+      let tx = cardX + 12;
+      const ty = curY - 3;
+      ctx.font = '700 8.5px Inter, sans-serif';
+      for (let i = 0; i < niceTags.length; i++) {
+        const tLabel = niceTags[i];
+        const tw = ctx.measureText(tLabel).width + 11;
+        if (tx + tw > cardX + cardW - 10) break;
+        ctx.fillStyle = 'rgba(36, 92, 70, 0.55)';
+        rRect(ctx, tx, ty, tw, 15, 3.5); ctx.fill();
+        ctx.strokeStyle = 'rgba(134, 239, 172, 0.35)'; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.fillStyle = '#dcfce7'; ctx.textAlign = 'center';
+        ctx.fillText(tLabel, tx + tw * 0.5, ty + 10.5);
+        tx += tw + 4;
+      }
+    }
+
+    // Stopka z ceną
+    const footY = cardY + cardH - 8;
+    const trendTxt = trend > 0 ? ' ▲' : (trend < 0 ? ' ▼' : '');
+    ctx.font = '800 11.5px "Space Grotesk", monospace';
+    ctx.fillStyle = trend > 0 ? '#fca5a5' : (trend < 0 ? '#4ade80' : '#fef08a');
+    ctx.textAlign = 'left';
+    ctx.fillText(`Cena: ${dane.formatPln(effPriceGr)}${trendTxt}`, cardX + 12, footY);
+
+    ctx.font = '700 8.8px Inter, sans-serif';
+    ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right';
+    ctx.fillText(stock > 0 ? 'Chwyć → Skaner → Tacka' : 'Hurtownia [B / O]', cardX + cardW - 12, footY);
+
+    ctx.restore();
+  }
+
+  function renderHoverOverlay(ctx, viewW, viewH, session, state, settings, time) {
+    const dt = anim.lastTime > 0 ? clamp(time - anim.lastTime, 0, 0.1) : 0.016;
+    anim.lastTime = time;
+
+    const blend = clamp(Number(state && state.underBlend) || 0, 0, 1);
+    const transitioning = blend > 0.08 && blend < 0.92;
+    const modalBlocking = Boolean(state && state.modalType && !state.modalMinimized);
+    const canShow = Boolean(
+      pointerOverCanvas && !pointerIsTouch && !transitioning &&
+      session && session.phase === 'open' &&
+      state && !state.dragging && !modalBlocking
+    );
+
+    let desiredKey = null;
+    if (canShow) {
+      if (state.hoverProductId) desiredKey = `p:${state.hoverProductId}`;
+      else if (blend < 0.5 && state.hoverZone && ZONE_TOOLTIPS[state.hoverZone]) desiredKey = `z:${state.hoverZone}`;
+    }
+
+    if (!desiredKey) {
+      anim.alpha = Math.max(0, anim.alpha - dt * 11);
+      if (anim.alpha <= 0.02) { anim.key = null; return; }
+    } else {
+      if (anim.key !== desiredKey) {
+        anim.key = desiredKey;
+        anim.alpha = 0.25;
+      }
+      anim.alpha = Math.min(1, anim.alpha + dt * 9.5);
+    }
+
+    if (!anim.key) return;
+
+    const inUnderView = blend >= 0.5;
+    const defaultCenterX = 1200 + base.SHIFT_X;
+    const activeCamX = inUnderView
+      ? ((state && state.underCameraX !== undefined) ? state.underCameraX : defaultCenterX)
+      : ((state && state.cameraX !== undefined) ? state.cameraX : defaultCenterX);
+
+    if (anim.key.startsWith('p:')) {
+      drawProductTooltip(ctx, viewW, viewH, session, settings, anim.key.slice(2), inUnderView, activeCamX, anim.alpha, time);
+    } else if (anim.key.startsWith('z:') && !inUnderView) {
+      drawZoneTooltip(ctx, viewW, viewH, anim.key.slice(2), activeCamX, anim.alpha);
+    }
+  }
+
+  const origRenderScene = base.renderScene;
+  window.KioskGrafika = Object.freeze(Object.assign({}, base, {
+    __hasHoverTooltipV37: true,
+    renderScene(ctx, viewW, viewH, session, state, settings, time) {
+      origRenderScene(ctx, viewW, viewH, session, state, settings, time);
+      renderHoverOverlay(ctx, viewW, viewH, session, state, settings, time);
+    }
+  }));
 })();
