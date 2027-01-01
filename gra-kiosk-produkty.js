@@ -1,9 +1,10 @@
 /* ==========================================================================
-   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Katalog Produktów v3.4
-   Plik: gra-kiosk-produkty.js (v3.4 MASTERPIECE+ — Część 1/2)
+   MECEPY GRY — Kiosk Mecepy (Symulator Kiosku 2D): Katalog Produktów v3.7
+   Plik: gra-kiosk-produkty.js (v3.7 MASTERPIECE+ — Część 1/3)
    Silnik materiałów PBR-2D (DPR do 3.5×, zgrzewy folii, załamania światła,
-   szkło, metal, hologramy, cienie kontaktowe) + Kształty 1–24
-   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.4+)
+   szkło, metal, hologramy, fazowane krawędzie, faktura papieru, cienie
+   kontaktowe) + Kształty 1–20 (pełna obsługa 79 towarów / 61 kształtów HD)
+   Wymaga: window.KioskDane (gra-kiosk-dane.js v3.6+)
    Zero emoji · 100% Canvas 2D
    Eksport globalny: window.KioskProdukty
    ========================================================================== */
@@ -21,7 +22,7 @@
   const SHAPE_DRAWERS = Object.create(null);
 
   // =========================================================================
-  // 1. NARZĘDZIA KOLORU I MATERIAŁÓW PBR-2D (FOLIA, SZKŁO, METAL, 2.5D)
+  // 1. NARZĘDZIA KOLORU I MATERIAŁÓW PBR-2D (FOLIA, SZKŁO, METAL, PAPIER, 2.5D)
   // =========================================================================
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -138,6 +139,32 @@
     ctx.restore();
   }
 
+  function drawInnerBevel(ctx, x, y, w, h, r, topAlpha = 0.34, botAlpha = 0.26) {
+    ctx.save();
+    rRect(ctx, x + 1.1, y + 1.1, w - 2.2, h - 2.2, Math.max(0, (r || 0) - 1));
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, `rgba(255,255,255,${topAlpha.toFixed(2)})`);
+    g.addColorStop(0.45, 'rgba(255,255,255,0)');
+    g.addColorStop(1, `rgba(0,0,0,${botAlpha.toFixed(2)})`);
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPaperGrain(ctx, x, y, w, h, density = 32, alpha = 0.08) {
+    ctx.save();
+    for (let i = 0; i < density; i++) {
+      const gx = x + ((i * 29 + 11) % Math.max(1, Math.floor(w - 2)));
+      const gy = y + ((i * 43 + 7) % Math.max(1, Math.floor(h - 2)));
+      ctx.fillStyle = (i % 2 === 0)
+        ? `rgba(255,255,255,${(alpha * 0.9).toFixed(3)})`
+        : `rgba(15,23,42,${alpha.toFixed(3)})`;
+      ctx.fillRect(gx, gy, 1.4, 0.9);
+    }
+    ctx.restore();
+  }
+
   function drawMiniBarcode(ctx, x, y, w, h, dark = '#0f172a') {
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
@@ -184,7 +211,7 @@
   }
 
   // =========================================================================
-  // 2. KSZTAŁTY PRODUKTÓW 1–24 (PRZESTRZEŃ ROBOCZA 120×120, WYSOKI DETAL)
+  // 2. KSZTAŁTY PRODUKTÓW 1–20 (PRZESTRZEŃ ROBOCZA 120×120, WYSOKI DETAL HD)
   // =========================================================================
 
   // --- 1. GUMA DO ŻUCIA (MIĘTOWA / OWOCOWA — PUDEŁKO 2.5D, CZYTELNA TYPOGRAFIA) ---
@@ -262,8 +289,7 @@
 
     ctx.strokeStyle = shadeHex(c3, -0.45); ctx.lineWidth = 1.4;
     rRect(ctx, 15, 25, 86, 68, 10); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = 0.9;
-    rRect(ctx, 16.4, 26.4, 83.2, 65.2, 9); ctx.stroke();
+    drawInnerBevel(ctx, 15, 25, 86, 68, 10, 0.36, 0.24);
   };
 
   // --- 2. BATON CZEKOLADOWY / ORZECHOWY ---
@@ -1279,6 +1305,7 @@
 
     ctx.save();
     rRect(ctx, 16, 12, 80, 92, 2.5); ctx.clip();
+    drawPaperGrain(ctx, 16, 12, 80, 92, 28, 0.06);
 
     ctx.fillStyle = '#b91c1c'; ctx.fillRect(20, 16, 72, 15);
     ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px "Space Grotesk", serif'; ctx.textAlign = 'center';
@@ -1576,8 +1603,8 @@
     ctx.fillRect(-44, -10, 4.5, 4);
     ctx.restore();
   };
-
-  // --- 21. CHUSTECZKI HIGIENICZNE ---
+  // === KONIEC CZĘŚCI 1/3 — WKLEJ CZĘŚĆ 2/3 BEZPOŚREDNIO PONIŻEJ ===
+   // --- 21. CHUSTECZKI HIGIENICZNE ---
   SHAPE_DRAWERS.tissues = function (ctx, p) {
     const c1 = p.col1, c3 = p.col3;
     drawContactShadow(ctx, 60, 96, 46, 8, 0.34);
@@ -1629,6 +1656,7 @@
 
     ctx.strokeStyle = 'rgba(2, 132, 199, 0.62)'; ctx.lineWidth = 1.25;
     rRect(ctx, 16, 30, 88, 60, 12); ctx.stroke();
+    drawInnerBevel(ctx, 16, 30, 88, 60, 12, 0.34, 0.18);
   };
 
   // --- 22. CHIPSY PAPRYKOWE ---
@@ -1750,6 +1778,7 @@
 
     ctx.strokeStyle = 'rgba(69,26,3,0.62)'; ctx.lineWidth = 1.2;
     rRect(ctx, 23, 19, 74, 82, 7); ctx.stroke();
+    drawInnerBevel(ctx, 23, 19, 74, 82, 7, 0.28, 0.22);
   };
 
   // --- 24. PALUSZKI SŁONE ---
@@ -1784,6 +1813,7 @@
 
     ctx.save();
     rRect(ctx, 25, 31, 66, 76, 4); ctx.clip();
+    drawPaperGrain(ctx, 25, 31, 66, 76, 22, 0.06);
 
     ctx.fillStyle = c2;
     ctx.beginPath(); ctx.moveTo(25, 52); ctx.lineTo(91, 44); ctx.lineTo(91, 74); ctx.lineTo(25, 82); ctx.closePath(); ctx.fill();
@@ -1803,9 +1833,10 @@
 
     ctx.strokeStyle = 'rgba(69,26,3,0.62)'; ctx.lineWidth = 1.2;
     rRect(ctx, 25, 31, 66, 76, 4); ctx.stroke();
+    drawInnerBevel(ctx, 25, 31, 66, 76, 4, 0.30, 0.20);
   };
-  // === KONIEC CZĘŚCI 1/2 — WKLEJ CZĘŚĆ 2/2 BEZPOŚREDNIO PONIŻEJ ===
-   // --- 25. CZEKOLADA MLECZNA 100G (NADERWANA FIOLETOWA PAPIERKA + SREBERKO + KOSTKI 3D) ---
+
+  // --- 25. CZEKOLADA MLECZNA 100G (NADERWANA FIOLETOWA PAPIERKA + SREBERKO + KOSTKI 3D) ---
   SHAPE_DRAWERS.chocolate = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 96, 49, 7, 0.38);
@@ -1856,6 +1887,7 @@
 
     ctx.strokeStyle = 'rgba(30, 10, 48, 0.68)'; ctx.lineWidth = 1.25;
     rRect(ctx, 13, 25, 58, 70, 4); ctx.stroke();
+    drawInnerBevel(ctx, 13, 25, 58, 70, 4, 0.28, 0.24);
   };
 
   // --- 26. CYGARETKI WANILIOWE 18+ (LAKIEROWANA KASETKA PREMIUM ZE ZŁOTYM TŁOCZENIEM) ---
@@ -1902,6 +1934,7 @@
 
     ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.25;
     rRect(ctx, x, y, w, h, 5); ctx.stroke();
+    drawInnerBevel(ctx, x, y, w, h, 5, 0.30, 0.28);
   };
 
   // --- 27. REKLAMÓWKA KIOSKOWA (PÓŁPRZEZROCZYSTA FOLIA HDPE Z FAŁDAMI I LOGO) ---
@@ -1984,6 +2017,7 @@
     topG.addColorStop(0, '#fffbeb'); topG.addColorStop(0.6, c1); topG.addColorStop(1, '#eab308');
     ctx.fillStyle = topG;
     rRect(ctx, -38, -22, 66, 40, 2.5); ctx.fill();
+    drawPaperGrain(ctx, -38, -22, 66, 40, 18, 0.06);
 
     ctx.strokeStyle = c2; ctx.lineWidth = 1.6;
     rRect(ctx, -34, -18, 58, 32, 1.5); ctx.stroke();
@@ -2503,6 +2537,7 @@
 
     ctx.strokeStyle = 'rgba(203,213,225,0.45)'; ctx.lineWidth = 1.25;
     rRect(ctx, 26, 14, 64, 92, 11); ctx.stroke();
+    drawInnerBevel(ctx, 26, 14, 64, 92, 11, 0.24, 0.30);
   };
 
   // --- 36. SŁUCHAWKI DOUSZNE ---
@@ -2559,6 +2594,7 @@
 
     ctx.strokeStyle = hexToRgba(c2, 0.65); ctx.lineWidth = 1.2;
     rRect(ctx, 15, 11, 86, 94, 7); ctx.stroke();
+    drawInnerBevel(ctx, 15, 11, 86, 94, 7, 0.24, 0.30);
   };
 
   // --- 37. STARTER SIM 5G ---
@@ -2621,6 +2657,7 @@
 
     ctx.strokeStyle = 'rgba(46, 16, 101, 0.72)'; ctx.lineWidth = 1.2;
     rRect(ctx, 17, 11, 86, 96, 7); ctx.stroke();
+    drawInnerBevel(ctx, 17, 11, 86, 96, 7, 0.28, 0.24);
   };
 
   // --- 38. TALIA KART KLASYCZNA ---
@@ -2847,6 +2884,7 @@
 
     ctx.save();
     rRect(ctx, 18, 11, 80, 94, 2.5); ctx.clip();
+    drawPaperGrain(ctx, 18, 11, 80, 94, 24, 0.05);
 
     ctx.fillStyle = 'rgba(253, 224, 71, 0.12)';
     for (let y = 36; y < 98; y += 7) {
@@ -3083,6 +3121,7 @@
 
     ctx.strokeStyle = 'rgba(69,26,3,0.72)'; ctx.lineWidth = 1.25;
     rRect(ctx, 25, 51, 68, 55, 7); ctx.stroke();
+    drawInnerBevel(ctx, 25, 51, 68, 55, 7, 0.30, 0.28);
   };
 
   // --- 45. CHOINKA ZAPACHOWA ---
@@ -3137,8 +3176,8 @@
     rRect(ctx, 22, 62, 76, 48, 4); ctx.stroke();
     drawGlossSweep(ctx, 22, 62, 76, 48, 0.22);
   };
-
-  // --- 46. ZUPKA CHIŃSKA OSTRA ---
+  // === KONIEC CZĘŚCI 2/3 — WKLEJ CZĘŚĆ 3/3 BEZPOŚREDNIO PONIŻEJ ===
+   // --- 46. ZUPKA CHIŃSKA OSTRA ---
   SHAPE_DRAWERS.ramen = function (ctx, p) {
     const c1 = p.col1, c2 = p.col2, c3 = p.col3;
     drawContactShadow(ctx, 60, 109, 34, 6, 0.40);
@@ -3253,6 +3292,7 @@
 
     ctx.strokeStyle = 'rgba(69,10,10,0.72)'; ctx.lineWidth = 1.2;
     rRect(ctx, 20, 12, 80, 95, 6); ctx.stroke();
+    drawInnerBevel(ctx, 20, 12, 80, 95, 6, 0.26, 0.26);
   };
 
   // --- 48. SŁOIK OGÓRKÓW KISZONYCH ---
@@ -3394,7 +3434,655 @@
   };
 
   // =========================================================================
-  // 3. DISPATCHER, CACHE OFFSCREEN (DPR 3.5×), PÓŁKA 18+ I CENÓWKI RYNKOWE v3.4
+  // 2B. 12 NOWYCH KSZTAŁTÓW HD (50–61: EKSPOZYTOR PRZY KASIE + STOJAK PODST.)
+  // =========================================================================
+
+  // --- 50. PLASTRY Z OPATRUNKIEM (PUDEŁKO APTECZNE 2.5D + WYSUNIĘTY PLASTER) ---
+  SHAPE_DRAWERS.plasters = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 62, 102, 46, 7.5, 0.36);
+
+    ctx.save();
+    ctx.translate(82, 54);
+    ctx.rotate(0.18);
+    const plG = ctx.createLinearGradient(-16, -24, 16, 24);
+    plG.addColorStop(0, '#f3d1a7'); plG.addColorStop(0.55, '#dfa874'); plG.addColorStop(1, '#b67d4a');
+    ctx.fillStyle = plG;
+    rRect(ctx, -14, -27, 28, 54, 13); ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 53, 15, 0.55)'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#fffbeb';
+    rRect(ctx, -9, -11, 18, 22, 2.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.fillStyle = 'rgba(120, 53, 15, 0.45)';
+    [[-6, -20], [0, -20], [6, -20], [-6, -15], [6, -15], [-6, 15], [6, 15], [-6, 20], [0, 20], [6, 20]].forEach(([dx, dy]) => {
+      ctx.beginPath(); ctx.arc(dx, dy, 1.0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.moveTo(82, 26); ctx.lineTo(88, 29); ctx.lineTo(88, 95); ctx.lineTo(82, 98); ctx.closePath(); ctx.fill();
+
+    const boxG = ctx.createLinearGradient(14, 24, 82, 98);
+    boxG.addColorStop(0, '#ffffff'); boxG.addColorStop(0.75, c2); boxG.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = boxG;
+    rRect(ctx, 14, 24, 68, 74, 5); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 14, 24, 68, 74, 5); ctx.clip();
+    drawPaperGrain(ctx, 14, 24, 68, 74, 20, 0.05);
+
+    const topG = ctx.createLinearGradient(14, 24, 82, 46);
+    topG.addColorStop(0, c1); topG.addColorStop(1, c3);
+    ctx.fillStyle = topG; ctx.fillRect(14, 24, 68, 22);
+
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('PLASTRY', 48, 38.5);
+
+    ctx.fillStyle = '#dcfce7'; ctx.beginPath(); ctx.arc(48, 63, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#16a34a';
+    rRect(ctx, 44.5, 53.5, 7, 19, 1.5); ctx.fill();
+    rRect(ctx, 38.5, 59.5, 19, 7, 1.5); ctx.fill();
+
+    ctx.fillStyle = '#334155'; ctx.font = '800 6.8px monospace';
+    ctx.fillText('WODOODPORNE', 48, 85);
+    ctx.fillStyle = c3; ctx.font = '900 7px "Space Grotesk", sans-serif';
+    ctx.fillText('10 SZT.', 48, 93.5);
+    drawGlossSweep(ctx, 14, 24, 68, 74, 0.24);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.52)'; ctx.lineWidth = 1.25;
+    rRect(ctx, 14, 24, 68, 74, 5); ctx.stroke();
+    drawInnerBevel(ctx, 14, 24, 68, 74, 5, 0.34, 0.18);
+  };
+
+  // --- 51. CUKIERKI MIĘTOWE (ROLKA ZE SREBERKIEM I PASTYLKAMI 3D) ---
+  SHAPE_DRAWERS.mints = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 88, 48, 9.5, 0.36);
+
+    ctx.save();
+    ctx.translate(60, 60);
+    ctx.rotate(-0.24);
+
+    for (let i = 1; i >= 0; i--) {
+      const px = 38 + i * 7;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath(); ctx.ellipse(px + 2.5, 0, 6.5, 15.5, 0, 0, Math.PI * 2); ctx.fill();
+      const mG = ctx.createRadialGradient(px - 2, -5, 1, px, 0, 16);
+      mG.addColorStop(0, '#ffffff'); mG.addColorStop(0.65, '#ecfdf5'); mG.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = mG;
+      ctx.beginPath(); ctx.ellipse(px, 0, 6.5, 15.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.45)'; ctx.lineWidth = 0.9; ctx.stroke();
+    }
+
+    const foilG = ctx.createLinearGradient(25, -16, 39, 16);
+    foilG.addColorStop(0, '#94a3b8'); foilG.addColorStop(0.45, '#f8fafc'); foilG.addColorStop(1, '#64748b');
+    ctx.fillStyle = foilG;
+    ctx.fillRect(26, -16, 11, 32);
+
+    drawFoilCrimp(ctx, -47, -15.5, 31, true, 7, -5.5, '#6ee7b7', c3);
+
+    const cylG = ctx.createLinearGradient(0, -17, 0, 17);
+    cylG.addColorStop(0, shadeHex(c3, -0.25));
+    cylG.addColorStop(0.24, shadeHex(c1, 0.35));
+    cylG.addColorStop(0.42, '#a7f3d0');
+    cylG.addColorStop(0.62, c1);
+    cylG.addColorStop(0.88, c3);
+    cylG.addColorStop(1, '#022c22');
+    ctx.fillStyle = cylG;
+    rRect(ctx, -47, -16.5, 76, 33, 4); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, -47, -16.5, 76, 33, 4); ctx.clip();
+    ctx.fillStyle = '#064e3b'; ctx.fillRect(-47, -16.5, 76, 5.5); ctx.fillRect(-47, 11, 76, 5.5);
+    ctx.fillStyle = c2; ctx.fillRect(-47, -11, 76, 1.5); ctx.fillRect(-47, 9.5, 76, 1.5);
+
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath(); ctx.ellipse(-34, 0, 7, 4, -0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-39, 2); ctx.lineTo(-29, -2); ctx.stroke();
+
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.font = '900 10.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('MIĘTÓWKI', 1, 4.8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('MIĘTÓWKI', 0, 3.8);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.30)';
+    ctx.fillRect(-47, -11, 76, 3.5);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(6, 78, 59, 0.72)'; ctx.lineWidth = 1.15;
+    rRect(ctx, -47, -16.5, 76, 33, 4); ctx.stroke();
+    ctx.restore();
+  };
+
+  // --- 52. POMADKA OCHRONNA (SZTYFT 3D Z ODSŁONIĘTYM BALSAMEM I SKUWKA OBOK) ---
+  SHAPE_DRAWERS.lipbalm = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 108, 36, 6, 0.36);
+
+    const capG = drawMetallicSheenVertical(ctx, 69, 48, 25, 58, c1, c3, 0.40);
+    ctx.fillStyle = capG;
+    rRect(ctx, 69, 48, 25, 58, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.62)'; ctx.lineWidth = 1.15; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(74, 52, 3.5, 50);
+
+    const sx = 28;
+    const waxG = ctx.createLinearGradient(sx + 6, 14, sx + 28, 38);
+    waxG.addColorStop(0, '#fffbeb'); waxG.addColorStop(0.55, c2); waxG.addColorStop(1, '#e7c686');
+    ctx.fillStyle = waxG;
+    ctx.beginPath();
+    ctx.moveTo(sx + 7, 25);
+    ctx.quadraticCurveTo(sx + 16, 10, sx + 26, 16);
+    ctx.lineTo(sx + 26, 40); ctx.lineTo(sx + 7, 40);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(180, 130, 60, 0.55)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath(); ctx.ellipse(sx + 16.5, 19.5, 7, 3.5, -0.35, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = drawMetallicSheenVertical(ctx, sx + 4, 36, 25, 10, '#f8fafc', '#94a3b8', 0.45);
+    ctx.fillRect(sx + 4, 36, 25, 10);
+
+    const tubeG = drawMetallicSheenVertical(ctx, sx + 1, 44, 31, 52, '#f8fafc', '#cbd5e1', 0.45);
+    ctx.fillStyle = tubeG;
+    rRect(ctx, sx + 1, 44, 31, 52, 3); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, sx + 1, 44, 31, 52, 3); ctx.clip();
+    ctx.fillStyle = c1; ctx.fillRect(sx + 1, 52, 31, 30);
+    ctx.fillStyle = '#fde047'; ctx.fillRect(sx + 1, 52, 31, 2.5); ctx.fillRect(sx + 1, 79.5, 31, 2.5);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 7.2px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CARE', sx + 16.5, 65.5);
+    ctx.fillStyle = '#bae6fd'; ctx.font = '800 5.5px monospace';
+    ctx.fillText('BALM SPF', sx + 16.5, 74.5);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)'; ctx.lineWidth = 1.15;
+    rRect(ctx, sx + 1, 44, 31, 52, 3); ctx.stroke();
+
+    const dialG = drawMetallicSheenVertical(ctx, sx + 1, 95, 31, 12, c1, c3, 0.35);
+    ctx.fillStyle = dialG;
+    rRect(ctx, sx + 1, 95, 31, 12, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.85;
+    for (let rx = sx + 5; rx <= sx + 28; rx += 4.5) {
+      ctx.beginPath(); ctx.moveTo(rx, 97); ctx.lineTo(rx, 105); ctx.stroke();
+    }
+  };
+
+  // --- 53. CHUSTECZKI NAWILŻANE (PODUSZKOWA PACZKA Z KLAPKĄ I ALOESEM) ---
+  SHAPE_DRAWERS.wetwipes = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 96, 48, 8.5, 0.36);
+
+    drawFoilCrimp(ctx, 14, 32, 54, true, 10, -5.5, '#67e8f9', c3);
+    drawFoilCrimp(ctx, 106, 32, 54, true, 10, 5.5, '#67e8f9', c3);
+
+    const bg = ctx.createLinearGradient(14, 28, 106, 90);
+    bg.addColorStop(0, '#a5f3fc'); bg.addColorStop(0.32, c1); bg.addColorStop(0.76, c3); bg.addColorStop(1, '#083344');
+    ctx.fillStyle = bg;
+    rRect(ctx, 14, 28, 92, 62, 10); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 14, 28, 92, 62, 10); ctx.clip();
+
+    ctx.fillStyle = c2;
+    ctx.beginPath();
+    ctx.moveTo(14, 58); ctx.bezierCurveTo(42, 48, 76, 68, 106, 54);
+    ctx.lineTo(106, 90); ctx.lineTo(14, 90); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    rRect(ctx, 35, 34, 50, 22, 11); ctx.fill();
+    ctx.strokeStyle = c3; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.beginPath(); ctx.arc(80, 45, 7, -Math.PI * 0.5, Math.PI * 0.5); ctx.fill();
+    ctx.fillStyle = '#0369a1'; ctx.font = '900 7.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('FRESH', 57, 44.5);
+    ctx.fillStyle = '#16a34a'; ctx.font = '800 5.5px Inter, sans-serif';
+    ctx.fillText('OPEN ▸', 57, 51.8);
+
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath(); ctx.moveTo(27, 63); ctx.quadraticCurveTo(33, 72, 27, 77); ctx.quadraticCurveTo(21, 72, 27, 63); ctx.fill();
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath(); ctx.ellipse(92, 72, 7.5, 3.8, -0.5, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#0f172a'; ctx.font = '900 8.2px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('NAWILŻANE', 60, 72);
+    ctx.fillStyle = '#0369a1'; ctx.font = '800 6.2px monospace';
+    ctx.fillText('ALOES · 15 SZT.', 60, 82);
+
+    drawGlossSweep(ctx, 14, 28, 92, 62, 0.28);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(8, 51, 68, 0.65)'; ctx.lineWidth = 1.25;
+    rRect(ctx, 14, 28, 92, 62, 10); ctx.stroke();
+    drawInnerBevel(ctx, 14, 28, 92, 62, 10, 0.32, 0.22);
+  };
+
+  // --- 54. KOPERTA ZE ZNACZKIEM (KOPERTA C6, ZNACZEK Z PERFORACJĄ I STEMPEL) ---
+  SHAPE_DRAWERS.envelope = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 96, 48, 8, 0.32);
+
+    ctx.save();
+    ctx.translate(60, 60);
+    ctx.rotate(-0.07);
+
+    const envG = ctx.createLinearGradient(-48, -32, 48, 32);
+    envG.addColorStop(0, '#ffffff'); envG.addColorStop(0.65, c1); envG.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = envG;
+    rRect(ctx, -48, -31, 96, 62, 3); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, -48, -31, 96, 62, 3); ctx.clip();
+    drawPaperGrain(ctx, -48, -31, 96, 62, 26, 0.05);
+
+    for (let sx = -50; sx < 52; sx += 12) {
+      ctx.fillStyle = (Math.floor((sx + 50) / 12) % 2 === 0) ? c2 : '#2563eb';
+      ctx.beginPath(); ctx.moveTo(sx, 26); ctx.lineTo(sx + 7, 26); ctx.lineTo(sx + 4, 31); ctx.lineTo(sx - 3, 31); ctx.closePath(); ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-48, -31); ctx.lineTo(0, 2); ctx.lineTo(48, -31); ctx.stroke();
+
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(22, -25, 20, 23);
+    ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([2, 1.8]); ctx.lineWidth = 1.1;
+    ctx.strokeRect(22, -25, 20, 23); ctx.setLineDash([]);
+    ctx.fillStyle = c2; ctx.fillRect(24.5, -22.5, 15, 18);
+    ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(32, -14.5, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('MC', 32, -6.5);
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)'; ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.arc(17, -14, 9.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(17, -14, 6.5, 0, Math.PI * 2); ctx.stroke();
+    for (let fy = -18; fy <= -10; fy += 4) {
+      ctx.beginPath(); ctx.moveTo(-2, fy); ctx.quadraticCurveTo(4, fy - 2.5, 9, fy); ctx.stroke();
+    }
+
+    ctx.fillStyle = '#1d4ed8'; rRect(ctx, -42, -24, 34, 9.5, 1.5); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 5.6px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('PRIORYTET', -25, -17.3);
+
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-38, 4, 52, 2);
+    ctx.fillRect(-38, 10.5, 44, 2);
+    ctx.fillRect(-38, 17, 58, 2);
+
+    drawGlossSweep(ctx, -48, -31, 96, 62, 0.16);
+    ctx.restore();
+
+    ctx.strokeStyle = hexToRgba(c3, 0.65); ctx.lineWidth = 1.25;
+    rRect(ctx, -48, -31, 96, 62, 3); ctx.stroke();
+    ctx.restore();
+  };
+
+  // --- 55. ŻELKI OWOCOWE MINI (TOREBKA Z OKIENKIEM I KOLOROWYMI MISIAMI) ---
+  SHAPE_DRAWERS.gummies = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 107, 36, 6, 0.36);
+
+    drawFoilCrimp(ctx, 22, 16, 76, false, 13, -5, '#fef08a', c3);
+    drawFoilCrimp(ctx, 22, 102, 76, false, 13, 5, '#fef08a', c3);
+
+    const bagG = ctx.createLinearGradient(20, 16, 100, 102);
+    bagG.addColorStop(0, '#fde047'); bagG.addColorStop(0.45, c1); bagG.addColorStop(1, c3);
+    ctx.fillStyle = bagG;
+    rRect(ctx, 20, 16, 80, 86, 6); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 20, 16, 80, 86, 6); ctx.clip();
+
+    ctx.fillStyle = '#090d16'; rRect(ctx, 51, 19.5, 18, 4.5, 2.2); ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    rRect(ctx, 25, 27, 70, 18, 5); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#fef08a'; ctx.font = '900 10.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('ŻELKI MINI', 60, 39.5);
+
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.90)';
+    rRect(ctx, 27, 49, 66, 39, 8); ctx.fill();
+
+    const bears = [
+      [40, 62, '#ef4444', -0.25],
+      [60, 60, '#22c55e', 0.15],
+      [79, 63, '#f97316', 0.30],
+      [49, 76, '#eab308', -0.15],
+      [70, 77, '#ec4899', 0.20]
+    ];
+    bears.forEach(([bx, by, col, rot]) => {
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(rot);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(-4, -6.5, 2.4, 0, Math.PI * 2); ctx.arc(4, -6.5, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -3.5, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 3.8, 5.4, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.58)';
+      ctx.beginPath(); ctx.ellipse(-1.8, -4.5, 1.4, 1.0, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-2.0, 2.2, 1.6, 2.6, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.strokeStyle = c2; ctx.lineWidth = 1.4; rRect(ctx, 27, 49, 66, 39, 8); ctx.stroke();
+    ctx.fillStyle = '#451a03'; ctx.font = '800 6.2px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('OWOCOWE · 50g', 60, 96.5);
+
+    drawGlossSweep(ctx, 20, 16, 80, 86, 0.26);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(120, 53, 15, 0.65)'; ctx.lineWidth = 1.2;
+    rRect(ctx, 20, 16, 80, 86, 6); ctx.stroke();
+    drawInnerBevel(ctx, 20, 16, 80, 86, 6, 0.30, 0.22);
+  };
+
+  // --- 56. SOCZEK W KARTONIKU 200ML (TETRA PAK 2.5D + ZGIĘTA SŁOMKA + ROSA) ---
+  SHAPE_DRAWERS.juicebox = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 110, 34, 6, 0.38);
+
+    ctx.save();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(91, 92); ctx.lineTo(91, 20); ctx.lineTo(75, 11); ctx.stroke();
+    ctx.strokeStyle = c1; ctx.lineWidth = 2.0; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(91, 92); ctx.lineTo(91, 20); ctx.lineTo(75, 11); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    const sideG = ctx.createLinearGradient(79, 25, 92, 106);
+    sideG.addColorStop(0, shadeHex(c3, 0.05)); sideG.addColorStop(1, shadeHex(c3, -0.35));
+    ctx.fillStyle = sideG;
+    ctx.beginPath(); ctx.moveTo(79, 24); ctx.lineTo(90, 29); ctx.lineTo(90, 104); ctx.lineTo(79, 107); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = shadeHex(c1, 0.38);
+    ctx.beginPath(); ctx.moveTo(28, 24); ctx.lineTo(40, 19); ctx.lineTo(90, 24); ctx.lineTo(79, 28); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(41, 23, 2.2, 0, Math.PI * 2); ctx.fill();
+
+    const frontG = ctx.createLinearGradient(28, 24, 79, 107);
+    frontG.addColorStop(0, shadeHex(c1, 0.25)); frontG.addColorStop(0.55, c1); frontG.addColorStop(1, c3);
+    ctx.fillStyle = frontG;
+    rRect(ctx, 28, 24, 52, 83, 3); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 28, 24, 52, 83, 3); ctx.clip();
+
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(28, 24, 52, 19);
+    ctx.fillStyle = c3; ctx.font = '900 9px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('SOCZEK', 54, 37);
+
+    const apG = ctx.createRadialGradient(49, 61, 2, 54, 66, 17);
+    apG.addColorStop(0, '#fef08a'); apG.addColorStop(0.45, '#84cc16'); apG.addColorStop(1, '#15803d');
+    ctx.fillStyle = apG;
+    ctx.beginPath(); ctx.arc(54, 67, 15.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#14532d'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#78350f'; ctx.fillRect(53, 47, 2.4, 6.5);
+    ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.ellipse(59, 50, 5.5, 2.8, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(48, 60, 4.2, 2.4, -0.5, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#052e16'; ctx.fillRect(28, 88, 52, 19);
+    ctx.fillStyle = c2; ctx.font = '900 8px "Space Grotesk", monospace'; ctx.textAlign = 'center';
+    ctx.fillText('100% OWOC', 54, 97.5);
+    ctx.fillStyle = '#bbf7d0'; ctx.font = '700 6.2px monospace';
+    ctx.fillText('200 ml', 54, 104.5);
+
+    drawGlossSweep(ctx, 28, 24, 52, 83, 0.24);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(5, 46, 22, 0.65)'; ctx.lineWidth = 1.2;
+    rRect(ctx, 28, 24, 52, 83, 3); ctx.stroke();
+    drawInnerBevel(ctx, 28, 24, 52, 83, 3, 0.30, 0.20);
+    drawDroplets(ctx, [[34, 48, 1.8], [73, 55, 1.9], [36, 80, 1.6]]);
+  };
+
+  // --- 57. HERBATNIKI MAŚLANE (KLASYCZNA PACZKA Z ZĄBKOWANYMI HERBATNIKAMI) ---
+  SHAPE_DRAWERS.biscuits = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 92, 49, 8.5, 0.36);
+
+    drawFoilCrimp(ctx, 13, 31, 56, true, 10, -5.5, '#93c5fd', c3);
+    drawFoilCrimp(ctx, 107, 31, 56, true, 10, 5.5, '#93c5fd', c3);
+
+    const wrapG = ctx.createLinearGradient(13, 30, 107, 88);
+    wrapG.addColorStop(0, shadeHex(c1, 0.28)); wrapG.addColorStop(0.5, c1); wrapG.addColorStop(1, c3);
+    ctx.fillStyle = wrapG;
+    rRect(ctx, 13, 30, 94, 58, 5); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 13, 30, 94, 58, 5); ctx.clip();
+
+    ctx.fillStyle = '#eab308'; ctx.fillRect(13, 30, 94, 5); ctx.fillRect(13, 83, 94, 5);
+
+    const drawCookie = (cx, cy, rot) => {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+      const ckG = ctx.createLinearGradient(-15, -11, 15, 11);
+      ckG.addColorStop(0, '#fde68a'); ckG.addColorStop(0.55, '#d99a44'); ckG.addColorStop(1, '#9a5b1a');
+      ctx.fillStyle = ckG;
+      rRect(ctx, -15, -11, 30, 22, 3.5); ctx.fill();
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.1; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 251, 235, 0.55)'; ctx.lineWidth = 0.8;
+      rRect(ctx, -12, -8, 24, 16, 2); ctx.stroke();
+      ctx.fillStyle = '#78350f';
+      for (let gx = -8; gx <= 8; gx += 8) {
+        for (let gy = -4; gy <= 4; gy += 8) {
+          ctx.beginPath(); ctx.arc(gx, gy, 1.1, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    };
+    drawCookie(86, 54, 0.16);
+    drawCookie(80, 64, -0.10);
+
+    ctx.fillStyle = c2; rRect(ctx, 18, 39, 49, 40, 4); ctx.fill();
+    ctx.strokeStyle = '#eab308'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = c3; ctx.font = '900 7.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('HERBATNIKI', 42.5, 53);
+    ctx.fillStyle = '#b45309'; ctx.font = '800 6.8px Inter, sans-serif';
+    ctx.fillText('MAŚLANE', 42.5, 63);
+    ctx.fillStyle = '#475569'; ctx.font = '700 5.8px monospace';
+    ctx.fillText('PETIT · 50g', 42.5, 73);
+
+    drawGlossSweep(ctx, 13, 30, 94, 58, 0.24);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.62)'; ctx.lineWidth = 1.2;
+    rRect(ctx, 13, 30, 94, 58, 5); ctx.stroke();
+    drawInnerBevel(ctx, 13, 30, 94, 58, 5, 0.30, 0.22);
+  };
+
+  // --- 58. CHRUPKI KUKURYDZIANE (PĘKATA ŻÓŁTA PACZKA + CHRUPKI) ---
+  SHAPE_DRAWERS.cornpuffs = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 108, 39, 6.5, 0.36);
+
+    drawFoilCrimp(ctx, 22, 16, 76, false, 14, -5.5, '#fef08a', c3);
+    drawFoilCrimp(ctx, 22, 102, 76, false, 14, 5.5, '#fef08a', c3);
+
+    const traceBag = () => {
+      ctx.beginPath();
+      ctx.moveTo(22, 16); ctx.lineTo(98, 16);
+      ctx.bezierCurveTo(105, 44, 105, 74, 98, 102);
+      ctx.lineTo(22, 102);
+      ctx.bezierCurveTo(15, 74, 15, 44, 22, 16);
+      ctx.closePath();
+    };
+
+    traceBag();
+    const bagG = ctx.createLinearGradient(16, 16, 104, 16);
+    bagG.addColorStop(0, c3); bagG.addColorStop(0.26, '#fef08a'); bagG.addColorStop(0.55, c1); bagG.addColorStop(1, '#854d0e');
+    ctx.fillStyle = bagG; ctx.fill();
+
+    ctx.save();
+    traceBag(); ctx.clip();
+
+    ctx.fillStyle = '#15803d'; rRect(ctx, 23, 22, 74, 22, 5); ctx.fill();
+    ctx.strokeStyle = c2; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#fef08a'; ctx.font = '900 11.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CHRUPKI', 60, 35.5);
+    ctx.fillStyle = '#bbf7d0'; ctx.font = '800 5.5px Inter, sans-serif';
+    ctx.fillText('KUKURYDZIANE', 60, 42);
+
+    const puffs = [[42, 65, -0.4], [61, 61, 0.25], [76, 68, -0.55], [53, 76, 0.45]];
+    puffs.forEach(([px, py, rot]) => {
+      ctx.save(); ctx.translate(px, py); ctx.rotate(rot);
+      const pfG = ctx.createLinearGradient(0, -6, 0, 6);
+      pfG.addColorStop(0, '#fffbeb'); pfG.addColorStop(0.55, '#facc15'); pfG.addColorStop(1, '#ca8a04');
+      ctx.fillStyle = pfG;
+      rRect(ctx, -15, -5.5, 30, 11, 5.5); ctx.fill();
+      ctx.strokeStyle = 'rgba(133, 77, 14, 0.55)'; ctx.lineWidth = 0.85; ctx.stroke();
+      ctx.fillStyle = 'rgba(161, 98, 7, 0.35)';
+      ctx.fillRect(-8, -1.5, 2, 1.5); ctx.fillRect(0, 1, 2, 1.5); ctx.fillRect(7, -2, 2, 1.5);
+      ctx.restore();
+    });
+
+    ctx.fillStyle = '#713f12'; ctx.fillRect(15, 87, 90, 15);
+    ctx.fillStyle = '#fef9c3'; ctx.font = '800 6.5px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('LEKKIE · 60g', 60, 96.5);
+
+    drawGlossSweep(ctx, 16, 16, 88, 86, 0.26);
+    ctx.restore();
+
+    traceBag();
+    ctx.strokeStyle = 'rgba(113, 63, 18, 0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+  };
+
+  // --- 59. DRAŻE CZEKOLADOWE (KULTOWA FIOLETOWA PACZKA Z KULKAMI CZEKOLADOWYMI) ---
+  SHAPE_DRAWERS.dragees = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 106, 37, 6, 0.38);
+
+    drawFoilCrimp(ctx, 23, 18, 74, false, 12, -5, '#d8b4fe', c3);
+    drawFoilCrimp(ctx, 23, 100, 74, false, 12, 5, '#d8b4fe', c3);
+
+    const bg = drawMetallicSheenVertical(ctx, 22, 18, 76, 82, c1, c3, 0.28);
+    ctx.fillStyle = bg;
+    rRect(ctx, 22, 18, 76, 82, 6); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 22, 18, 76, 82, 6); ctx.clip();
+
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath(); ctx.moveTo(22, 24); ctx.lineTo(98, 20); ctx.lineTo(98, 43); ctx.lineTo(22, 47); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3b0764'; ctx.font = '900 12px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('DRAŻE', 60, 37);
+    ctx.fillStyle = '#78350f'; ctx.font = '800 5.6px Inter, sans-serif';
+    ctx.fillText('CZEKOLADOWE', 60, 44);
+
+    const balls = [[42, 63, 9], [60, 60, 9.5], [77, 64, 9], [50, 76, 9.5], [69, 77, 9]];
+    balls.forEach(([bx, by, br]) => {
+      const dg = ctx.createRadialGradient(bx - 3, by - 3, 1, bx, by, br);
+      dg.addColorStop(0, '#c08457'); dg.addColorStop(0.32, '#6b2f14'); dg.addColorStop(0.80, '#3b1506'); dg.addColorStop(1, '#1c0802');
+      ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      ctx.beginPath(); ctx.ellipse(bx - 3, by - 3.2, 2.6, 1.5, -0.5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    ctx.fillStyle = c2; ctx.font = '800 6.5px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('KAKAO & KOKOS · 70g', 60, 94.5);
+    drawGlossSweep(ctx, 22, 18, 76, 82, 0.25);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(59, 7, 100, 0.72)'; ctx.lineWidth = 1.2;
+    rRect(ctx, 22, 18, 76, 82, 6); ctx.stroke();
+    drawInnerBevel(ctx, 22, 18, 76, 82, 6, 0.28, 0.24);
+  };
+
+  // --- 60. BUŁKA KAJZERKA (ZŁOCISTA BUŁKA Z 5 NACIĘCIAMI NA PERGAMINIE) ---
+  SHAPE_DRAWERS.kaiser_roll = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 60, 96, 46, 11, 0.36);
+
+    ctx.save();
+    ctx.translate(60, 74);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = '#f8fafc';
+    rRect(ctx, -45, -18, 90, 44, 4); ctx.fill();
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = 'rgba(217, 119, 6, 0.25)'; ctx.lineWidth = 0.8;
+    for (let lx = -38; lx <= 38; lx += 12) { ctx.beginPath(); ctx.moveTo(lx, -18); ctx.lineTo(lx, 26); ctx.stroke(); }
+    ctx.restore();
+
+    const rollG = ctx.createRadialGradient(48, 44, 6, 60, 58, 44);
+    rollG.addColorStop(0, '#fde68a');
+    rollG.addColorStop(0.45, c1);
+    rollG.addColorStop(0.82, '#b45309');
+    rollG.addColorStop(1, c3);
+    ctx.fillStyle = rollG;
+    ctx.beginPath(); ctx.ellipse(60, 58, 42, 34, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(60, 58, 41, 33, 0, 0, Math.PI * 2); ctx.clip();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - 0.4;
+      const ex = 60 + Math.cos(a) * 38;
+      const ey = 58 + Math.sin(a) * 30;
+      const cx = 60 + Math.cos(a + 0.45) * 18;
+      const cy = 58 + Math.sin(a + 0.45) * 14;
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.65)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(60, 55); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+      ctx.strokeStyle = c2; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(60, 54); ctx.quadraticCurveTo(cx - 1, cy - 1, ex - 2, ey - 1.5); ctx.stroke();
+    }
+
+    const flG = ctx.createRadialGradient(54, 46, 2, 56, 48, 22);
+    flG.addColorStop(0, 'rgba(255, 251, 235, 0.44)');
+    flG.addColorStop(1, 'rgba(255, 251, 235, 0)');
+    ctx.fillStyle = flG; ctx.beginPath(); ctx.arc(56, 48, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(120, 53, 15, 0.62)'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.ellipse(60, 58, 42, 34, 0, 0, Math.PI * 2); ctx.stroke();
+  };
+
+  // --- 61. ZESZYT W KRATKĘ A5 (OKŁADKA 2.5D, BLOK KARTEK, ETYKIETA SZKOLNA) ---
+  SHAPE_DRAWERS.notebook_a5 = function (ctx, p) {
+    const c1 = p.col1, c2 = p.col2, c3 = p.col3;
+    drawContactShadow(ctx, 61, 108, 42, 6.5, 0.36);
+
+    ctx.fillStyle = '#e2e8f0';
+    rRect(ctx, 24, 15, 76, 91, 3); ctx.fill();
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8; ctx.stroke();
+
+    const covG = ctx.createLinearGradient(18, 12, 94, 102);
+    covG.addColorStop(0, shadeHex(c1, 0.25)); covG.addColorStop(0.55, c1); covG.addColorStop(1, c3);
+    ctx.fillStyle = covG;
+    rRect(ctx, 18, 12, 76, 91, 3.5); ctx.fill();
+
+    ctx.save();
+    rRect(ctx, 18, 12, 76, 91, 3.5); ctx.clip();
+    drawPaperGrain(ctx, 18, 12, 76, 91, 24, 0.05);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'; ctx.lineWidth = 0.7;
+    for (let gx = 28; gx < 94; gx += 9) { ctx.beginPath(); ctx.moveTo(gx, 12); ctx.lineTo(gx, 103); ctx.stroke(); }
+    for (let gy = 20; gy < 103; gy += 9) { ctx.beginPath(); ctx.moveTo(18, gy); ctx.lineTo(94, gy); ctx.stroke(); }
+
+    ctx.fillStyle = shadeHex(c3, -0.30); ctx.fillRect(18, 12, 8, 91);
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(20.5, 32, 2.2, 8); ctx.fillRect(20.5, 74, 2.2, 8);
+
+    ctx.fillStyle = c2; rRect(ctx, 32, 26, 54, 34, 3); ctx.fill();
+    ctx.strokeStyle = c3; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = c3; ctx.font = '900 8.5px "Space Grotesk", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('ZESZYT A5', 59, 38);
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(37, 45); ctx.lineTo(81, 45);
+    ctx.moveTo(37, 52); ctx.lineTo(81, 52);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)'; ctx.fillRect(26, 82, 68, 14);
+    ctx.fillStyle = '#fef08a'; ctx.font = '800 6.5px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('32 KARTKI · KRATKA', 60, 91.5);
+
+    drawMiniBarcode(ctx, 64, 65, 22, 10);
+    drawGlossSweep(ctx, 18, 12, 76, 91, 0.22);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.62)'; ctx.lineWidth = 1.2;
+    rRect(ctx, 18, 12, 76, 91, 3.5); ctx.stroke();
+    drawInnerBevel(ctx, 18, 12, 76, 91, 3.5, 0.28, 0.22);
+  };
+
+  // =========================================================================
+  // 3. DISPATCHER, CACHE OFFSCREEN (DPR 3.5×), PÓŁKA 18+ I CENÓWKI RYNKOWE v3.7
   // =========================================================================
   function drawFallback120(ctx, p) {
     const c1 = (p && p.col1) || '#38bdf8';
@@ -3456,7 +4144,7 @@
       drawFallback120(g, prod);
     }
 
-    if (spriteCache.size > 200) spriteCache.clear();
+    if (spriteCache.size > 260) spriteCache.clear();
     spriteCache.set(key, c);
     return c;
   }
@@ -3633,7 +4321,7 @@
 
   function warmSpriteCache(quality = 'ultra') {
     const list = getAllProducts();
-    for (let i = 0; i < Math.min(24, list.length); i++) {
+    for (let i = 0; i < Math.min(36, list.length); i++) {
       getSpriteCanvas(list[i], quality);
     }
   }
